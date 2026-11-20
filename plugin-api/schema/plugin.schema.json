@@ -1,0 +1,101 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://opcode.dev/schema/plugin.json",
+  "title": "Opcode plugin manifest",
+  "type": "object",
+  "required": ["id", "name", "version", "engine"],
+  "additionalProperties": false,
+  "properties": {
+    "$schema": { "type": "string" },
+    "id": {
+      "description": "Unique id: lowercase letters, digits, '-' and '.'.",
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9.-]{1,63}$"
+    },
+    "name": { "type": "string", "minLength": 1 },
+    "description": { "type": "string" },
+    "version": { "description": "Semver version of the plugin.", "type": "string" },
+    "publisher": { "type": "string" },
+    "engine": {
+      "description": "Semver range of the @opcode/api version this plugin needs, e.g. ^0.1.0.",
+      "type": "string"
+    },
+    "main": { "description": "Bundled ESM entry file, relative to the plugin folder.", "type": "string" },
+    "ui": { "description": "Entry HTML for sandboxed UI contributions (M6).", "type": "string" },
+    "activationEvents": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "^(\\*|onStartupFinished|onCommand:.+|onLanguage:.+|onView:.+|onDebug(:.+)?|workspaceContains:.+)$"
+      }
+    },
+    "permissions": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": { "enum": ["fs:project", "fs:any", "process:spawn", "network", "debug", "editor"] }
+    },
+    "dependencies": {
+      "type": "object",
+      "additionalProperties": { "type": "string" }
+    },
+    "contributes": {
+      "type": "object",
+      "properties": {
+        "commands": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["id", "title"],
+            "additionalProperties": false,
+            "properties": {
+              "id": { "type": "string", "pattern": "^[A-Za-z0-9_.-]+$" },
+              "title": { "type": "string" },
+              "category": { "type": "string" },
+              "description": { "type": "string" },
+              "argsSchema": { "type": "object" }
+            }
+          }
+        },
+        "keybindings": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["command", "key"],
+            "additionalProperties": false,
+            "properties": {
+              "command": { "type": "string" },
+              "key": { "type": "string" },
+              "when": { "type": "string" },
+              "args": {}
+            }
+          }
+        },
+        "themes": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["id", "label", "kind", "path"],
+            "additionalProperties": false,
+            "properties": {
+              "id": { "type": "string" },
+              "label": { "type": "string" },
+              "kind": { "enum": ["dark", "light", "high-contrast"] },
+              "path": { "type": "string" }
+            }
+          }
+        },
+        "configuration": {
+          "type": "object",
+          "required": ["properties"],
+          "properties": {
+            "title": { "type": "string" },
+            "properties": {
+              "type": "object",
+              "additionalProperties": { "type": "object" }
+            }
+          }
+        }
+      }
+    }
+  }
+}

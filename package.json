@@ -1,0 +1,30 @@
+{
+  "name": "opcode",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "workspaces": [
+    "plugin-api",
+    "ui",
+    "tests/e2e"
+  ],
+  "scripts": {
+    "dev": "tauri dev --config core/opcode-app/tauri.conf.json",
+    "build": "tauri build --config core/opcode-app/tauri.conf.json",
+    "build:nobundle": "tauri build --no-bundle --config core/opcode-app/tauri.conf.json",
+    "tauri": "tauri",
+    "lint": "biome check . && npm run typecheck",
+    "lint:fix": "biome check --write .",
+    "typecheck": "tsc -p plugin-api --noEmit && tsc -p ui --noEmit",
+    "test": "vitest run --root ui",
+    "test:rust": "cargo test --workspace",
+    "test:e2e": "npm test -w tests/e2e",
+    "check:licenses": "node scripts/check-licenses.mjs",
+    "bench:startup": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/Measure-Startup.ps1"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "2.6.8",
+    "@tauri-apps/cli": "2.12.6",
+    "typescript": "5.9.3"
+  }
+}

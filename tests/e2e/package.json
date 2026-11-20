@@ -1,0 +1,10 @@
+{
+  "name": "@opcode/e2e",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "pretest": "powershell -NoProfile -ExecutionPolicy Bypass -File Get-EdgeDriver.ps1",
+    "test": "node --test --test-concurrency=1 --test-reporter=spec m0.test.mjs"
+  }
+}

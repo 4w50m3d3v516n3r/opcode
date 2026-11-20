@@ -1,0 +1,305 @@
+/* Built-in token defaults (= Opcode Dark). A theme overrides them all via #op-theme;
+   any token a theme leaves out keeps these values. */
+:root {
+  --op-window-background: #0c0e12;
+  --op-chrome-translucent: #0f1217b3;
+  --op-surface-0: #0f1116;
+  --op-surface-1: #13161c;
+  --op-surface-2: #1a1e26;
+  --op-surface-3: #1e232c;
+  --op-surface-hover: #ffffff0d;
+  --op-surface-active: #ffffff17;
+  --op-surface-selected: #f5a62324;
+  --op-border-subtle: #ffffff10;
+  --op-border-strong: #ffffff21;
+  --op-focus-ring: #f5a623;
+  --op-shadow-color: #000000a6;
+  --op-scrollbar-thumb: #ffffff1f;
+  --op-text-primary: #e6e8ec;
+  --op-text-secondary: #adb4c0;
+  --op-text-muted: #8a92a2;
+  --op-text-disabled: #4d535e;
+  --op-text-onAccent: #1b1304;
+  --op-accent-base: #f5a623;
+  --op-accent-hover: #ffb84a;
+  --op-accent-muted: #f5a62329;
+  --op-accent-text: #ffbf5e;
+  --op-diag-error: #ff6b6b;
+  --op-diag-warning: #f5c451;
+  --op-diag-info: #6cb6ff;
+  --op-diag-hint: #8b95a5;
+  --op-diag-success: #5fd39a;
+
+  --op-font-ui: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  --op-font-ui-size: 13px;
+  --op-font-code: "Cascadia Code", "JetBrains Mono", Consolas, monospace;
+  --op-font-code-size: 14px;
+  --op-ligatures: normal;
+
+  --op-radius-s: 4px;
+  --op-radius-m: 6px;
+  --op-radius-l: 10px;
+  --op-dur: 120ms;
+  --op-ease: cubic-bezier(0.2, 0, 0, 1);
+
+  /* Chrome surfaces show the Mica backdrop through; content stays opaque. */
+  --chrome: var(--op-chrome-translucent);
+  color-scheme: dark;
+}
+
+:root[data-material="none"] {
+  --chrome: var(--op-surface-1);
+}
+
+:root[data-reduced-motion="true"] {
+  --op-dur: 0ms;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+  background: transparent;
+}
+
+:root[data-material="none"] body {
+  background: var(--op-window-background);
+}
+
+body {
+  font-family: var(--op-font-ui);
+  font-size: var(--op-font-ui-size);
+  line-height: 1.45;
+  color: var(--op-text-primary);
+  -webkit-font-smoothing: antialiased;
+  user-select: none;
+  cursor: default;
+}
+
+#root {
+  height: 100%;
+}
+
+code,
+kbd,
+pre,
+.mono {
+  font-family: var(--op-font-code);
+  font-variant-ligatures: var(--op-ligatures);
+}
+
+kbd {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  border-radius: var(--op-radius-s);
+  border: 1px solid var(--op-border-strong);
+  border-bottom-width: 2px;
+  background: var(--op-surface-2);
+  color: var(--op-text-secondary);
+  font-size: 11px;
+  line-height: 16px;
+  white-space: nowrap;
+}
+
+button {
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: 0;
+  padding: 0;
+  cursor: default;
+}
+
+button:disabled {
+  color: var(--op-text-disabled);
+}
+
+:focus {
+  outline: none;
+}
+
+:focus-visible {
+  outline: 2px solid var(--op-focus-ring);
+  outline-offset: -2px;
+  border-radius: var(--op-radius-s);
+}
+
+::selection {
+  background: var(--op-accent-muted);
+}
+
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+::-webkit-scrollbar-thumb {
+  background: var(--op-scrollbar-thumb);
+  border: 3px solid transparent;
+  background-clip: content-box;
+  border-radius: 8px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background-color: var(--op-border-strong);
+}
+::-webkit-scrollbar-track,
+::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
+.icon {
+  flex: none;
+  display: block;
+}
+
+.icon-btn {
+  display: inline-grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: var(--op-radius-s);
+  color: var(--op-text-secondary);
+  transition:
+    background var(--op-dur) var(--op-ease),
+    color var(--op-dur) var(--op-ease);
+}
+.icon-btn:hover {
+  background: var(--op-surface-hover);
+  color: var(--op-text-primary);
+}
+.icon-btn:active {
+  background: var(--op-surface-active);
+}
+
+.btn-ghost {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 24px;
+  padding: 0 8px;
+  border-radius: var(--op-radius-s);
+  color: var(--op-text-secondary);
+  border: 1px solid var(--op-border-subtle);
+  transition: background var(--op-dur) var(--op-ease);
+}
+.btn-ghost:hover {
+  background: var(--op-surface-hover);
+  color: var(--op-text-primary);
+}
+
+.btn-link {
+  color: var(--op-accent-text);
+  font-size: 12px;
+}
+.btn-link:hover {
+  text-decoration: underline;
+}
+
+.pill {
+  display: inline-flex;
+  align-items: center;
+  height: 18px;
+  padding: 0 7px;
+  border-radius: 9px;
+  font-size: 11px;
+  color: var(--op-accent-text);
+  background: var(--op-accent-muted);
+  white-space: nowrap;
+}
+
+.input,
+.select {
+  height: 28px;
+  padding: 0 8px;
+  font: inherit;
+  color: var(--op-text-primary);
+  background: var(--op-surface-2);
+  border: 1px solid var(--op-border-subtle);
+  border-radius: var(--op-radius-s);
+  user-select: text;
+  transition: border-color var(--op-dur) var(--op-ease);
+}
+.input:focus,
+.select:focus {
+  border-color: var(--op-accent-base);
+  outline: none;
+}
+.select option {
+  background: var(--op-surface-3);
+}
+
+.toggle {
+  position: relative;
+  display: inline-block;
+  width: 34px;
+  height: 18px;
+}
+.toggle input {
+  position: absolute;
+  opacity: 0;
+  inset: 0;
+  margin: 0;
+}
+.toggle-track {
+  position: absolute;
+  inset: 0;
+  border-radius: 9px;
+  background: var(--op-surface-active);
+  border: 1px solid var(--op-border-strong);
+  transition: background var(--op-dur) var(--op-ease);
+}
+.toggle-track::after {
+  content: "";
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--op-text-secondary);
+  transition:
+    transform var(--op-dur) var(--op-ease),
+    background var(--op-dur) var(--op-ease);
+}
+.toggle input:checked + .toggle-track {
+  background: var(--op-accent-base);
+  border-color: var(--op-accent-base);
+}
+.toggle input:checked + .toggle-track::after {
+  transform: translateX(16px);
+  background: var(--op-text-onAccent);
+}
+.toggle input:focus-visible + .toggle-track {
+  outline: 2px solid var(--op-focus-ring);
+  outline-offset: 2px;
+}
+
+.boot-error {
+  margin: 0;
+  padding: 24px;
+  height: 100%;
+  overflow: auto;
+  color: var(--op-diag-error);
+  background: var(--op-surface-0);
+  white-space: pre-wrap;
+  user-select: text;
+}
+
+/* While a sash is dragged, the resize cursor must win over every element's own cursor. */
+:root.resizing-v,
+:root.resizing-v * {
+  /* biome-ignore lint/complexity/noImportantStyles: global drag cursor override */
+  cursor: col-resize !important;
+}
+:root.resizing-h,
+:root.resizing-h * {
+  /* biome-ignore lint/complexity/noImportantStyles: global drag cursor override */
+  cursor: row-resize !important;
+}

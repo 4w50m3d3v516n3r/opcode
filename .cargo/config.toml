@@ -1,0 +1,4 @@
+# Link the C runtime statically so end users need nothing from Visual Studio
+# at runtime (ADR-001 §4).
+[target.x86_64-pc-windows-msvc]
+rustflags = ["-C", "target-feature=+crt-static"]

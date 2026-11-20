@@ -1,0 +1,85 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  lint-and-unit:
+    name: Lint & unit tests
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - uses: dtolnay/rust-toolchain@stable
+        with: { components: "clippy, rustfmt" }
+      - uses: Swatinem/rust-cache@v2
+      - run: npm ci
+      - name: Lint (Biome + tsc)
+        run: npm run lint
+      - name: UI unit tests (incl. WCAG contrast of bundled themes)
+        run: npm test
+      - name: rustfmt
+        run: cargo fmt --all -- --check
+      - name: clippy
+        run: cargo clippy --workspace --all-targets -- -D warnings
+      - name: Rust unit tests
+        run: cargo test --workspace
+      - name: npm license check
+        run: npm run check:licenses
+
+  rust-licenses:
+    name: Rust licenses & advisories
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: EmbarkStudios/cargo-deny-action@v2
+
+  gnu-target:
+    # Keeps the GNU target building so we are never locked to MSVC (ADR-001 §4).
+    name: Check x86_64-pc-windows-gnu
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with: { targets: x86_64-pc-windows-gnu }
+      - uses: Swatinem/rust-cache@v2
+        with: { key: gnu }
+      - run: mkdir ui\dist; echo "<!doctype html>" > ui\dist\index.html
+        shell: pwsh
+      - run: cargo check --workspace --target x86_64-pc-windows-gnu
+
+  build-e2e-perf:
+    name: Build, E2E & startup benchmark
+    runs-on: windows-latest
+    needs: lint-and-unit
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - run: npm ci
+      - name: Build release binary
+        run: npm run build:nobundle
+      - name: Install tauri-driver
+        run: cargo install tauri-driver --locked
+      - name: E2E (tauri-driver + msedgedriver)
+        run: npm run test:e2e
+      - name: Startup benchmark (budget 800 ms)
+        run: ./scripts/Measure-Startup.ps1 -Runs 10 -BudgetMs 800 -ReportPath startup.json
+        shell: pwsh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: perf-report
+          path: startup.json

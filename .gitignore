@@ -1,0 +1,9 @@
+node_modules/
+dist/
+target/
+core/opcode-app/gen/
+*.log
+.vite/
+tests/e2e/.drivers/
+tests/e2e/reports/
+.claude/settings.local.json

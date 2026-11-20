@@ -1,0 +1,29 @@
+{
+  "$schema": "../../plugin-api/schema/plugin.schema.json",
+  "id": "hello",
+  "name": "Hello",
+  "description": "Smoke-test plugin: proves lazy activation, commands, settings and notifications work through the public API.",
+  "version": "0.1.0",
+  "publisher": "opcode",
+  "engine": "^0.1.0",
+  "main": "main.js",
+  "activationEvents": ["onCommand:hello.sayHello", "onCommand:hello.countCommands"],
+  "permissions": [],
+  "contributes": {
+    "commands": [
+      { "id": "hello.sayHello", "title": "Say Hello", "category": "Hello" },
+      { "id": "hello.countCommands", "title": "Count Registered Commands", "category": "Hello" }
+    ],
+    "keybindings": [{ "command": "hello.sayHello", "key": "ctrl+alt+h" }],
+    "configuration": {
+      "title": "Hello",
+      "properties": {
+        "hello.greeting": {
+          "type": "string",
+          "default": "Hello from a plugin running in its own worker.",
+          "description": "Message shown by 'Hello: Say Hello'."
+        }
+      }
+    }
+  }
+}
