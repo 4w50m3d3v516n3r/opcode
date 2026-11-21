@@ -6,24 +6,42 @@ Automated checks: `npm run check:licenses` (npm packages, allowlist in
 
 ## Bundled into Opcode
 
-| Component | License | Use |
-|---|---|---|
-| Tauri, wry, tao and their Rust dependencies | MIT / Apache-2.0 | App shell |
-| SolidJS | MIT | UI framework |
-| @tauri-apps/api | MIT / Apache-2.0 | IPC bindings |
-| jsonschema (Rust) | MIT | Settings and manifest validation |
-| serde, serde_json, semver, thiserror, tokio | MIT / Apache-2.0 | Core |
+| Component                                                          | License                                       | Use                                             |
+| ------------------------------------------------------------------ | --------------------------------------------- | ----------------------------------------------- |
+| Tauri, wry, tao, tauri-plugin-dialog and their Rust dependencies   | MIT / Apache-2.0                              | App shell, native folder/file dialogs           |
+| serde, serde_json, semver, thiserror, tokio                        | MIT / Apache-2.0                              | Core                                            |
+| jsonschema (Rust)                                                  | MIT                                           | Settings and manifest validation                |
+| ignore, grep-searcher, grep-regex, grep-matcher (ripgrep crates)   | MIT / Unlicense                               | Workspace search and file enumeration (ADR-006) |
+| encoding_rs                                                        | (Apache-2.0 OR MIT) AND BSD-3-Clause          | UTF-16 / Windows-1252 file encodings            |
+| notify                                                             | CC0-1.0                                       | File watcher                                    |
+| portable-pty                                                       | MIT                                           | ConPTY terminals                                |
+| trash                                                              | MIT                                           | Delete to the Recycle Bin                       |
+| SolidJS, @tauri-apps/api, @tauri-apps/plugin-dialog                | MIT / Apache-2.0                              | UI                                              |
+| Monaco Editor (`monaco-editor`), incl. its C/C++ Monarch tokenizer | MIT                                           | Editor                                          |
+| xterm.js (`@xterm/xterm`, `@xterm/addon-fit`)                      | MIT                                           | Terminal UI                                     |
+| marked                                                             | MIT                                           | Markdown for plugin panels                      |
+| DOMPurify                                                          | MPL-2.0 OR Apache-2.0 (used under Apache-2.0) | Sanitising plugin Markdown                      |
+
+Build-time only (not shipped): Vite, vite-plugin-solid, esbuild, Biome,
+TypeScript, Vitest.
 
 Icons and the Opcode logo are original artwork made for this project (no
 third-party icon set).
 
+## Data
+
+| Data                                                                  | Source                                                                                               | License                                                                                                      | Where                                                                                   |
+| --------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------- |
+| x86/x86-64 instruction forms, flags, extensions, ISA sets, CPUID bits | Intel XED datafiles, <https://github.com/intelxed/xed> at `0bcb6237345c5066726dcc08b3d87928df3b5b26` | Apache-2.0 (Copyright Intel Corporation); notice and modifications in `plugins/asm-docs/data/XED-NOTICE.txt` | `plugins/asm-docs/data/x86.json`, mnemonic lists in `plugins/lang-{nasm,gas}/grammars/` |
+| Instruction descriptions, register/directive/Win64 reference          | Written for Opcode                                                                                   | MIT (this project)                                                                                           | `plugins/asm-docs/data/descriptions.json`, `reference.json`                             |
+
+Not used, by decision (ADR-005): uops.info latency/throughput data (no
+license statement; not requested, by decision, Q20), Intel SDM text, and
+description datasets whose text appears derived from vendor manuals.
+
 ## Not bundled (installed on the user's machine from official sources)
 
-GCC/MinGW-w64, binutils (GAS), GDB, NASM, CMake, Ninja, clangd and MSYS2 are
-separate processes and are never linked into Opcode (spec §14). They arrive
-with M2.
-
-## Data sources (planned)
-
-The opcode database (M1) will list each source and its license here before any
-data is added (see OPEN_QUESTIONS.md Q7).
+GCC/MinGW-w64, binutils (GAS), GDB, NASM, CMake, Ninja, clangd (LLVM, Apache-2.0
+WITH LLVM-exception), asm-lsp (BSD-2-Clause) and MSYS2 are separate processes and
+are never linked into Opcode (spec §14). The setup wizard that installs them
+arrives with M2.

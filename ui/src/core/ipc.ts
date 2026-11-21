@@ -27,6 +27,7 @@ export interface SettingsPayload {
 }
 
 export interface Bootstrap {
+  workspace: { root: string; name: string } | null;
   version: string;
   apiVersion: string;
   bench: boolean;
@@ -43,7 +44,83 @@ export interface CommandInvokeEvent {
   owner: CommandInfo['owner'];
 }
 
+export interface WorkspaceInfo {
+  root: string;
+  name: string;
+}
+
+export interface FsEntry {
+  name: string;
+  path: string;
+  kind: 'file' | 'dir';
+}
+
+export interface SearchQuery {
+  pattern: string;
+  regex?: boolean;
+  caseSensitive?: boolean;
+  wholeWord?: boolean;
+  include?: string;
+  exclude?: string;
+}
+
+export interface SearchFile {
+  path: string;
+  rel: string;
+  lines: { line: number; text: string; ranges: [number, number][] }[];
+}
+
+export interface SearchSummary {
+  files: number;
+  matches: number;
+  truncated: boolean;
+  cancelled: boolean;
+}
+
 export const ipc = {
+  workspaceOpen: (path: string) => invoke<WorkspaceInfo>('workspace_open', { path }),
+  fsList: (path: string) => invoke<FsEntry[]>('fs_list', { path }),
+  fsRead: (path: string) => invoke<{ text: string; encoding: string }>('fs_read', { path }),
+  fsWrite: (path: string, text: string, encoding: string) => invoke<void>('fs_write', { path, text, encoding }),
+  fsCreate: (path: string, dir: boolean) => invoke<void>('fs_create', { path, dir }),
+  fsRename: (from: string, to: string) => invoke<void>('fs_rename', { from, to }),
+  fsDelete: (path: string) => invoke<void>('fs_delete', { path }),
+  fsWalk: (limit?: number) => invoke<string[]>('fs_walk', { limit: limit ?? null }),
+  searchStart: (query: SearchQuery, max?: number) => invoke<number>('search_start', { query, max: max ?? null }),
+  searchCancel: (id: number) => invoke<void>('search_cancel', { id }),
+  terminalSpawn: (cols: number, rows: number, shell?: string, args?: string[]) =>
+    invoke<number>('terminal_spawn', { cols, rows, shell: shell ?? null, args: args ?? null }),
+  terminalWrite: (id: number, data: string) => invoke<void>('terminal_write', { id, data }),
+  terminalResize: (id: number, cols: number, rows: number) => invoke<void>('terminal_resize', { id, cols, rows }),
+  terminalKill: (id: number) => invoke<void>('terminal_kill', { id }),
+  lspStart: (plugin: string, server: string) =>
+    invoke<{ key: string; alreadyRunning?: boolean; command?: string; initializationOptions?: unknown }>('lsp_start', {
+      plugin,
+      server,
+    }),
+  lspSend: (key: string, msg: unknown) => invoke<void>('lsp_send', { key, msg }),
+  lspStop: (key: string) => invoke<void>('lsp_stop', { key }),
+  onFsChanged: (cb: (paths: string[]) => void) =>
+    listen<{ paths: string[] }>('fs://changed', (e) => cb(e.payload.paths)),
+  onWorkspaceChanged: (cb: (w: WorkspaceInfo) => void) =>
+    listen<WorkspaceInfo>('workspace://changed', (e) => cb(e.payload)),
+  onSearchResult: (cb: (id: number, file: SearchFile) => void) =>
+    listen<{ id: number; file: SearchFile }>('search://result', (e) => cb(e.payload.id, e.payload.file)),
+  onSearchDone: (cb: (id: number, summary?: SearchSummary, error?: string) => void) =>
+    listen<{ id: number; summary?: SearchSummary; error?: string }>('search://done', (e) =>
+      cb(e.payload.id, e.payload.summary, e.payload.error),
+    ),
+  onTerminalData: (cb: (id: number, data: string) => void) =>
+    listen<{ id: number; data: string }>('terminal://data', (e) => cb(e.payload.id, e.payload.data)),
+  onTerminalExit: (cb: (id: number, code: number | null) => void) =>
+    listen<{ id: number; code: number | null }>('terminal://exit', (e) => cb(e.payload.id, e.payload.code)),
+  onLspMessage: (cb: (key: string, msg: unknown) => void) =>
+    listen<{ key: string; msg: unknown }>('lsp://message', (e) => cb(e.payload.key, e.payload.msg)),
+  onLspStderr: (cb: (key: string, line: string) => void) =>
+    listen<{ key: string; line: string }>('lsp://stderr', (e) => cb(e.payload.key, e.payload.line)),
+  onLspExit: (cb: (key: string, code: number | null) => void) =>
+    listen<{ key: string; code: number | null }>('lsp://exit', (e) => cb(e.payload.key, e.payload.code)),
+
   bootstrap: () => invoke<Bootstrap>('bootstrap'),
   webviewReset: () => invoke<void>('webview_reset'),
   commandsList: () => invoke<CommandInfo[]>('commands_list'),

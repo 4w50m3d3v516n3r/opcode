@@ -1,6 +1,6 @@
 # Opcode — Architecture
 
-Status: living document. Last updated at M0.
+Status: living document. Last updated at M1.
 Related: [ADR index](adr/README.md) · [Open questions & risks](OPEN_QUESTIONS.md) · Spec: [`SPEC.md`](../SPEC.md)
 
 Opcode is a Windows IDE for C, C++, NASM and GAS, built on the GNU/MinGW-w64
@@ -15,15 +15,17 @@ built-in ones) is delivered as a plugin over one public API.
 ```
 ┌──────────────────────── Opcode.exe (Tauri 2, Rust) ────────────────────────┐
 │  opcode-core (lib)                                                          │
-│   CommandBus · Settings · PluginRegistry (manifests) · Paths                │
-│   ── later milestones add crates next to it ──                              │
-│   opcode-toolchain · opcode-build · opcode-pkg · opcode-lsp-host            │
-│   opcode-dap-host · opcode-mcp                                              │
+│   CommandBus · Settings · PluginRegistry · Paths · Workspace · Search       │
+│  opcode-lsp-host (lib) — spawn servers, frame JSON-RPC, report exits        │
+│   ── later milestones ── opcode-toolchain · opcode-build · opcode-pkg       │
+│                          opcode-dap-host · opcode-mcp                       │
 │                                                                             │
-│  opcode-app (bin) — Tauri glue: IPC commands, events, window, URI scheme    │
+│  opcode-app (bin) — Tauri glue: IPC, events, window, opcode-plugin://,      │
+│                     file watcher, ConPTY terminals, LSP process registry    │
 ├─────────────────────────────────────────────────────────────────────────────┤
 │  WebView2: SolidJS UI (one window)                                          │
 │   Shell (title bar, dock layout, palette, notifications, status bar)        │
+│   Monaco (lazy, one shared editor) · LSP client · Explorer · Search · xterm │
 │   PluginHost ── spawns one Web Worker per activated plugin                  │
 │                └─ sandboxed iframes for plugin UI (M6)                      │
 └─────────────────────────────────────────────────────────────────────────────┘
@@ -50,19 +52,19 @@ Rules:
 
 ## 2. Module map
 
-| Module                  | Kind            | Milestone | Responsibility                                                                                                                                                                                            |
-| ----------------------- | --------------- | --------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `core/opcode-core`      | Rust lib        | M0        | Command registry and dispatch, settings (load/merge/validate/persist), plugin manifest discovery and validation, app paths. No Tauri dependency, so it is unit-testable and reusable from the MCP server. |
-| `core/opcode-app`       | Rust bin        | M0        | Tauri setup, IPC handlers (`#[tauri::command]`), event emission, custom `opcode-plugin://` URI scheme, startup benchmark mode. Thin; delegates to `opcode-core`.                                          |
-| `core/opcode-toolchain` | Rust lib        | M2        | Detection, validation probes, environment caching, `toolchains.json`.                                                                                                                                     |
-| `core/opcode-build`     | Rust lib        | M3        | CMake/Ninja orchestration, problem matchers, build log.                                                                                                                                                   |
-| `core/opcode-lsp-host`  | Rust lib        | M1        | Spawn/supervise LSP servers, multiplex JSON-RPC to UI and plugins.                                                                                                                                        |
-| `core/opcode-dap-host`  | Rust lib        | M4        | `gdb -i dap` supervision plus gap-filling adapter layer (ADR-002).                                                                                                                                        |
-| `core/opcode-pkg`       | Rust lib        | M5        | pacman, vcpkg, asm registry.                                                                                                                                                                              |
-| `core/opcode-mcp`       | Rust bin        | M6        | stdio MCP server that bridges to the running IDE over a named pipe (ADR-004).                                                                                                                             |
-| `ui/`                   | SolidJS         | M0        | Shell, dock layout, palette, theming, PluginHost.                                                                                                                                                         |
-| `plugin-api/`           | TS package      | M0        | `@opcode/api` typings + the worker-side runtime shim.                                                                                                                                                     |
-| `plugins/*`             | bundled plugins | M0+       | `hello` (M0 smoke test), `themes-core` (M0), the rest per milestone.                                                                                                                                      |
+| Module                  | Kind            | Milestone | Responsibility                                                                                                                                                                                                                                                                                                                                  |
+| ----------------------- | --------------- | --------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `core/opcode-core`      | Rust lib        | M0, M1    | Command registry and dispatch, settings (load/merge/validate/persist), plugin manifest discovery and validation, app paths; M1: encoding-aware file I/O and gitignore-aware enumeration (`workspace`), parallel search with ripgrep's crates (`search`, ADR-006). No Tauri dependency, so it is unit-testable and reusable from the MCP server. |
+| `core/opcode-app`       | Rust bin        | M0, M1    | Tauri setup, IPC handlers, events, `opcode-plugin://` scheme, startup benchmark; M1: open folder + file watcher (`notify`, coalesced 150 ms), fs commands (delete goes to the Recycle Bin), ConPTY terminals (`portable-pty`), LSP process registry with spawn generations. Thin; delegates to the libraries.                                   |
+| `core/opcode-toolchain` | Rust lib        | M2        | Detection, validation probes, environment caching, `toolchains.json`.                                                                                                                                                                                                                                                                           |
+| `core/opcode-build`     | Rust lib        | M3        | CMake/Ninja orchestration, problem matchers, build log.                                                                                                                                                                                                                                                                                         |
+| `core/opcode-lsp-host`  | Rust lib        | M1        | Spawn language servers (no console window, foreign compiler include variables removed), frame JSON-RPC over stdio, report exits, resolve commands from search paths. Protocol semantics live in the UI client (ADR-007).                                                                                                                        |
+| `core/opcode-dap-host`  | Rust lib        | M4        | `gdb -i dap` supervision plus gap-filling adapter layer (ADR-002).                                                                                                                                                                                                                                                                              |
+| `core/opcode-pkg`       | Rust lib        | M5        | pacman, vcpkg, asm registry.                                                                                                                                                                                                                                                                                                                    |
+| `core/opcode-mcp`       | Rust bin        | M6        | stdio MCP server that bridges to the running IDE over a named pipe (ADR-004).                                                                                                                                                                                                                                                                   |
+| `ui/`                   | SolidJS         | M0, M1    | Shell, dock layout, palette, theming, PluginHost; M1: Monaco editor host and documents, LSP client + Monaco providers, Explorer, quick open, search, terminal, Problems, Markdown panels for plugins.                                                                                                                                           |
+| `plugin-api/`           | TS package      | M0        | `@opcode/api` typings + the worker-side runtime shim.                                                                                                                                                                                                                                                                                           |
+| `plugins/*`             | bundled plugins | M0+       | M0: `hello`, `themes-core`. M1: `lang-c-cpp` (clangd), `lang-nasm`, `lang-gas`, `asm-lsp`, `asm-docs` (opcode DB, ADR-005). Plugins with code are TypeScript bundled by esbuild (`npm run build:plugins`).                                                                                                                                      |
 
 Crates are created when their milestone starts, not before (rule 5: no empty
 abstractions).
@@ -145,19 +147,29 @@ Mica is enabled through Tauri's window effects; surfaces whose token alpha is
 below 1 let it show through. On systems without Mica the window background
 token is used as is.
 
-## 4. Plugin API surface (v0 at M0, v1 at M6)
+## 4. Plugin API surface (v0.2 at M1, v1 at M6)
 
 `@opcode/api` is types + a runtime injected into the worker. Plugins
 receive it as the first argument of `activate`; they never import a runtime
-module, so the API object is always the host's version.
+module, so the API object is always the host's version. `context.baseUrl`
+points at the plugin's folder for loading bundled data.
 
-| Namespace                                                                                                                 | M0                                                       | Later                                           |
-| ------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------- | ----------------------------------------------- |
-| `commands`                                                                                                                | `registerCommand`, `executeCommand`, `getCommands`       |                                                 |
-| `ui`                                                                                                                      | `showNotification`                                       | panels, status bar, quick picks, webview panels |
-| `settings`                                                                                                                | `get`, `update`, `onDidChange`                           |                                                 |
-| `log`                                                                                                                     | `info`, `warn`, `error` (to the plugin's output channel) |                                                 |
-| `workspace`, `editor`, `languages`, `toolchains`, `build`, `debug`, `packages`, `templates`, `themes`, `tasks`, `storage` | —                                                        | M1–M6                                           |
+| Namespace                                                                                          | Available                                                                                         | Later                                              |
+| -------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- | -------------------------------------------------- |
+| `commands`                                                                                         | `registerCommand`, `executeCommand`, `getCommands` (M0)                                           |                                                    |
+| `ui`                                                                                               | `showNotification` (M0); `setPanelContent` (Markdown, sanitised), `revealPanel` (M1)              | status bar items, quick picks, webview panels (M6) |
+| `settings`                                                                                         | `get`, `update`, `onDidChange` (M0)                                                               |                                                    |
+| `log`                                                                                              | `info`, `warn`, `error` to the plugin's output channel (M0)                                       |                                                    |
+| `languages`                                                                                        | `registerHoverProvider`, `registerCompletionProvider` (M1)                                        | definition, code actions, diagnostics              |
+| `editor`                                                                                           | `onDidChangeCursor`, `getActiveDocument`, `replaceSelection`/`setText` (`editor` permission) (M1) | decorations, code lenses (machine-code lens, M3)   |
+| `workspace`, `toolchains`, `build`, `debug`, `packages`, `templates`, `themes`, `tasks`, `storage` | —                                                                                                 | M2–M6                                              |
+
+Static contributions (read without running plugin code): `commands`,
+`keybindings`, `themes`, `configuration` (M0); `languages`, `grammars` (Monarch
+JSON or a built-in tokenizer), `languageServers` (command, args with
+`${msys2Root}`/`${userHome}`, search paths, path setting, install hint,
+`disabledFeatures`) and `panels` (M1). Activation events: `*`,
+`onStartupFinished`, `onCommand:<id>`, `onLanguage:<id>`.
 
 Manifest (`plugin.json`) fields: `id`, `name`, `version`, `engine`, `main`,
 `ui`, `activationEvents`, `contributes`, `permissions`, `dependencies`. The

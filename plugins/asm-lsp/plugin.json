@@ -1,0 +1,33 @@
+{
+  "$schema": "../../plugin-api/schema/plugin.schema.json",
+  "id": "asm-lsp",
+  "name": "asm-lsp",
+  "description": "Runs asm-lsp for NASM and GAS: go to definition, references and document symbols for labels and macros. Instruction docs come from the asm-docs plugin.",
+  "version": "0.1.0",
+  "publisher": "opcode",
+  "engine": "^0.2.0",
+  "contributes": {
+    "languageServers": [
+      {
+        "id": "asm-lsp",
+        "name": "asm-lsp",
+        "languages": ["nasm", "gas"],
+        "command": "asm-lsp",
+        "searchPaths": ["${userHome}/.cargo/bin", "${msys2Root}/ucrt64/bin"],
+        "pathSetting": "asmLsp.path",
+        "installHint": "Install it with Toolchain Setup (M2) or: cargo install asm-lsp",
+        "disabledFeatures": ["hover", "completion", "signatureHelp", "diagnostics"]
+      }
+    ],
+    "configuration": {
+      "title": "asm-lsp",
+      "properties": {
+        "asmLsp.path": {
+          "type": "string",
+          "default": "",
+          "description": "Path to asm-lsp.exe. Empty: ~/.cargo/bin, then PATH."
+        }
+      }
+    }
+  }
+}

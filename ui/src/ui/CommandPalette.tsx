@@ -22,12 +22,14 @@ function itemText(i: QuickPickItem): string {
 }
 
 function Palette(props: { session: QuickPickSession }): JSX.Element {
-  const [query, setQuery] = createSignal('');
+  const [query, setQuery] = createSignal(props.session.input?.value ?? '');
   const [index, setIndex] = createSignal(0);
   let input!: HTMLInputElement;
   let list!: HTMLDivElement;
 
-  const results = createMemo(() => fuzzyFilter(props.session.items, query(), itemText));
+  // Rendering is capped; ranking still considers every item.
+  const results = createMemo(() => fuzzyFilter(props.session.items, query(), itemText).slice(0, 200));
+  const inputError = createMemo(() => props.session.input?.validate?.(query()) ?? null);
 
   // Start on the requested active item (e.g. current theme).
   const initial = props.session.items.findIndex((i) => i.id === props.session.activeId);
@@ -61,7 +63,9 @@ function Palette(props: { session: QuickPickSession }): JSX.Element {
         move(-8);
         break;
       case 'Enter':
-        props.session.resolve(results()[index()]?.item);
+        if (props.session.input) {
+          if (!inputError()) props.session.input.resolveText(query());
+        } else props.session.resolve(results()[index()]?.item);
         break;
       case 'Escape':
         props.session.resolve(undefined);
@@ -73,7 +77,12 @@ function Palette(props: { session: QuickPickSession }): JSX.Element {
     e.stopPropagation();
   };
 
-  queueMicrotask(() => input?.focus());
+  queueMicrotask(() => {
+    input?.focus();
+    // Input boxes preselect the name without its extension (rename foo.asm → "foo").
+    const v = props.session.input?.value;
+    if (v) input.setSelectionRange(0, v.lastIndexOf('.') > 0 ? v.lastIndexOf('.') : v.length);
+  });
 
   return (
     // biome-ignore lint/a11y/noStaticElementInteractions: click-outside dismiss; keyboard users press Escape
@@ -93,7 +102,12 @@ function Palette(props: { session: QuickPickSession }): JSX.Element {
           aria-activedescendant={`palette-item-${index()}`}
           spellcheck={false}
         />
-        <div class="palette-list" id="palette-list" role="listbox" ref={list}>
+        <Show when={props.session.input}>
+          <div class="palette-hint" classList={{ error: !!inputError() }}>
+            {inputError() ?? 'Press Enter to confirm or Escape to cancel'}
+          </div>
+        </Show>
+        <div class="palette-list" id="palette-list" role="listbox" ref={list} hidden={!!props.session.input}>
           <For each={results()} fallback={<div class="palette-empty">No matching results</div>}>
             {(r, i) => (
               // biome-ignore lint/a11y/useFocusableInteractive: listbox options stay unfocusable; focus is on the combobox (aria-activedescendant)

@@ -2,6 +2,7 @@ import './styles/base.css';
 import './styles/shell.css';
 import './styles/panels.css';
 
+import { lazy } from 'solid-js';
 import { render } from 'solid-js/web';
 import { App } from './App.tsx';
 import { registerUiCommands, setCommands, startCommandListener } from './core/commands.ts';
@@ -10,16 +11,26 @@ import { log } from './core/log.ts';
 import { settings } from './core/settings.ts';
 import { OutputPanel } from './panels/OutputPanel.tsx';
 import { placeholder } from './panels/Placeholder.tsx';
+import './editor/editor.css';
+import { initLsp } from './lsp/manager.ts';
 import { PluginsPanel } from './panels/PluginsPanel.tsx';
 import { SettingsPanel } from './panels/SettingsPanel.tsx';
 import { Welcome } from './panels/Welcome.tsx';
 import { pluginHost } from './plugins/host.ts';
+import { ProblemsPanel } from './problems/ProblemsPanel.tsx';
 import { initAppearance } from './workbench/appearance.ts';
 import { workbenchCommands } from './workbench/commands.ts';
+import { editorCommands } from './workbench/editorCommands.ts';
 import { installKeyListener } from './workbench/keys.ts';
 import { layoutActions } from './workbench/layoutStore.ts';
 import { registerPanel } from './workbench/panels.ts';
 import { applyPlugins } from './workbench/state.ts';
+import { Explorer } from './workspace/Explorer.tsx';
+import { SearchPanel } from './workspace/SearchPanel.tsx';
+import { initWorkspace } from './workspace/workspace.ts';
+
+// Heavy panels load on first show (xterm.js is ~300 KB), keeping cold start lean.
+const TerminalPanel = lazy(() => import('./terminal/TerminalPanel.tsx').then((m) => ({ default: m.TerminalPanel })));
 
 function registerPanels(): void {
   registerPanel({
@@ -28,7 +39,7 @@ function registerPanels(): void {
     icon: 'files',
     defaultZone: 'left',
     activity: true,
-    component: placeholder('folder', 'No folder open', 'Open a folder or a single source file to start.', 'M1'),
+    component: Explorer,
   });
   registerPanel({
     id: 'search',
@@ -36,7 +47,7 @@ function registerPanels(): void {
     icon: 'search',
     defaultZone: 'left',
     activity: true,
-    component: placeholder('search', 'Search', 'Project-wide search powered by ripgrep.', 'M1'),
+    component: SearchPanel,
   });
   registerPanel({
     id: 'debug',
@@ -68,7 +79,14 @@ function registerPanels(): void {
     title: 'Problems',
     icon: 'problems',
     defaultZone: 'bottom',
-    component: placeholder('problems', 'No problems', 'Compiler, assembler and linker diagnostics appear here.', 'M3'),
+    component: ProblemsPanel,
+  });
+  registerPanel({
+    id: 'terminal',
+    title: 'Terminal',
+    icon: 'output',
+    defaultZone: 'bottom',
+    component: () => TerminalPanel(),
   });
   registerPanel({
     id: 'welcome',
@@ -101,7 +119,9 @@ async function boot(): Promise<void> {
 
   await Promise.all([
     startCommandListener(),
-    registerUiCommands(workbenchCommands),
+    registerUiCommands([...workbenchCommands, ...editorCommands]),
+    initWorkspace(b.workspace),
+    initLsp(),
     ipc.onSettingsChanged((changes) => {
       settings.applyChanges(changes);
       pluginHost.broadcastSettingsChanged(Object.keys(changes));

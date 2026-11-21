@@ -20,6 +20,29 @@ export interface QuickPickSession {
   activeId?: string;
   onActive?: (item: QuickPickItem | undefined) => void;
   resolve: (item: QuickPickItem | undefined) => void;
+  /** Free-text input mode: Enter resolves with the typed text. */
+  input?: { value: string; validate?: (v: string) => string | null; resolveText: (v: string | undefined) => void };
+}
+
+/** Ask for a line of text (rename, new file name, …). */
+export function showInputBox(opts: {
+  prompt: string;
+  value?: string;
+  validate?: (v: string) => string | null;
+}): Promise<string | undefined> {
+  session()?.resolve(undefined);
+  return new Promise((resolve) => {
+    const done = (v: string | undefined) => {
+      setSession(null);
+      resolve(v);
+    };
+    setSession({
+      placeholder: opts.prompt,
+      items: [],
+      resolve: () => done(undefined),
+      input: { value: opts.value ?? '', validate: opts.validate, resolveText: done },
+    });
+  });
 }
 
 const [session, setSession] = createSignal<QuickPickSession | null>(null);

@@ -1,0 +1,135 @@
+{
+  "defaultToken": "",
+  "ignoreCase": true,
+  "tokenPostfix": ".gas",
+  "prefixes": [
+    "lock",
+    "rep",
+    "repe",
+    "repz",
+    "repne",
+    "repnz",
+    "bnd",
+    "notrack",
+    "data16",
+    "data32",
+    "addr32",
+    "rex",
+    "rex64"
+  ],
+  "intelSizes": [
+    "byte",
+    "word",
+    "dword",
+    "qword",
+    "tbyte",
+    "xword",
+    "oword",
+    "xmmword",
+    "ymmword",
+    "zmmword",
+    "ptr",
+    "offset",
+    "flat",
+    "short"
+  ],
+  "cppDirectives": [
+    "include",
+    "define",
+    "undef",
+    "if",
+    "ifdef",
+    "ifndef",
+    "elif",
+    "else",
+    "endif",
+    "error",
+    "warning",
+    "pragma",
+    "line"
+  ],
+  "tokenizer": {
+    "root": [
+      { "include": "@common" },
+      ["\\.intel_syntax\\b", { "token": "directive", "switchTo": "@intel" }],
+      [
+        "(%)((?:[re]?[abcd]x|[abcd][lh]|[re]?(?:si|di|sp|bp)|(?:si|di|sp|bp)l|r(?:[89]|1[0-5])[dwb]?))\\b",
+        ["sigil", "register.gp"]
+      ],
+      ["(%)((?:[xyz]mm(?:[12]?[0-9]|3[01])|mm[0-7]|k[0-7]|tmm[0-7]|bnd[0-3]))\\b", ["sigil", "register.simd"]],
+      ["(%)([cdefgs]s)\\b", ["sigil", "register.segment"]],
+      [
+        "(%)((?:[re]?ip|[re]?flags|cr(?:1[0-5]|[0-9])|dr(?:1[0-5]|[0-9])|st(?:\\([0-7]\\))?))",
+        ["sigil", "register.special"]
+      ],
+      ["(\\$)(-?(?:0x[0-9a-f]+|0b[01]+|[0-9]+|'.))", ["sigil", "immediate"]],
+      ["(\\$)([A-Za-z_.][\\w.$]*)", ["sigil", "identifier"]],
+      ["\\*(?=%|\\()", "sigil"],
+      { "include": "@numbers" },
+      { "include": "@words" },
+      ["[()]", "memory"],
+      ["[,:+\\-*/<>|&^~!=]", "delimiter"],
+      ["\\s+", ""]
+    ],
+    "intel": [
+      { "include": "@common" },
+      ["\\.att_syntax\\b", { "token": "directive", "switchTo": "@root" }],
+      ["\\b(?:[re]?[abcd]x|[abcd][lh]|[re]?(?:si|di|sp|bp)|(?:si|di|sp|bp)l|r(?:[89]|1[0-5])[dwb]?)\\b", "register.gp"],
+      ["\\b(?:[xyz]mm(?:[12]?[0-9]|3[01])|mm[0-7]|k[0-7]|tmm[0-7]|bnd[0-3])\\b", "register.simd"],
+      ["\\b[cdefgs]s\\b", "register.segment"],
+      ["\\b(?:[re]?ip|[re]?flags|cr(?:1[0-5]|[0-9])|dr(?:1[0-5]|[0-9])|st(?:\\([0-7]\\))?)\\b", "register.special"],
+      ["%[A-Za-z]\\w*", "register.gp"],
+      { "include": "@numbers" },
+      [
+        "[A-Za-z_.][\\w.$@]*",
+        {
+          "cases": {
+            "@mn_data": "mnemonic.data",
+            "@mn_arith": "mnemonic.arith",
+            "@mn_control": "mnemonic.control",
+            "@mn_simd": "mnemonic.simd",
+            "@mn_system": "mnemonic.system",
+            "@prefixes": "keyword",
+            "@intelSizes": "keyword",
+            "@default": "identifier"
+          }
+        }
+      ],
+      ["[\\[\\]]", "memory"],
+      ["[,:+\\-*/()<>|&^~!=]", "delimiter"],
+      ["\\s+", ""]
+    ],
+    "common": [
+      ["^\\s*#\\s*(?:include|define|undef|ifdef|ifndef|if|elif|else|endif|error|warning|pragma|line)\\b.*$", "macro"],
+      ["#.*$", "comment"],
+      ["//.*$", "comment"],
+      ["/\\*", "comment", "@blockComment"],
+      ["\"", "string", "@dq"],
+      ["\\\\[A-Za-z_]\\w*", "macro"],
+      ["[0-9]+[fb]\\b", "label"],
+      ["[A-Za-z_.$][\\w.$@]*(?=\\s*:(?!:))", "label"],
+      ["[0-9]+(?=:)", "label"],
+      ["\\.[A-Za-z_][\\w.]*", "directive"]
+    ],
+    "numbers": [["\\b(?:0x[0-9a-f]+|0b[01]+|[0-9]+\\.[0-9]+(?:e[+\\-]?[0-9]+)?|[0-9]+)\\b", "immediate"]],
+    "words": [
+      [
+        "[A-Za-z_][\\w.$@]*",
+        {
+          "cases": {
+            "@mn_data": "mnemonic.data",
+            "@mn_arith": "mnemonic.arith",
+            "@mn_control": "mnemonic.control",
+            "@mn_simd": "mnemonic.simd",
+            "@mn_system": "mnemonic.system",
+            "@prefixes": "keyword",
+            "@default": { "token": "@rematch", "next": "@attSuffix" }
+          }
+        }
+      ]
+    ],
+    "attSuffix": ["@@att_suffix_rules_pop", ["[A-Za-z_][\\w.$@]*", "identifier", "@pop"]],
+    "blockComment": [["[^*]+", "comment"], ["\\*/", "comment", "@pop"], ["\\*", "comment"]],
+    "dq": [["[^\\\\\"]+", "string"], ["\\\\.", "string.escape"], ["\"", "string", "@pop"]]
+  }
+}

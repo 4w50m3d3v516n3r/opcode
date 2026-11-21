@@ -3,14 +3,26 @@
  * Lazy activation, permission checks on every RPC, crash isolation with
  * backoff restart, and hot reload without reloading the UI.
  */
-import type { Permission } from '@opcode/api';
-import type { HostToWorker, RpcMethod, WorkerToHost } from '@opcode/api/protocol';
+import type { CursorEvent, Permission } from '@opcode/api';
+import type { DocRef, HostToWorker, ProviderResult, RpcMethod, WorkerToHost } from '@opcode/api/protocol';
 import { createStore } from 'solid-js/store';
 import { setPluginDispatch } from '../core/commands.ts';
 import { type DiscoveredPlugin, ipc, pluginUrl } from '../core/ipc.ts';
 import { append, log } from '../core/log.ts';
 import { notify } from '../core/notifications.ts';
 import { settings } from '../core/settings.ts';
+import { onDocClosed, onDocOpened } from '../editor/documents.ts';
+import { onCursor } from '../editor/editorHost.ts';
+import { layoutActions } from '../workbench/layoutStore.ts';
+import {
+  activeDocument,
+  DocSync,
+  panelId,
+  registerPluginProvider,
+  replaceSelection,
+  setActiveText,
+  setPluginPanelContent,
+} from './bridge.ts';
 
 export type PluginStatus = 'static' | 'inactive' | 'activating' | 'active' | 'failed' | 'crashed' | 'blocked';
 
@@ -23,6 +35,8 @@ export interface PluginView {
 
 const ACTIVATION_TIMEOUT_MS = 10_000;
 const INVOKE_TIMEOUT_MS = 30_000;
+/** Providers answer on the typing path; a slow plugin must not block the editor. */
+const PROVIDE_TIMEOUT_MS = 3_000;
 const RESTART_BACKOFF_MS = [1000, 2000, 4000];
 const CRASH_WINDOW_MS = 60_000;
 
@@ -33,11 +47,24 @@ const RPC_PERMISSIONS: Record<RpcMethod, Permission | null> = {
   'commands.execute': null,
   'commands.list': null,
   'ui.showNotification': null,
+  'ui.setPanelContent': null,
+  'ui.revealPanel': null,
   'settings.get': null,
   'settings.update': null,
+  'languages.register': null,
+  'languages.unregister': null,
+  'editor.subscribe': null,
+  'editor.getActive': null,
+  'editor.replaceSelection': 'editor',
+  'editor.setText': 'editor',
 };
 
 interface Record_ {
+  providers: Map<number, { dispose(): void }>;
+  provides: Map<number, { resolve(v: ProviderResult): void; reject(e: Error): void }>;
+  nextProvide: number;
+  docSync: DocSync;
+  cursorSubscribed: boolean;
   plugin: DiscoveredPlugin;
   worker?: Worker;
   activating?: Promise<void>;
@@ -85,7 +112,18 @@ export const pluginHost = {
     records.clear();
     setViews(() => ({}));
     for (const p of list) {
-      records.set(p.manifest.id, { plugin: p, commands: new Set(), invokes: new Map(), nextCall: 1, crashes: [] });
+      records.set(p.manifest.id, {
+        plugin: p,
+        commands: new Set(),
+        invokes: new Map(),
+        nextCall: 1,
+        crashes: [],
+        providers: new Map(),
+        provides: new Map(),
+        nextProvide: 1,
+        docSync: new DocSync(),
+        cursorSubscribed: false,
+      });
       setViews(p.manifest.id, { ...initialStatus(p), commands: [] });
     }
   },
@@ -95,6 +133,14 @@ export const pluginHost = {
     for (const rec of records.values()) {
       const ev = rec.plugin.manifest.activationEvents;
       if (ev.includes('*') || ev.includes('onStartupFinished'))
+        void this.activate(rec.plugin.manifest.id).catch(() => {});
+    }
+  },
+
+  /** Activate every plugin listening for `event` (e.g. `onLanguage:nasm`). */
+  activateByEvent(event: string): void {
+    for (const rec of records.values()) {
+      if (rec.plugin.manifest.activationEvents.includes(event) && views[rec.plugin.manifest.id]?.status === 'inactive')
         void this.activate(rec.plugin.manifest.id).catch(() => {});
     }
   },
@@ -175,6 +221,52 @@ export const pluginHost = {
 
 setPluginDispatch((plugin, id, args) => pluginHost.invoke(plugin, id, args));
 
+// Editor events → workers.
+onDocOpened((doc) => pluginHost.activateByEvent(`onLanguage:${doc.model.getLanguageId()}`));
+onDocClosed((doc) => {
+  for (const rec of records.values()) {
+    rec.docSync.forget(doc.model.uri.toString());
+    post(rec, { type: 'docClosed', uri: doc.model.uri.toString() });
+  }
+});
+onCursor((c) => {
+  const data: CursorEvent = {
+    uri: c.doc.model.uri.toString(),
+    path: c.doc.path,
+    languageId: c.doc.model.getLanguageId(),
+    position: { line: c.line, column: c.column },
+    lineText: c.lineText,
+    word: c.word,
+  };
+  for (const rec of records.values()) if (rec.cursorSubscribed) post(rec, { type: 'event', name: 'cursor', data });
+});
+
+function provideFrom(rec: Record_) {
+  return (providerId: number, doc: DocRef, position: { line: number; column: number }): Promise<ProviderResult> => {
+    if (!rec.worker) return Promise.resolve(null);
+    const reqId = rec.nextProvide++;
+    return new Promise<ProviderResult>((resolve) => {
+      const timer = setTimeout(() => {
+        rec.provides.delete(reqId);
+        append(channel(rec.plugin.manifest.id), 'warn', `provider ${providerId} timed out`);
+        resolve(null);
+      }, PROVIDE_TIMEOUT_MS);
+      rec.provides.set(reqId, {
+        resolve: (v) => {
+          clearTimeout(timer);
+          resolve(v);
+        },
+        reject: (e) => {
+          clearTimeout(timer);
+          append(channel(rec.plugin.manifest.id), 'error', `provider failed: ${e.message}`);
+          resolve(null);
+        },
+      });
+      post(rec, { type: 'provide', reqId, providerId, doc, position });
+    });
+  };
+}
+
 async function startWorker(rec: Record_): Promise<void> {
   const { manifest } = rec.plugin;
   const id = manifest.id;
@@ -207,7 +299,7 @@ async function startWorker(rec: Record_): Promise<void> {
       };
       post(rec, {
         type: 'activate',
-        plugin: { id, version: manifest.version, permissions: manifest.permissions },
+        plugin: { id, version: manifest.version, permissions: manifest.permissions, baseUrl: pluginUrl(id, '') },
         source,
       });
     });
@@ -233,6 +325,12 @@ function stopWorker(rec: Record_, reason: string): void {
   rec.activated = undefined;
   if (rec.commands.size) void ipc.commandsUnregister([...rec.commands]).catch(() => {});
   rec.commands.clear();
+  for (const p of rec.providers.values()) p.dispose();
+  rec.providers.clear();
+  for (const p of rec.provides.values()) p.resolve(null);
+  rec.provides.clear();
+  rec.docSync.reset();
+  rec.cursorSubscribed = false;
 }
 
 function onCrash(rec: Record_, error: string): void {
@@ -282,6 +380,14 @@ async function onMessage(rec: Record_, msg: WorkerToHost): Promise<void> {
       const p = rec.invokes.get(msg.callId);
       if (!p) return;
       rec.invokes.delete(msg.callId);
+      if (msg.ok) p.resolve(msg.value);
+      else p.reject(new Error(msg.error));
+      return;
+    }
+    case 'provideResult': {
+      const p = rec.provides.get(msg.reqId);
+      if (!p) return;
+      rec.provides.delete(msg.reqId);
       if (msg.ok) p.resolve(msg.value);
       else p.reject(new Error(msg.error));
       return;
@@ -342,6 +448,44 @@ async function handleRpc(rec: Record_, msg: Extract<WorkerToHost, { type: 'rpc' 
       return settings.get(msg.params.key);
     case 'settings.update':
       await settings.set(msg.params.key, msg.params.value);
+      return;
+    case 'ui.setPanelContent':
+      setPluginPanelContent(manifest.id, manifest.contributes.panels, msg.params.panelId, msg.params.markdown);
+      return;
+    case 'ui.revealPanel':
+      if (!manifest.contributes.panels?.some((p) => p.id === msg.params.panelId))
+        throw new Error(`panel '${msg.params.panelId}' is not declared in contributes.panels`);
+      layoutActions.reveal(panelId(manifest.id, msg.params.panelId));
+      return;
+    case 'languages.register': {
+      const { providerId, kind, languageIds, triggerCharacters } = msg.params;
+      const d = await registerPluginProvider(
+        kind,
+        providerId,
+        languageIds,
+        triggerCharacters,
+        rec.docSync,
+        provideFrom(rec),
+      );
+      if (!rec.worker)
+        d.dispose(); // stopped while registering
+      else rec.providers.set(providerId, d);
+      return;
+    }
+    case 'languages.unregister':
+      rec.providers.get(msg.params.providerId)?.dispose();
+      rec.providers.delete(msg.params.providerId);
+      return;
+    case 'editor.subscribe':
+      rec.cursorSubscribed = true;
+      return;
+    case 'editor.getActive':
+      return activeDocument();
+    case 'editor.replaceSelection':
+      replaceSelection(msg.params.text);
+      return;
+    case 'editor.setText':
+      setActiveText(msg.params.text);
       return;
   }
 }

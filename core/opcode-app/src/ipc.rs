@@ -24,8 +24,9 @@ pub fn settings_payload(state: &AppState) -> Value {
 
 /// Everything the UI needs to render its first frame, in one round trip.
 #[tauri::command]
-pub fn bootstrap(state: State<'_, AppState>) -> Value {
+pub fn bootstrap(state: State<'_, AppState>, ws: State<'_, crate::workspace::Workspace>) -> Value {
     json!({
+        "workspace": ws.root().map(|r| crate::workspace::workspace_info(&r)),
         "version": env!("CARGO_PKG_VERSION"),
         "apiVersion": API_VERSION,
         "bench": state.bench.is_some(),
@@ -41,12 +42,19 @@ pub fn bootstrap(state: State<'_, AppState>) -> Value {
     })
 }
 
-/// Called when the UI (re)starts: drop its previous dynamic registrations and
-/// fail calls nobody will answer anymore.
+/// Called when the UI (re)starts: drop its previous dynamic registrations,
+/// fail calls nobody will answer anymore, and stop sessions it owned
+/// (language servers and terminals have per-UI protocol state).
 #[tauri::command]
-pub fn webview_reset(state: State<'_, AppState>) {
+pub fn webview_reset(
+    state: State<'_, AppState>,
+    lsp: State<'_, crate::lsp::LspServers>,
+    terms: State<'_, crate::terminal::Terminals>,
+) {
     state.bus.reset_dynamic();
     state.fail_all_remote_calls("the UI reloaded");
+    lsp.stop_all();
+    terms.kill_all();
 }
 
 #[tauri::command]

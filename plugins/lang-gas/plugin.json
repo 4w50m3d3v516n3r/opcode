@@ -1,0 +1,33 @@
+{
+  "$schema": "../../plugin-api/schema/plugin.schema.json",
+  "id": "lang-gas",
+  "name": "GAS",
+  "description": "GNU assembler (.s, .S): highlighting for AT&T and Intel syntax, switching on .intel_syntax/.att_syntax mid-file, and C preprocessor lines in .S files.",
+  "version": "0.1.0",
+  "publisher": "opcode",
+  "engine": "^0.2.0",
+  "contributes": {
+    "languages": [
+      {
+        "id": "gas",
+        "aliases": ["GAS", "Assembly (GAS)"],
+        "extensions": [".s", ".S", ".sx"],
+        "lineComment": "#",
+        "blockComment": ["/*", "*/"],
+        "brackets": [["[", "]"], ["(", ")"], ["{", "}"]],
+        "wordPattern": "%?[A-Za-z_.$][\\w.$@]*|\\$?-?\\d[\\w.]*"
+      }
+    ],
+    "grammars": [{ "language": "gas", "path": "grammars/gas.json" }],
+    "configuration": {
+      "title": "GAS",
+      "properties": {
+        "gas.assumedSyntax": {
+          "enum": ["att", "intel"],
+          "default": "att",
+          "description": "Syntax assumed before any .intel_syntax/.att_syntax directive (the GNU assembler itself starts in AT&T)."
+        }
+      }
+    }
+  }
+}

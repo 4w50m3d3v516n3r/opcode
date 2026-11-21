@@ -14,7 +14,12 @@ tauri-build = { version = "2.5", features = [] }
 
 [dependencies]
 opcode-core = { path = "../opcode-core" }
+opcode-lsp-host = { path = "../opcode-lsp-host" }
 tauri = { version = "2.12", features = [] }
+tauri-plugin-dialog = "2.8"
+notify = "8"
+portable-pty = "0.9"
+trash = "5"
 serde.workspace = true
 serde_json.workspace = true
 tokio.workspace = true

@@ -59,8 +59,33 @@ pub struct ConfigurationContribution {
     pub properties: Map<String, Value>,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LanguageServerContribution {
+    pub id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    pub languages: Vec<String>,
+    pub command: String,
+    #[serde(default)]
+    pub args: Vec<String>,
+    #[serde(default)]
+    pub search_paths: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub path_setting: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub initialization_options: Option<Value>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub install_hint: Option<String>,
+    #[serde(default)]
+    pub disabled_features: Vec<String>,
+}
+
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct Contributes {
+    #[serde(default)]
+    pub language_servers: Vec<LanguageServerContribution>,
     #[serde(default)]
     pub commands: Vec<CommandContribution>,
     #[serde(default)]

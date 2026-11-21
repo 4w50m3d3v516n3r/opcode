@@ -3,9 +3,13 @@
 One short record per major decision. Format: Context → Decision → Consequences.
 Superseded records stay in place with a pointer to the replacement.
 
-| #                                   | Title                                              | Status   |
-| ----------------------------------- | -------------------------------------------------- | -------- |
-| [001](001-technology-stack.md)      | Technology stack                                   | Accepted |
-| [002](002-debugging-via-gdb-dap.md) | Debugging via GDB's native DAP + gap-filling layer | Accepted |
-| [003](003-plugin-isolation.md)      | Plugin isolation and loading                       | Accepted |
-| [004](004-claude-integration.md)    | Claude Code integration mechanism                  | Accepted |
+| #                                              | Title                                              | Status   |
+| ---------------------------------------------- | -------------------------------------------------- | -------- |
+| [001](001-technology-stack.md)                 | Technology stack                                   | Accepted |
+| [002](002-debugging-via-gdb-dap.md)            | Debugging via GDB's native DAP + gap-filling layer | Accepted |
+| [003](003-plugin-isolation.md)                 | Plugin isolation and loading                       | Accepted |
+| [004](004-claude-integration.md)               | Claude Code integration mechanism                  | Accepted |
+| [005](005-opcode-database.md)                  | Opcode database sources and licensing              | Accepted |
+| [006](006-search-in-process.md)                | Workspace search in-process with ripgrep's crates  | Accepted |
+| [007](007-editor-and-language-architecture.md) | Editor and language-feature architecture           | Accepted |
+| [008](008-input-latency-budget.md)             | Measuring the keystroke → paint budget             | Accepted |

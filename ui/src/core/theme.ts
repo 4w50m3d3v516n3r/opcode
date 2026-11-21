@@ -22,8 +22,10 @@ const HEX = /^#([0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})$/i;
 
 const [themes, setThemes] = createSignal<ThemeEntry[]>([]);
 const [currentTheme, setCurrentTheme] = createSignal<ThemeEntry | null>(null);
+/** Token values of the applied theme (for consumers that cannot read CSS, like Monaco and xterm). */
+const [currentTokens, setCurrentTokens] = createSignal<Record<string, string>>({});
 
-export { currentTheme, themes };
+export { currentTheme, currentTokens, themes };
 
 const cache = new Map<string, ThemeFile>();
 
@@ -76,6 +78,9 @@ export async function applyTheme(id: string): Promise<void> {
   }
   if (missing.length) log.warn(`theme '${entry.id}' is missing or has invalid tokens: ${missing.join(', ')}`);
   styleElement().textContent = `:root{${decls.join(';')}}`;
+  setCurrentTokens(
+    Object.fromEntries(THEME_TOKENS.filter((k) => !missing.includes(k)).map((k) => [k, file.tokens[k] as string])),
+  );
   document.documentElement.dataset.themeKind = entry.kind;
   document.documentElement.style.colorScheme = entry.kind === 'light' ? 'light' : 'dark';
   setCurrentTheme(entry);

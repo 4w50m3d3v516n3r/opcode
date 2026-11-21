@@ -12,8 +12,11 @@ interface Action {
 }
 
 const START: Action[] = [
+  { icon: 'folder', label: 'Open Folder…', command: 'file.openFolder' },
+  { icon: 'files', label: 'Open File…', command: 'file.openFile' },
+  { icon: 'search', label: 'Go to File…', command: 'workbench.quickOpen' },
+  { icon: 'output', label: 'New Terminal', command: 'terminal.new' },
   { icon: 'newFile', label: 'New Project…', note: 'M3' },
-  { icon: 'folder', label: 'Open Folder…', note: 'M1' },
   { icon: 'chip', label: 'Set Up Toolchains…', note: 'M2' },
 ];
 
@@ -83,7 +86,8 @@ export function Welcome(): JSX.Element {
           <ActionList title="Explore" items={EXPLORE} />
         </div>
         <p class="welcome-foot">
-          Milestone M0 · shell, command bus, settings, theming and plugin host. Drag any panel tab to re-dock it.
+          Milestone M1 · editor, clangd, NASM and GAS with opcode docs, search and terminal. Drag any panel tab to
+          re-dock it.
         </p>
       </div>
     </div>

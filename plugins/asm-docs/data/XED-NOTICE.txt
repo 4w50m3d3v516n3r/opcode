@@ -1,0 +1,7 @@
+This data is derived from the Intel X86 Encoder Decoder (XED) datafiles,
+https://github.com/intelxed/xed at commit 0bcb6237345c5066726dcc08b3d87928df3b5b26,
+Copyright (c) Intel Corporation, licensed under the Apache License, Version 2.0.
+You may obtain a copy of the License at http://www.apache.org/licenses/LICENSE-2.0
+
+Modifications: instruction records were reduced to mnemonic, category,
+extension, ISA set, affected flags, CPUID requirements and Intel-syntax operand forms.

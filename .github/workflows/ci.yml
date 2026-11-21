@@ -28,6 +28,8 @@ jobs:
         run: npm run lint
       - name: UI unit tests (incl. WCAG contrast of bundled themes)
         run: npm test
+      - name: Bundle plugins (Rust tests validate the bundled plugin set)
+        run: npm run build:plugins
       - name: rustfmt
         run: cargo fmt --all -- --check
       - name: clippy

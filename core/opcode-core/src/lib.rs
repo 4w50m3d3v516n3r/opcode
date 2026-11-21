@@ -1,14 +1,16 @@
-//! Opcode core services. No Tauri dependency: everything here is usable from
+﻿//! Opcode core services. No Tauri dependency: everything here is usable from
 //! the app, from tests, and later from the MCP server.
 
 pub mod commands;
 pub mod paths;
 pub mod plugins;
+pub mod search;
 pub mod settings;
+pub mod workspace;
 
 /// Version of the public plugin API (`@opcode/api`). Plugins declare a semver
 /// range against it in `engine`.
-pub const API_VERSION: &str = "0.1.0";
+pub const API_VERSION: &str = "0.2.0";
 
 /// Read a JSON text file the way Windows users write them: tolerate a UTF-8
 /// BOM (Windows PowerShell 5.1 and some editors add one).

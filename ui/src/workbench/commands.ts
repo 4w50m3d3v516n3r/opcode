@@ -128,7 +128,7 @@ export const workbenchCommands: UiCommand[] = [
     category: 'View',
     handler: () => {
       const active = layout.center.active;
-      if (active) layoutActions.close(active);
+      if (active) return layoutActions.requestClose(active);
     },
   },
   {

@@ -46,10 +46,10 @@ function Tabs(props: { zone: ZoneId }): JSX.Element {
             <div
               data-tab
               class="dock-tab"
-              classList={{ active: z().active === id, 'drop-before': dropIndex() === i() }}
+              classList={{ active: z().active === id, 'drop-before': dropIndex() === i(), dirty: !!p?.dirty?.() }}
               role="tab"
               tabIndex={0}
-              title={p?.title}
+              title={p?.tooltip ?? p?.title}
               aria-label={p?.title}
               aria-selected={z().active === id}
               draggable={true}
@@ -62,7 +62,7 @@ function Tabs(props: { zone: ZoneId }): JSX.Element {
               onMouseDown={(e) => {
                 if (e.button === 1 && p?.closable) {
                   e.preventDefault();
-                  layoutActions.close(id);
+                  void layoutActions.requestClose(id);
                 }
               }}
               onClick={() => layoutActions.activate(props.zone, id)}
@@ -79,9 +79,10 @@ function Tabs(props: { zone: ZoneId }): JSX.Element {
                   aria-label={`Close ${p?.title}`}
                   onClick={(e) => {
                     e.stopPropagation();
-                    layoutActions.close(id);
+                    void layoutActions.requestClose(id);
                   }}
                 >
+                  <span class="dock-tab-dot" aria-hidden="true" />
                   <Icon name="close" size={12} />
                 </button>
               </Show>

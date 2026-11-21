@@ -19,6 +19,27 @@ const DEFAULT_KEYBINDINGS: Keybinding[] = [
   { key: 'ctrl+-', command: 'workbench.zoomOut', source: 'default' },
   { key: 'ctrl+0', command: 'workbench.zoomReset', source: 'default' },
   { key: 'ctrl+w', command: 'workbench.closeActiveEditor', source: 'default' },
+  { key: 'ctrl+p', command: 'workbench.quickOpen', source: 'default' },
+  { key: 'ctrl+o', command: 'file.openFile', source: 'default' },
+  { key: 'ctrl+k ctrl+o', command: 'file.openFolder', source: 'default' },
+  { key: 'ctrl+s', command: 'file.save', source: 'default' },
+  { key: 'ctrl+k s', command: 'file.saveAll', source: 'default' },
+  { key: 'ctrl+n', command: 'file.newFile', source: 'default' },
+  { key: 'ctrl+shift+e', command: 'workbench.showExplorer', source: 'default' },
+  { key: 'ctrl+shift+f', command: 'workbench.showSearch', source: 'default' },
+  { key: 'ctrl+shift+m', command: 'workbench.showProblems', source: 'default' },
+  { key: 'ctrl+`', command: 'terminal.toggle', source: 'default' },
+  { key: 'ctrl+shift+`', command: 'terminal.new', source: 'default' },
+  { key: 'ctrl+k ctrl+c', command: 'editor.action', args: { id: 'editor.action.addCommentLine' }, source: 'default' },
+  {
+    key: 'ctrl+k ctrl+u',
+    command: 'editor.action',
+    args: { id: 'editor.action.removeCommentLine' },
+    source: 'default',
+  },
+  { key: 'ctrl+k ctrl+m', command: 'editor.changeLanguage', source: 'default' },
+  { key: 'shift+alt+f', command: 'editor.action', args: { id: 'editor.action.formatDocument' }, source: 'default' },
+  { key: 'ctrl+shift+o', command: 'editor.action', args: { id: 'editor.action.quickOutline' }, source: 'default' },
 ];
 
 /** Browser shortcuts that must never reach WebView2's default handling. */
@@ -107,7 +128,9 @@ export function installKeyListener(): void {
         log.info(`(${wasPending} ${formatKey(key)}) is not a command`);
         return;
       }
-      if (SWALLOW.has(key)) e.preventDefault();
+      // Inside the editor, unbound keys belong to Monaco (Ctrl+F find, Ctrl+G go to line, …).
+      const inEditor = e.target instanceof Element && !!e.target.closest('.monaco-editor');
+      if (SWALLOW.has(key) && !inEditor) e.preventDefault();
     },
     true,
   );

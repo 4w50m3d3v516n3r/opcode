@@ -1,0 +1,137 @@
+{
+  "_note": "Original reference text written for Opcode (MIT).",
+  "registers": [
+    {
+      "names": ["rax", "eax", "ax", "ah", "al"],
+      "role": "Accumulator. Return value (Win64 and SysV). Implicit in MUL/DIV, string ops and CPUID.",
+      "volatile": true
+    },
+    { "names": ["rbx", "ebx", "bx", "bh", "bl"], "role": "General purpose.", "volatile": false },
+    {
+      "names": ["rcx", "ecx", "cx", "ch", "cl"],
+      "role": "Win64: 1st integer argument. Count for shifts (CL), LOOP and REP.",
+      "volatile": true
+    },
+    {
+      "names": ["rdx", "edx", "dx", "dh", "dl"],
+      "role": "Win64: 2nd integer argument. High half for MUL/DIV. I/O port for IN/OUT.",
+      "volatile": true
+    },
+    {
+      "names": ["rsi", "esi", "si", "sil"],
+      "role": "Source index for string ops. Non-volatile on Win64 (volatile in SysV, where it is the 2nd argument).",
+      "volatile": false
+    },
+    {
+      "names": ["rdi", "edi", "di", "dil"],
+      "role": "Destination index for string ops. Non-volatile on Win64 (volatile in SysV, where it is the 1st argument).",
+      "volatile": false
+    },
+    { "names": ["rbp", "ebp", "bp", "bpl"], "role": "Frame pointer by convention.", "volatile": false },
+    {
+      "names": ["rsp", "esp", "sp", "spl"],
+      "role": "Stack pointer. Win64: 16-byte aligned at every call site, with 32 bytes of shadow space above the return address.",
+      "volatile": false
+    },
+    { "names": ["r8", "r8d", "r8w", "r8b"], "role": "Win64: 3rd integer argument.", "volatile": true },
+    { "names": ["r9", "r9d", "r9w", "r9b"], "role": "Win64: 4th integer argument.", "volatile": true },
+    { "names": ["r10", "r10d", "r10w", "r10b"], "role": "Scratch; used by syscall stubs.", "volatile": true },
+    { "names": ["r11", "r11d", "r11w", "r11b"], "role": "Scratch; SYSCALL saves RFLAGS here.", "volatile": true },
+    { "names": ["r12", "r12d", "r12w", "r12b"], "role": "General purpose.", "volatile": false },
+    { "names": ["r13", "r13d", "r13w", "r13b"], "role": "General purpose.", "volatile": false },
+    { "names": ["r14", "r14d", "r14w", "r14b"], "role": "General purpose.", "volatile": false },
+    { "names": ["r15", "r15d", "r15w", "r15b"], "role": "General purpose.", "volatile": false },
+    {
+      "names": ["rip", "eip", "ip"],
+      "role": "Instruction pointer. RIP-relative addressing ([rel label] in NASM, label(%rip) in GAS) keeps code position-independent."
+    },
+    { "names": ["rflags", "eflags", "flags"], "role": "Status (CF PF AF ZF SF OF) and control (DF, IF, TF) flags." }
+  ],
+  "vectorRegisters": "xmm0–xmm15 (xmm16–31 with AVX-512) are the low 128 bits of ymm/zmm. Win64: xmm0–xmm3 carry the first four floating-point arguments, xmm0 returns; xmm6–xmm15 are non-volatile (their low 128 bits). Writing an xmm with a VEX instruction zeroes the upper bits; legacy SSE writes keep them.",
+  "maskRegisters": "k0–k7 are AVX-512 opmask registers. k0 cannot be used as a write mask (it means 'no masking').",
+  "win64": [
+    "First four integer/pointer arguments in RCX, RDX, R8, R9; floating-point arguments in XMM0–XMM3 (by position).",
+    "The caller reserves 32 bytes of shadow space above the return address, even for functions with fewer arguments.",
+    "RSP is 16-byte aligned at the CALL, so it is 8 mod 16 on function entry.",
+    "Non-volatile: RBX, RBP, RDI, RSI, RSP, R12–R15, XMM6–XMM15. Volatile: RAX, RCX, RDX, R8–R11, XMM0–XMM5.",
+    "Functions that change RSP or save non-volatile registers need unwind info: in GAS use .seh_proc, .seh_pushreg, .seh_stackalloc, .seh_endprologue and .seh_endproc."
+  ],
+  "prefixes": {
+    "lock": "Makes the following read-modify-write instruction atomic (ADD, XADD, CMPXCHG, INC, …).",
+    "rep": "Repeats a string instruction RCX times (MOVS, STOS, LODS, INS, OUTS).",
+    "repe": "Repeats CMPS/SCAS while equal and RCX ≠ 0. Same as REPZ.",
+    "repz": "Repeats CMPS/SCAS while equal and RCX ≠ 0. Same as REPE.",
+    "repne": "Repeats CMPS/SCAS while not equal and RCX ≠ 0. Same as REPNZ.",
+    "repnz": "Repeats CMPS/SCAS while not equal and RCX ≠ 0. Same as REPNE."
+  },
+  "nasmDirectives": {
+    "section": "Switches the output section: section .text, section .data, section .bss, section .rdata (win64).",
+    "segment": "Synonym of section.",
+    "global": "Exports a symbol from this object file so the linker (and C code) can see it.",
+    "extern": "Declares a symbol defined in another object or library (e.g. extern printf).",
+    "bits": "Sets the code size: bits 16, 32 or 64. Implied by -f win64.",
+    "default": "default rel makes plain [label] operands RIP-relative (recommended for 64-bit code).",
+    "align": "Pads with NOPs (in code) or the given value up to a power-of-two boundary.",
+    "alignb": "Aligns in .bss-style sections by reserving space.",
+    "times": "Repeats the instruction or data N times: times 16 db 0.",
+    "equ": "Defines a constant symbol: BUF_SIZE equ 256.",
+    "db": "Defines bytes (also strings): db 'Hi', 10, 0.",
+    "dw": "Defines 16-bit words.",
+    "dd": "Defines 32-bit doublewords (or single floats).",
+    "dq": "Defines 64-bit quadwords (or double floats).",
+    "resb": "Reserves uninitialised bytes (use in section .bss).",
+    "resq": "Reserves uninitialised quadwords.",
+    "incbin": "Includes a binary file verbatim.",
+    "struc": "Starts a structure definition (fields become offsets); end with endstruc.",
+    "%define": "Single-line macro: %define NAME value.",
+    "%macro": "Multi-line macro: %macro name nparams … %endmacro. Parameters are %1, %2, …; local labels use %%.",
+    "%include": "Includes another source file.",
+    "%ifdef": "Conditional assembly when a macro is defined.",
+    "%assign": "Numeric single-line macro that can be reassigned.",
+    "%rep": "Repeats a block: %rep count … %endrep."
+  },
+  "gasDirectives": {
+    ".intel_syntax": "Switches to Intel syntax. With 'noprefix', registers are written without %.",
+    ".att_syntax": "Switches back to AT&T syntax (source, destination order; %reg; $imm; size suffixes).",
+    ".text": "Switches to the code section.",
+    ".data": "Switches to the initialised data section.",
+    ".bss": "Switches to the zero-initialised data section.",
+    ".section": "Switches to a named section, e.g. .section .rdata,\"dr\".",
+    ".globl": "Exports a symbol from this object file.",
+    ".global": "Exports a symbol from this object file (same as .globl).",
+    ".extern": "Accepted for compatibility; GAS treats undefined symbols as external anyway.",
+    ".def": "Starts COFF symbol debug info: .def name; .scl 2; .type 32; .endef marks a function.",
+    ".scl": "COFF storage class inside .def (2 = external).",
+    ".type": "Symbol type: COFF '32' marks a function (inside .def); ELF uses @function.",
+    ".p2align": "Aligns to 2^n bytes, padding code with NOPs.",
+    ".align": "Aligns to a boundary (bytes on x86 COFF/ELF).",
+    ".byte": "Emits bytes.",
+    ".word": "Emits 16-bit values.",
+    ".long": "Emits 32-bit values.",
+    ".quad": "Emits 64-bit values.",
+    ".ascii": "Emits a string without a terminator.",
+    ".asciz": "Emits a NUL-terminated string.",
+    ".string": "Emits a NUL-terminated string.",
+    ".zero": "Emits N zero bytes.",
+    ".fill": "Emits repeat copies of a value.",
+    ".set": "Defines a symbol's value: .set N, 16.",
+    ".equ": "Defines a symbol's value: .equ N, 16.",
+    ".macro": "Starts a macro: .macro name args … .endm; refer to arguments as \\arg.",
+    ".endm": "Ends a macro definition.",
+    ".rept": "Repeats a block: .rept count … .endr.",
+    ".irp": "Repeats a block for each listed value: .irp reg, rbx, rsi … .endr.",
+    ".include": "Includes another source file.",
+    ".cfi_startproc": "Begins DWARF call-frame info for a function (ELF/DWARF unwinding).",
+    ".cfi_endproc": "Ends DWARF call-frame info.",
+    ".cfi_def_cfa_offset": "Records the new CFA offset after changing RSP.",
+    ".seh_proc": "Win64: begins a function with SEH unwind info.",
+    ".seh_pushreg": "Win64: records a push of a non-volatile register in the prologue.",
+    ".seh_stackalloc": "Win64: records a stack allocation (sub rsp, N) in the prologue.",
+    ".seh_setframe": "Win64: records that a frame pointer was established.",
+    ".seh_savexmm": "Win64: records the save of a non-volatile XMM register.",
+    ".seh_endprologue": "Win64: ends the prologue; unwind info is complete from here on.",
+    ".seh_endproc": "Win64: ends the function's SEH unwind info.",
+    ".file": "Names the source file for debug info.",
+    ".loc": "DWARF line-number information."
+  }
+}

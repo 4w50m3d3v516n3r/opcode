@@ -1,0 +1,61 @@
+{
+  "$schema": "../../plugin-api/schema/plugin.schema.json",
+  "id": "lang-c-cpp",
+  "name": "C/C++",
+  "description": "C and C++ editing: syntax highlighting and clangd (completion, hover, go-to, rename, diagnostics, formatting) for the MinGW-w64 GCC target.",
+  "version": "0.1.0",
+  "publisher": "opcode",
+  "engine": "^0.2.0",
+  "contributes": {
+    "languages": [
+      {
+        "id": "c",
+        "aliases": ["C"],
+        "extensions": [".c", ".h"],
+        "lineComment": "//",
+        "blockComment": ["/*", "*/"],
+        "brackets": [["{", "}"], ["[", "]"], ["(", ")"]]
+      },
+      {
+        "id": "cpp",
+        "aliases": ["C++"],
+        "extensions": [".cpp", ".cc", ".cxx", ".c++", ".hpp", ".hh", ".hxx", ".h++", ".inl", ".ipp", ".tpp"],
+        "lineComment": "//",
+        "blockComment": ["/*", "*/"],
+        "brackets": [["{", "}"], ["[", "]"], ["(", ")"]]
+      }
+    ],
+    "grammars": [
+      { "language": "c", "path": "", "builtin": "cpp" },
+      { "language": "cpp", "path": "", "builtin": "cpp" }
+    ],
+    "languageServers": [
+      {
+        "id": "clangd",
+        "name": "clangd",
+        "languages": ["c", "cpp"],
+        "command": "clangd",
+        "args": [
+          "--background-index",
+          "--header-insertion=never",
+          "--completion-style=detailed",
+          "--clang-tidy",
+          "--query-driver=${msys2Root}/ucrt64/bin/*.exe,${msys2Root}/mingw32/bin/*.exe"
+        ],
+        "searchPaths": ["${msys2Root}/ucrt64/bin"],
+        "pathSetting": "clangd.path",
+        "installHint": "Install it with Toolchain Setup (M2) or: pacman -S mingw-w64-ucrt-x86_64-clang-tools-extra"
+      }
+    ],
+    "configuration": {
+      "title": "C/C++",
+      "properties": {
+        "clangd.path": {
+          "type": "string",
+          "default": "",
+          "description": "Path to clangd.exe. Empty: MSYS2 UCRT64, then PATH."
+        }
+      }
+    }
+  }
+}

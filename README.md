@@ -3,7 +3,7 @@
 A native-feeling Windows IDE for C, C++ and x86/x86-64 assembly (NASM and
 GAS), built on the GNU/MinGW-w64 toolchain. Spec: [`SPEC.md`](SPEC.md).
 
-**Status: Milestone M0 (skeleton) complete.** See [CHANGELOG.md](CHANGELOG.md).
+**Status: Milestone M1 (editor & languages) complete.** See [CHANGELOG.md](CHANGELOG.md).
 
 ## Docs
 
@@ -21,16 +21,18 @@ npm install
 npm run dev              # app with hot reload (Vite + cargo)
 ```
 
-| Task | Command |
-|---|---|
-| Lint (Biome + tsc) | `npm run lint` |
-| UI unit tests | `npm test` |
-| Rust tests | `npm run test:rust` |
-| Release binary | `npm run build:nobundle` → `target/release/opcode.exe` |
-| Installer (NSIS) | `npm run build` |
-| E2E | `cargo install tauri-driver` once, then `npm run test:e2e` (downloads the matching msedgedriver) |
-| Startup benchmark | `npm run bench:startup` (budget 800 ms) |
-| License check | `npm run check:licenses` |
+| Task               | Command                                                                                          |
+| ------------------ | ------------------------------------------------------------------------------------------------ |
+| Lint (Biome + tsc) | `npm run lint`                                                                                   |
+| UI unit tests      | `npm test`                                                                                       |
+| Rust tests         | `npm run test:rust`                                                                              |
+| Release binary     | `npm run build:nobundle` → `target/release/opcode.exe`                                           |
+| Installer (NSIS)   | `npm run build`                                                                                  |
+| E2E                | `cargo install tauri-driver` once, then `npm run test:e2e` (downloads the matching msedgedriver) |
+| Startup benchmark  | `npm run bench:startup` (budget 800 ms)                                                          |
+| License check      | `npm run check:licenses`                                                                         |
+| Bundle plugins     | `npm run build:plugins` (run by dev/build automatically)                                         |
+| Opcode database    | `npm run build:opcode-db` (only when the XED pin changes; output is committed)                   |
 
 `OPCODE_HOME` points the app at a different profile folder (default
 `%APPDATA%\Opcode`), which tests use to stay isolated.

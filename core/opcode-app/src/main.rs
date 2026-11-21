@@ -1,9 +1,36 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod ipc;
+mod lsp;
 mod plugin_scheme;
 mod state;
+mod terminal;
 mod window;
+mod workspace;
+
+/// First positional command-line argument: a folder (or a file's folder) to open.
+fn initial_path() -> Option<PathBuf> {
+    initial_path_from(std::env::args().skip(1))
+}
+
+fn initial_path_from(mut args: impl Iterator<Item = String>) -> Option<PathBuf> {
+    while let Some(a) = args.next() {
+        if a == "--bench-startup" {
+            args.next();
+            continue;
+        }
+        if a.starts_with("--") {
+            continue;
+        }
+        let p = PathBuf::from(a);
+        return if p.is_file() {
+            p.parent().map(PathBuf::from)
+        } else {
+            Some(p)
+        };
+    }
+    None
+}
 
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
@@ -116,6 +143,7 @@ fn main() {
     let bench = bench_arg(started);
 
     tauri::Builder::default()
+        .plugin(tauri_plugin_dialog::init())
         .register_uri_scheme_protocol(plugin_scheme::SCHEME, plugin_scheme::handle)
         .setup(move |app| {
             let handle = app.handle().clone();
@@ -131,7 +159,25 @@ fn main() {
             if let Some(w) = app.get_webview_window("main") {
                 window::apply_material(&w, material.as_deref().unwrap_or("none"));
             }
+            // Open a folder: command-line argument first, else the last one.
+            let ws = workspace::Workspace::default();
+            let reopen = state
+                .settings
+                .lock()
+                .unwrap()
+                .get("workspace.lastFolder")
+                .and_then(|v| v.as_str().map(PathBuf::from))
+                .filter(|p| !p.as_os_str().is_empty() && p.is_dir());
+            let initial = initial_path().or(if state.bench.is_some() { None } else { reopen });
+            if let Some(p) = initial
+                && let Err(e) = ws.open(&handle, &p)
+            {
+                eprintln!("could not open {}: {e}", p.display());
+            }
             app.manage(state);
+            app.manage(ws);
+            app.manage(terminal::Terminals::default());
+            app.manage(lsp::LspServers::default());
 
             // Safety net: never leave the user with an invisible window if
             // the UI fails before it reports ready.
@@ -157,7 +203,63 @@ fn main() {
             ipc::plugins_rescan,
             ipc::window_set_theme_kind,
             ipc::app_ready,
+            workspace::workspace_open,
+            workspace::fs_list,
+            workspace::fs_read,
+            workspace::fs_write,
+            workspace::fs_create,
+            workspace::fs_rename,
+            workspace::fs_delete,
+            workspace::fs_walk,
+            workspace::search_start,
+            workspace::search_cancel,
+            terminal::terminal_spawn,
+            terminal::terminal_write,
+            terminal::terminal_resize,
+            terminal::terminal_kill,
+            lsp::lsp_start,
+            lsp::lsp_send,
+            lsp::lsp_stop,
         ])
         .run(tauri::generate_context!())
         .expect("error while running Opcode");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::initial_path_from;
+    use std::path::PathBuf;
+
+    fn args(a: &[&str]) -> impl Iterator<Item = String> {
+        a.iter()
+            .map(|s| s.to_string())
+            .collect::<Vec<_>>()
+            .into_iter()
+    }
+
+    #[test]
+    fn picks_the_first_positional_argument() {
+        let dir = std::env::temp_dir();
+        let d = dir.to_string_lossy().to_string();
+        assert_eq!(
+            initial_path_from(args(&["--bench-startup", "out.json", &d])),
+            Some(dir.clone())
+        );
+        assert_eq!(initial_path_from(args(&["--some-flag", &d])), Some(dir));
+        assert_eq!(
+            initial_path_from(args(&["--bench-startup", "out.json"])),
+            None
+        );
+    }
+
+    #[test]
+    fn a_file_argument_opens_its_folder() {
+        let file = std::env::temp_dir().join(format!("opcode-arg-{}.asm", std::process::id()));
+        std::fs::write(&file, "").unwrap();
+        assert_eq!(
+            initial_path_from(args(&[&file.to_string_lossy()])),
+            file.parent().map(PathBuf::from)
+        );
+        let _ = std::fs::remove_file(file);
+    }
 }

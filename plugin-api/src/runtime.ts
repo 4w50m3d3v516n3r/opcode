@@ -3,9 +3,20 @@
  * builds the `OpcodeApi` object on top of the postMessage protocol, imports
  * the plugin and calls `activate`.
  */
-import type { CommandHandler, Disposable, Notification, OpcodeApi, PluginContext, PluginModule } from './index.ts';
+import type {
+  CommandHandler,
+  CompletionProvider,
+  CursorEvent,
+  Disposable,
+  HoverProvider,
+  Notification,
+  OpcodeApi,
+  PluginContext,
+  PluginModule,
+  TextDocument,
+} from './index.ts';
 import { API_VERSION } from './index.ts';
-import type { HostToWorker, LogLevel, RpcMethod, RpcMethods, WorkerToHost } from './protocol.ts';
+import type { DocRef, HostToWorker, LogLevel, RpcMethod, RpcMethods, WorkerToHost } from './protocol.ts';
 
 export interface WorkerScope {
   postMessage(message: WorkerToHost): void;
@@ -33,11 +44,54 @@ function errorMessage(e: unknown): string {
   return e instanceof Error ? e.message : String(e);
 }
 
+/** Documents the host has sent us, so text is transferred once per version. */
+class DocCache {
+  private docs = new Map<string, { version: number; text: string; lines?: string[] }>();
+
+  resolve(ref: DocRef): TextDocument {
+    let entry = this.docs.get(ref.uri);
+    if (ref.text !== undefined) {
+      entry = { version: ref.version, text: ref.text };
+      this.docs.set(ref.uri, entry);
+    }
+    if (!entry || entry.version !== ref.version) throw new Error(`document ${ref.uri} v${ref.version} not available`);
+    const e = entry;
+    const lines = () => (e.lines ??= e.text.split(/\r?\n/));
+    return Object.freeze({
+      uri: ref.uri,
+      path: ref.path,
+      languageId: ref.languageId,
+      version: ref.version,
+      getText: () => e.text,
+      lineAt: (line: number) => lines()[line - 1] ?? '',
+      get lineCount() {
+        return lines().length;
+      },
+    });
+  }
+
+  version(uri: string): number | undefined {
+    return this.docs.get(uri)?.version;
+  }
+
+  drop(uri: string): void {
+    this.docs.delete(uri);
+  }
+}
+
 export function startWorkerRuntime(scope: WorkerScope): void {
   let nextReq = 1;
+  let nextProvider = 1;
   const pending = new Map<number, { resolve(v: unknown): void; reject(e: Error): void }>();
   const handlers = new Map<string, CommandHandler>();
+  const providers = new Map<
+    number,
+    { kind: 'hover'; p: HoverProvider } | { kind: 'completion'; p: CompletionProvider }
+  >();
   const settingsListeners = new Set<(keys: string[]) => void>();
+  const cursorListeners = new Set<(e: CursorEvent) => void>();
+  const docs = new DocCache();
+  let cursorSubscribed = false;
   let mod: PluginModule | undefined;
   let context: PluginContext | undefined;
 
@@ -50,6 +104,25 @@ export function startWorkerRuntime(scope: WorkerScope): void {
       pending.set(reqId, { resolve: resolve as (v: unknown) => void, reject });
       post({ type: 'rpc', reqId, method, params } as WorkerToHost);
     });
+  }
+
+  function registerProvider(
+    kind: 'hover' | 'completion',
+    languageId: string | string[],
+    p: HoverProvider | CompletionProvider,
+  ): Disposable {
+    const providerId = nextProvider++;
+    providers.set(providerId, { kind, p } as never);
+    const languageIds = Array.isArray(languageId) ? languageId : [languageId];
+    const triggerCharacters = kind === 'completion' ? (p as CompletionProvider).triggerCharacters : undefined;
+    const registered = rpc('languages.register', { providerId, kind, languageIds, triggerCharacters });
+    registered.catch((e) => log('error', [`register ${kind} provider failed: ${errorMessage(e)}`]));
+    return {
+      dispose() {
+        if (providers.delete(providerId))
+          registered.then(() => rpc('languages.unregister', { providerId })).catch(() => {});
+      },
+    };
   }
 
   const api: OpcodeApi = Object.freeze({
@@ -79,6 +152,12 @@ export function startWorkerRuntime(scope: WorkerScope): void {
       showNotification(n: Notification) {
         rpc('ui.showNotification', n).catch(() => {});
       },
+      setPanelContent(panelId: string, markdown: string) {
+        rpc('ui.setPanelContent', { panelId, markdown }).catch((e) => log('error', [errorMessage(e)]));
+      },
+      revealPanel(panelId: string) {
+        rpc('ui.revealPanel', { panelId }).catch((e) => log('error', [errorMessage(e)]));
+      },
     }),
     settings: Object.freeze({
       get<T>(key: string) {
@@ -97,6 +176,29 @@ export function startWorkerRuntime(scope: WorkerScope): void {
       warn: (...a: unknown[]) => log('warn', a),
       error: (...a: unknown[]) => log('error', a),
     }),
+    languages: Object.freeze({
+      registerHoverProvider: (languageId: string | string[], p: HoverProvider) =>
+        registerProvider('hover', languageId, p),
+      registerCompletionProvider: (languageId: string | string[], p: CompletionProvider) =>
+        registerProvider('completion', languageId, p),
+    }),
+    editor: Object.freeze({
+      onDidChangeCursor(listener: (e: CursorEvent) => void): Disposable {
+        cursorListeners.add(listener);
+        if (!cursorSubscribed) {
+          cursorSubscribed = true;
+          rpc('editor.subscribe', { event: 'cursor' }).catch((e) => log('error', [errorMessage(e)]));
+        }
+        return { dispose: () => cursorListeners.delete(listener) };
+      },
+      getActiveDocument: () => rpc('editor.getActive', {}),
+      async replaceSelection(text: string) {
+        await rpc('editor.replaceSelection', { text });
+      },
+      async setText(text: string) {
+        await rpc('editor.setText', { text });
+      },
+    }),
   });
 
   async function activate(msg: Extract<HostToWorker, { type: 'activate' }>) {
@@ -108,6 +210,7 @@ export function startWorkerRuntime(scope: WorkerScope): void {
         id: msg.plugin.id,
         version: msg.plugin.version,
         permissions: Object.freeze([...msg.plugin.permissions]),
+        baseUrl: msg.plugin.baseUrl,
         subscriptions: [],
       });
       await mod.activate(api, context);
@@ -150,6 +253,21 @@ export function startWorkerRuntime(scope: WorkerScope): void {
     }
   }
 
+  async function provide(msg: Extract<HostToWorker, { type: 'provide' }>) {
+    const entry = providers.get(msg.providerId);
+    try {
+      if (!entry) throw new Error('provider was disposed');
+      const doc = docs.resolve(msg.doc);
+      const value =
+        entry.kind === 'hover'
+          ? await entry.p.provideHover(doc, msg.position)
+          : await entry.p.provideCompletionItems(doc, msg.position);
+      post({ type: 'provideResult', reqId: msg.reqId, ok: true, value: value ?? null });
+    } catch (e) {
+      post({ type: 'provideResult', reqId: msg.reqId, ok: false, error: errorMessage(e) });
+    }
+  }
+
   scope.addEventListener('unhandledrejection', (e) => log('error', ['unhandled rejection:', e.reason]));
 
   scope.addEventListener('message', (e) => {
@@ -160,6 +278,21 @@ export function startWorkerRuntime(scope: WorkerScope): void {
         break;
       case 'invoke':
         void invoke(msg.callId, msg.command, msg.args);
+        break;
+      case 'provide':
+        void provide(msg);
+        break;
+      case 'event':
+        for (const l of cursorListeners) {
+          try {
+            l(msg.data);
+          } catch (err) {
+            log('error', ['cursor listener failed:', err]);
+          }
+        }
+        break;
+      case 'docClosed':
+        docs.drop(msg.uri);
         break;
       case 'rpcResult': {
         const p = pending.get(msg.reqId);

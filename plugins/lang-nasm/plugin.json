@@ -1,0 +1,22 @@
+{
+  "$schema": "../../plugin-api/schema/plugin.schema.json",
+  "id": "lang-nasm",
+  "name": "NASM",
+  "description": "NASM assembly: language id, file associations and syntax highlighting (mnemonic families, registers, directives, macros).",
+  "version": "0.1.0",
+  "publisher": "opcode",
+  "engine": "^0.2.0",
+  "contributes": {
+    "languages": [
+      {
+        "id": "nasm",
+        "aliases": ["NASM", "Assembly (NASM)"],
+        "extensions": [".asm", ".nasm", ".inc", ".mac"],
+        "lineComment": ";",
+        "brackets": [["[", "]"], ["(", ")"], ["{", "}"]],
+        "wordPattern": "(?:%%|%)?[A-Za-z_.?$@][\\w.?$@#~]*|-?\\d[\\w.]*"
+      }
+    ],
+    "grammars": [{ "language": "nasm", "path": "grammars/nasm.json" }]
+  }
+}

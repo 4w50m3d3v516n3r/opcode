@@ -94,6 +94,102 @@
               "additionalProperties": { "type": "object" }
             }
           }
+        },
+        "languages": {
+          "description": "Language ids, file associations and editing behaviour.",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["id"],
+            "additionalProperties": false,
+            "properties": {
+              "id": { "type": "string", "pattern": "^[a-z0-9-]+$" },
+              "aliases": { "type": "array", "items": { "type": "string" } },
+              "extensions": { "type": "array", "items": { "type": "string", "pattern": "^\\." } },
+              "filenames": { "type": "array", "items": { "type": "string" } },
+              "lineComment": { "type": "string" },
+              "blockComment": { "type": "array", "items": { "type": "string" }, "minItems": 2, "maxItems": 2 },
+              "brackets": { "type": "array", "items": { "type": "array", "items": { "type": "string" } } },
+              "wordPattern": { "type": "string" }
+            }
+          }
+        },
+        "grammars": {
+          "description": "Monarch tokenizer (JSON) for a language. Token names map to theme tokens.",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["language", "path"],
+            "additionalProperties": false,
+            "properties": {
+              "language": { "type": "string" },
+              "path": { "type": "string" },
+              "builtin": {
+                "description": "Use Monaco's built-in tokenizer with this id instead of a file.",
+                "type": "string"
+              }
+            }
+          }
+        },
+        "languageServers": {
+          "description": "Language servers the core starts on demand (first document of a matching language).",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["id", "languages", "command"],
+            "additionalProperties": false,
+            "properties": {
+              "id": { "type": "string", "pattern": "^[a-z0-9-]+$" },
+              "name": { "type": "string" },
+              "languages": { "type": "array", "items": { "type": "string" }, "minItems": 1 },
+              "command": { "type": "string" },
+              "args": { "type": "array", "items": { "type": "string" } },
+              "searchPaths": {
+                "description": "Directories tried before PATH. Variables: ${msys2Root}, ${userHome}.",
+                "type": "array",
+                "items": { "type": "string" }
+              },
+              "pathSetting": {
+                "description": "Setting key whose value, if set, overrides the command path.",
+                "type": "string"
+              },
+              "initializationOptions": {},
+              "installHint": { "type": "string" },
+              "disabledFeatures": {
+                "description": "LSP features not to use from this server (e.g. when a plugin provides better ones).",
+                "type": "array",
+                "items": {
+                  "enum": [
+                    "hover",
+                    "completion",
+                    "signatureHelp",
+                    "definition",
+                    "declaration",
+                    "references",
+                    "rename",
+                    "formatting",
+                    "documentSymbol",
+                    "diagnostics"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "panels": {
+          "description": "Panels whose content the plugin sets as Markdown via api.ui.setPanelContent.",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["id", "title"],
+            "additionalProperties": false,
+            "properties": {
+              "id": { "type": "string" },
+              "title": { "type": "string" },
+              "icon": { "type": "string" },
+              "zone": { "enum": ["left", "right", "bottom", "center"] }
+            }
+          }
         }
       }
     }

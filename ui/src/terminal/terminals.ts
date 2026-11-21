@@ -1,0 +1,128 @@
+/**
+ * Terminal sessions (ConPTY in the core, xterm.js here). Sessions live
+ * outside any component, so hiding or moving the panel never kills a shell.
+ */
+import { FitAddon } from '@xterm/addon-fit';
+import { Terminal } from '@xterm/xterm';
+import '@xterm/xterm/css/xterm.css';
+import { createEffect, createRoot, createSignal } from 'solid-js';
+import { ipc } from '../core/ipc.ts';
+import { notify } from '../core/notifications.ts';
+import { settings } from '../core/settings.ts';
+import { currentTokens } from '../core/theme.ts';
+
+export interface Session {
+  id: number;
+  title: string;
+  term: Terminal;
+  fit: FitAddon;
+  element: HTMLDivElement;
+  exited: boolean;
+}
+
+const sessions = new Map<number, Session>();
+const [list, setList] = createSignal<Session[]>([]);
+const [active, setActive] = createSignal<number | null>(null);
+
+export { active as activeTerminal, list as terminalSessions, setActive as setActiveTerminal };
+
+let listening = false;
+
+function theme(t: Record<string, string>) {
+  return {
+    background: t['surface.1'],
+    foreground: t['text.primary'],
+    cursor: t['accent.base'],
+    cursorAccent: t['surface.1'],
+    selectionBackground: t['surface.selected'],
+    black: t['surface.3'],
+    red: t['diag.error'],
+    green: t['diag.success'],
+    yellow: t['diag.warning'],
+    blue: t['diag.info'],
+    magenta: t['syntax.keyword'],
+    cyan: t['syntax.type'],
+    white: t['text.secondary'],
+    brightBlack: t['text.muted'],
+    brightRed: t['diag.error'],
+    brightGreen: t['diag.success'],
+    brightYellow: t['accent.text'],
+    brightBlue: t['syntax.function'],
+    brightMagenta: t['syntax.macro'],
+    brightCyan: t['syntax.type'],
+    brightWhite: t['text.primary'],
+  };
+}
+
+async function listen(): Promise<void> {
+  if (listening) return;
+  listening = true;
+  await ipc.onTerminalData((id, data) => sessions.get(id)?.term.write(data));
+  await ipc.onTerminalExit((id, code) => {
+    const s = sessions.get(id);
+    if (!s) return;
+    s.exited = true;
+    s.term.write(`\r\n\x1b[2m[process exited${code === null ? '' : ` with code ${code}`}]\x1b[0m\r\n`);
+    setList([...sessions.values()]);
+  });
+  createRoot(() => {
+    createEffect(() => {
+      const t = theme(currentTokens());
+      const font = settings.get<string>('editor.fontFamily');
+      const size = settings.get<number>('editor.fontSize');
+      for (const s of sessions.values()) {
+        s.term.options.theme = t;
+        s.term.options.fontFamily = font;
+        s.term.options.fontSize = size;
+      }
+    });
+  });
+}
+
+export async function createTerminal(): Promise<Session | undefined> {
+  await listen();
+  const element = document.createElement('div');
+  element.className = 'terminal-host';
+  const term = new Terminal({
+    theme: theme(currentTokens()),
+    fontFamily: settings.get<string>('editor.fontFamily'),
+    fontSize: settings.get<number>('editor.fontSize'),
+    cursorBlink: true,
+    allowProposedApi: false,
+    scrollback: 10_000,
+  });
+  const fit = new FitAddon();
+  term.loadAddon(fit);
+  term.open(element);
+  const shell = settings.get<string>('terminal.shell')?.trim() || undefined;
+  let id: number;
+  try {
+    id = await ipc.terminalSpawn(Math.max(term.cols, 20), Math.max(term.rows, 5), shell);
+  } catch (e) {
+    term.dispose();
+    notify({ message: 'Could not start a terminal', detail: String(e), severity: 'error' });
+    return undefined;
+  }
+  term.onData((d) => void ipc.terminalWrite(id, d).catch(() => {}));
+  term.onResize(({ cols, rows }) => void ipc.terminalResize(id, cols, rows).catch(() => {}));
+  const s: Session = { id, title: shell?.split(/[\\/]/).pop() ?? 'PowerShell', term, fit, element, exited: false };
+  sessions.set(id, s);
+  setList([...sessions.values()]);
+  setActive(id);
+  return s;
+}
+
+export function killTerminal(id: number): void {
+  const s = sessions.get(id);
+  if (!s) return;
+  void ipc.terminalKill(id).catch(() => {});
+  s.term.dispose();
+  s.element.remove();
+  sessions.delete(id);
+  setList([...sessions.values()]);
+  if (active() === id) setActive(list()[0]?.id ?? null);
+}
+
+export function getSession(id: number | null): Session | undefined {
+  return id === null ? undefined : sessions.get(id);
+}

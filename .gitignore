@@ -7,3 +7,5 @@ core/opcode-app/gen/
 tests/e2e/.drivers/
 tests/e2e/reports/
 .claude/settings.local.json
+plugins/*/dist/
+.cache/

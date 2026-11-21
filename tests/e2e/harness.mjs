@@ -23,9 +23,16 @@ export function writePlugin(home, id, manifest, files = {}) {
   for (const [name, text] of Object.entries(files)) writeFileSync(join(dir, name), text);
 }
 
-export async function launch(prepare) {
+/** Write user settings into the isolated profile. */
+export function writeSettings(home, values) {
+  writeFileSync(join(home, 'settings.json'), JSON.stringify(values));
+}
+
+/** `args` may be a function of the profile folder (e.g. to open a folder created there). */
+export async function launch(prepare, { args = [] } = {}) {
   const home = mkdtempSync(join(tmpdir(), 'opcode-e2e-'));
   prepare?.(home);
+  args = typeof args === 'function' ? args(home) : args;
   const env = { ...process.env, OPCODE_HOME: home, OPCODE_BUNDLED_PLUGINS: join(repo, 'plugins') };
   const driverProc = spawn(TAURI_DRIVER, ['--port', String(PORT), '--native-driver', DRIVER], { env, stdio: 'ignore' });
   const base = `http://127.0.0.1:${PORT}`;
@@ -47,7 +54,7 @@ export async function launch(prepare) {
       },
       { timeout: 15000, message: 'tauri-driver did not start' },
     );
-    driver = await WebDriver.connect(base, { 'tauri:options': { application: APP } });
+    driver = await WebDriver.connect(base, { 'tauri:options': { application: APP, args } });
     await driver.waitFor('.titlebar', { timeout: 15000 });
   } catch (e) {
     await close(); // never leave tauri-driver/the app running

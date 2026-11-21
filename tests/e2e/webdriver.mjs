@@ -35,6 +35,52 @@ export class WebDriver {
     return this.cmd('POST', '/execute/sync', { script: `return (${fn}).apply(null, arguments)`, args });
   }
 
+  /** Run an async `fn` in the page and wait for its promise. */
+  executeAsync(fn, ...args) {
+    const script = `const done = arguments[arguments.length - 1];
+      Promise.resolve((${fn}).apply(null, Array.prototype.slice.call(arguments, 0, -1)))
+        .then(done, (e) => done({ __error: String(e && e.stack || e) }));`;
+    return this.cmd('POST', '/execute/async', { script, args }).then((r) => {
+      if (r?.__error) throw new Error(r.__error);
+      return r;
+    });
+  }
+
+  /** Type real (trusted) key events into the focused element, one keyDown/keyUp per character. */
+  async typeKeys(text, pauseMs = 0) {
+    const actions = [];
+    for (const ch of text) {
+      actions.push({ type: 'keyDown', value: ch }, { type: 'keyUp', value: ch });
+      if (pauseMs) actions.push({ type: 'pause', duration: pauseMs });
+    }
+    await this.cmd('POST', '/actions', { actions: [{ type: 'key', id: 'kbd', actions }] });
+    await this.cmd('DELETE', '/actions');
+  }
+
+  /**
+   * Start a command without waiting for it. Needed for commands that wait for
+   * user input (quick picks): WebDriver runs one command per session at a
+   * time, so awaiting them would block the keystrokes that complete them.
+   */
+  fire(id, args) {
+    return this.execute(
+      (cid, cargs) => {
+        window.__TAURI_INTERNALS__.invoke('commands_execute', { id: cid, args: cargs ?? null }).catch(() => {});
+      },
+      id,
+      args ?? null,
+    );
+  }
+
+  /** Run a Command Bus command through the core, exactly like the palette does. */
+  run(id, args) {
+    return this.executeAsync(
+      (cid, cargs) => window.__TAURI_INTERNALS__.invoke('commands_execute', { id: cid, args: cargs ?? null }),
+      id,
+      args ?? null,
+    );
+  }
+
   /** Wait until an element matching `css` exists and is visible, then return it. */
   async waitFor(css, { timeout = 5000 } = {}) {
     await waitUntil(
@@ -83,7 +129,8 @@ async function call(base, method, path, body) {
     headers: body === undefined ? undefined : { 'content-type': 'application/json' },
     body: body === undefined ? undefined : JSON.stringify(body),
     // Never let one stuck request hang the whole suite.
-    signal: AbortSignal.timeout(path === '/session' ? 30000 : 15000),
+    // Sessions, async scripts and long typing actions legitimately take longer.
+    signal: AbortSignal.timeout(path === '/session' || /\/(execute\/async|actions)$/.test(path) ? 60000 : 15000),
   });
   const json = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(`${method} ${path}: ${json.value?.error ?? res.status} ${json.value?.message ?? ''}`);

@@ -1,0 +1,42 @@
+{
+  "$schema": "../../plugin-api/schema/plugin.schema.json",
+  "id": "asm-docs",
+  "name": "x86 Assembly Docs",
+  "description": "Offline x86/x86-64 instruction reference (1,900+ mnemonics from Intel XED data, incl. SSE/AVX/AVX-512/APX): hover and completion docs, a docs pane that follows the cursor, Intel ↔ AT&T translation, register/directive/Win64 ABI help.",
+  "version": "0.1.0",
+  "publisher": "opcode",
+  "engine": "^0.2.0",
+  "main": "dist/main.js",
+  "activationEvents": [
+    "onLanguage:nasm",
+    "onLanguage:gas",
+    "onCommand:asmDocs.showDocs",
+    "onCommand:asmDocs.convertFile",
+    "onCommand:asmDocs.convertSelection"
+  ],
+  "permissions": ["editor"],
+  "contributes": {
+    "commands": [
+      { "id": "asmDocs.showDocs", "title": "Show Instruction Docs", "category": "Assembly" },
+      { "id": "asmDocs.convertFile", "title": "Convert GAS File (Intel ↔ AT&T)", "category": "Assembly" },
+      { "id": "asmDocs.convertSelection", "title": "Convert Selection (Intel ↔ AT&T)", "category": "Assembly" }
+    ],
+    "keybindings": [{ "command": "asmDocs.showDocs", "key": "ctrl+k ctrl+i" }],
+    "panels": [{ "id": "docs", "title": "Instruction Docs", "icon": "info", "zone": "right" }],
+    "configuration": {
+      "title": "Assembly docs",
+      "properties": {
+        "asmDocs.showTranslation": {
+          "type": "boolean",
+          "default": true,
+          "description": "Show the line in the other syntax (Intel ↔ AT&T) when hovering an instruction."
+        },
+        "asmDocs.followCursor": {
+          "type": "boolean",
+          "default": true,
+          "description": "Update the Instruction Docs pane as the cursor moves."
+        }
+      }
+    }
+  }
+}

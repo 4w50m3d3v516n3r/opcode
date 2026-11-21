@@ -75,6 +75,42 @@ pub fn core_schema() -> Map<String, Value> {
             "enum": ["Debug", "Release", "RelWithDebInfo", "MinSizeRel"], "default": "Debug",
             "description": "Active build configuration."
         },
+        "editor.minimap": {
+            "type": "boolean", "default": true,
+            "description": "Show the minimap next to the editor."
+        },
+        "editor.wordWrap": {
+            "enum": ["off", "on", "bounded"], "default": "off",
+            "description": "How long lines wrap."
+        },
+        "editor.tabSize": {
+            "type": "integer", "minimum": 1, "maximum": 16, "default": 4,
+            "description": "Spaces per tab stop."
+        },
+        "editor.renderWhitespace": {
+            "enum": ["none", "boundary", "selection", "all"], "default": "selection",
+            "description": "When to draw whitespace characters."
+        },
+        "files.exclude": {
+            "type": "array", "items": { "type": "string" }, "default": [".git"],
+            "description": "File and folder names hidden in the Explorer."
+        },
+        "files.autoSave": {
+            "enum": ["off", "afterDelay", "onFocusChange"], "default": "off",
+            "description": "Save dirty editors automatically."
+        },
+        "workspace.lastFolder": {
+            "type": "string", "default": "",
+            "description": "Folder reopened at startup.", "x-hidden": true
+        },
+        "terminal.shell": {
+            "type": "string", "default": "",
+            "description": "Shell executable for new terminals. Empty: PowerShell 7, then Windows PowerShell, then cmd."
+        },
+        "toolchains.msys2Root": {
+            "type": "string", "default": "C:\\msys64",
+            "description": "MSYS2 installation folder. Toolchain setup (M2) detects and validates it."
+        },
         "build.architecture": {
             "enum": ["x64", "x86"], "default": "x64",
             "description": "Active target architecture."

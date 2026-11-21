@@ -15,7 +15,7 @@ describe('M0 shell', () => {
   before(async () => {
     app = await launch((home) => {
       // Failure path 1: an invalid manifest must be reported, not break startup.
-      writePlugin(home, 'broken', { id: 'broken', name: 'Broken', version: 'not-semver', engine: '^0.1.0' });
+      writePlugin(home, 'broken', { id: 'broken', name: 'Broken', version: 'not-semver', engine: '^0.2.0' });
       // Failure path 2: a plugin whose worker crashes.
       writePlugin(
         home,
@@ -24,7 +24,7 @@ describe('M0 shell', () => {
           id: 'crashy',
           name: 'Crashy',
           version: '0.0.1',
-          engine: '^0.1.0',
+          engine: '^0.2.0',
           main: 'main.js',
           activationEvents: ['onCommand:crashy.boom'],
           contributes: { commands: [{ id: 'crashy.boom', title: 'Crash The Worker', category: 'Crashy' }] },

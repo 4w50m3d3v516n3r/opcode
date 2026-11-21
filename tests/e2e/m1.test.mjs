@@ -1,0 +1,340 @@
+// M1 acceptance: editor + languages, clangd, NASM/GAS + asm-docs, Explorer,
+// search, terminal; failure paths; latency and large-file budgets.
+import assert from 'node:assert/strict';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { after, before, describe, it } from 'node:test';
+import { Keys, launch, toastTexts, waitUntil, writeSettings } from './harness.mjs';
+
+const CLANGD = existsSync('C:/msys64/ucrt64/bin/clangd.exe');
+
+const MATH_ASM = `; Win64 leaf function: rcx + rdx
+default rel
+section .text
+global add_nasm
+
+add_nasm:
+    lea     rax, [rcx + rdx]
+    ret
+
+loop_demo:
+    xor     eax, eax
+.next:
+    add     eax, 1
+    cmp     eax, 10
+    jne     .next
+    ret
+`;
+
+const ATT_S = `    .text
+    .globl  add_att
+add_att:
+    pushq   %rbp
+    movq    %rsp, %rbp
+    leaq    (%rcx,%rdx), %rax
+    popq    %rbp
+    ret
+`;
+
+const MAIN_C = `#include <stdio.h>
+#include <windows.h>
+
+int main(void) {
+    MessageBoxA(NULL, "hi", "Opcode", MB_OK);
+    return undefined_symbol;
+}
+`;
+
+const text = (d) =>
+  d.execute(() => (document.querySelector('.editor-view .view-lines')?.textContent ?? '').replace(/\u00a0/g, ' '));
+
+describe('M1 editor & languages', () => {
+  let app;
+  let d;
+  let ws;
+
+  before(async () => {
+    app = await launch((home) => {
+      ws = join(home, 'ws');
+      mkdirSync(join(ws, 'src'), { recursive: true });
+      writeFileSync(join(ws, 'src', 'math.asm'), MATH_ASM);
+      writeFileSync(join(ws, 'src', 'att.S'), ATT_S);
+      writeFileSync(join(ws, 'src', 'main.c'), MAIN_C);
+      writeFileSync(join(ws, '.gitignore'), 'build/\n');
+      mkdirSync(join(ws, 'build'));
+      writeFileSync(join(ws, 'build', 'ignored.asm'), 'mov rax, 1\n');
+      // 100k-line file for the open-time budget.
+      const big = Array.from({ length: 100_000 }, (_, i) => `int v${i} = ${i}; /* line ${i + 1} */`).join('\n');
+      writeFileSync(join(ws, 'big.c'), `// BIG FILE START\n${big}\n`);
+      writeSettings(home, {
+        // Startup reopens the last folder (the command-line path is unit-tested in Rust;
+        // tauri-driver passes its args to WebView2, not to the program).
+        'workspace.lastFolder': ws,
+        // Failure path: asm-lsp configured to a path that does not exist.
+        'asmLsp.path': 'C:\\definitely\\missing\\asm-lsp.exe',
+      });
+    });
+    d = app.driver;
+  });
+
+  after(async () => {
+    await app?.close();
+  });
+
+  const open = async (rel, line, column) => {
+    await d.run('file.open', { path: join(ws, rel), ...(line ? { line, column } : {}) });
+    await waitUntil(async () => (await text(d)).length > 0, { message: `editor for ${rel} did not render` });
+  };
+
+  it('reopens the last folder at startup and lists it in the Explorer', async () => {
+    await d.run('workbench.showExplorer');
+    await waitUntil(
+      async () =>
+        (
+          await d.execute(() => [...document.querySelectorAll('.tree-row')].map((r) => r.textContent).join('|'))
+        ).includes('src'),
+      {
+        message: 'Explorer did not list src',
+      },
+    );
+  });
+
+  it('opens a file via Go to File and highlights NASM mnemonic families', async () => {
+    // Quick open through the real palette (the command resolves when the pick completes).
+    await d.fire('workbench.quickOpen');
+    const input = await d.waitFor('.palette-input');
+    await input.type('mathasm');
+    await waitUntil(async () => (await d.execute(() => document.querySelectorAll('.palette-item').length)) > 0);
+    await input.type(Keys.Enter);
+    await waitUntil(async () => (await text(d)).includes('add_nasm'), { message: 'math.asm did not open' });
+    // `ret` is a control-flow mnemonic: it must get the asm.mnemonic.control colour.
+    await waitUntil(
+      async () =>
+        (await d.execute(() => {
+          const span = [...document.querySelectorAll('.editor-view .view-line span span')].find(
+            (s) => s.textContent === 'ret',
+          );
+          return span ? getComputedStyle(span).color : '';
+        })) === 'rgb(255, 143, 143)',
+      { message: 'ret is not coloured as a control-flow mnemonic' },
+    );
+  });
+
+  it('shows instruction docs, flags and the AT&T translation for the current line', async () => {
+    await open('src\\math.asm', 13); // add eax, 1
+    await d.run('asmDocs.showDocs');
+    const body = await d.waitFor('.markdown-body', { timeout: 8000 });
+    await waitUntil(async () => (await body.text()).includes('ADD'), { message: 'docs pane did not show ADD' });
+    const md = await body.text();
+    assert.match(md, /Writes:\s*OF\s+SF\s+ZF/);
+    assert.match(md, /addl \$1, %eax/);
+  });
+
+  it('answers hovers through the plugin worker (alias jne → jnz)', async () => {
+    await open('src\\math.asm', 15, 6); // cursor on `jne`
+    await d.run('editor.action', { id: 'editor.action.showHover' });
+    await waitUntil(
+      async () =>
+        (await d.execute(() => document.querySelector('.monaco-hover')?.textContent ?? '')).includes(
+          'Jumps if not zero',
+        ),
+      {
+        message: 'hover did not appear',
+      },
+    );
+  });
+
+  it('converts a GAS file to Intel syntax, and closing asks before discarding', async () => {
+    await open('src\\att.S');
+    await d.run('asmDocs.convertFile');
+    await waitUntil(async () => (await text(d)).includes('.intel_syntax noprefix'), {
+      message: 'file was not converted',
+    });
+    assert.match(await text(d), /push rbp/);
+    assert.match(await text(d), /lea rax, \[rcx \+ rdx\]/);
+    // Failure path: closing a dirty editor prompts; choose "Don't Save".
+    await d.fire('workbench.closeActiveEditor');
+    const input = await d.waitFor('.palette-input');
+    await input.type("Don't");
+    await input.type(Keys.Enter);
+    await waitUntil(
+      async () => !(await d.execute(() => document.querySelector('.dock-tab.active')?.textContent?.includes('att.S'))),
+    );
+    assert.equal(readFileSync(join(ws, 'src', 'att.S'), 'utf8'), ATT_S, 'file on disk must be unchanged');
+  });
+
+  it('reports a missing language server without breaking the editor', async () => {
+    await waitUntil(async () => (await toastTexts(d)).some((t) => /asm-lsp is not available/.test(t)), {
+      timeout: 8000,
+      message: 'no notification for the missing asm-lsp',
+    });
+    assert.ok(await d.execute(() => !!document.querySelector('.lsp-error')));
+  });
+
+  it('runs clangd and shows its diagnostics in the Problems panel', {
+    skip: !CLANGD && 'clangd not installed',
+  }, async () => {
+    await open('src\\main.c');
+    await d.run('workbench.showProblems');
+    await waitUntil(
+      async () =>
+        (await d.execute(() => document.querySelector('.problems-panel')?.textContent ?? '')).includes(
+          'undefined_symbol',
+        ),
+      {
+        timeout: 30000,
+        message: 'clangd diagnostic did not arrive',
+      },
+    );
+    // <windows.h> must resolve: no diagnostic about missing headers.
+    assert.doesNotMatch(
+      await d.execute(() => document.querySelector('.problems-panel')?.textContent ?? ''),
+      /file not found/,
+    );
+  });
+
+  it('searches the workspace, honouring .gitignore', async () => {
+    await d.run('workbench.showSearch');
+    const input = await d.waitFor('.search-panel input');
+    await input.type('rax');
+    await waitUntil(
+      async () =>
+        (await d.execute(() => document.querySelector('.search-status')?.textContent ?? '')).includes('results'),
+      {
+        message: 'search did not finish',
+      },
+    );
+    const files = await d.execute(() =>
+      [...document.querySelectorAll('.search-file-head')].map((e) => e.getAttribute('title')).join('|'),
+    );
+    assert.match(files, /math\.asm/);
+    assert.doesNotMatch(files, /ignored\.asm/);
+  });
+
+  it('runs a command in the integrated terminal', async () => {
+    await d.run('terminal.new');
+    await d.waitFor('.xterm-rows', { timeout: 10000 });
+    await waitUntil(
+      async () => (await d.execute(() => document.querySelector('.xterm-rows')?.textContent ?? '')).includes('>'),
+      {
+        timeout: 15000,
+        message: 'shell prompt did not appear',
+      },
+    );
+    await d.typeKeys(`echo opcode-e2e-ok${Keys.Enter}`);
+    await waitUntil(
+      async () =>
+        (
+          (await d.execute(() => document.querySelector('.xterm-rows')?.textContent ?? '')).match(/opcode-e2e-ok/g) ??
+          []
+        ).length >= 2,
+      {
+        timeout: 10000,
+        message: 'echo output did not appear',
+      },
+    );
+  });
+
+  it('PERF: opens a 100k-line file in under 300 ms and scrolls at 60 fps', async () => {
+    const r = await d.executeAsync(
+      async (path) => {
+        const t0 = performance.now();
+        await window.__TAURI_INTERNALS__.invoke('commands_execute', { id: 'file.open', args: { path } });
+        // Monaco renders spaces as U+00A0.
+        while (
+          !document
+            .querySelector('.editor-view .view-lines')
+            ?.textContent?.replace(/ /g, ' ')
+            .includes('BIG FILE START')
+        ) {
+          await new Promise((res) => requestAnimationFrame(res));
+        }
+        const openMs = performance.now() - t0;
+        // Scroll for ~1 s with wheel events, one per frame; record frame times.
+        const target = document.querySelector('.editor-view .monaco-scrollable-element');
+        const frames = [];
+        let last = performance.now();
+        for (let i = 0; i < 60; i++) {
+          target.dispatchEvent(new WheelEvent('wheel', { deltaY: 400, bubbles: true, cancelable: true }));
+          await new Promise((res) => requestAnimationFrame(res));
+          const now = performance.now();
+          frames.push(now - last);
+          last = now;
+        }
+        frames.sort((a, b) => a - b);
+        return { openMs, medianFrame: frames[30], p95Frame: frames[57], long: frames.filter((f) => f > 25).length };
+      },
+      join(ws, 'big.c'),
+    );
+    console.log(
+      `[perf] 100k-line open: ${r.openMs.toFixed(0)} ms; scroll frame median ${r.medianFrame.toFixed(1)} ms, p95 ${r.p95Frame.toFixed(1)} ms, frames >25 ms: ${r.long}/60`,
+    );
+    assert.ok(r.openMs < 300, `open took ${r.openMs.toFixed(0)} ms (budget 300)`);
+    assert.ok(r.medianFrame < 18, `scroll median frame ${r.medianFrame.toFixed(1)} ms`);
+  });
+
+  it('PERF: every keystroke is visible in the next frame (ADR-008)', async () => {
+    // Platform baseline in this same session: presentation latency of a plain <input>.
+    const presented = () =>
+      d.execute(() => {
+        window.__pres = [];
+        new PerformanceObserver((l) => {
+          for (const e of l.getEntries()) if (e.name === 'keydown') window.__pres.push(e.duration);
+        }).observe({ type: 'event', durationThreshold: 16 });
+      });
+    await d.fire('workbench.showCommands');
+    const pi = await d.waitFor('.palette-input');
+    await pi.click();
+    await presented();
+    await d.typeKeys('q'.repeat(60), 40);
+    await new Promise((r) => setTimeout(r, 300));
+    const base = (await d.execute(() => window.__pres)).sort((a, b) => a - b);
+    await pi.type(Keys.Escape);
+    const baseMedian = base.length >= 30 ? base[Math.floor(base.length / 2)] : 16;
+
+    await open('src\\main.c', 7);
+    await d.execute(() => {
+      // During a frame, document.timeline.currentTime is that frame's start time
+      // (the same for every rAF callback), so we can tell which frame rendered the
+      // keystroke and how long the editor worked in it.
+      const s = { pending: null, sinceKey: [], work: [], presented: [] };
+      window.__lat = s;
+      document.addEventListener('keydown', (e) => (s.pending = e.timeStamp), true);
+      new MutationObserver(() => {
+        if (s.pending === null) return;
+        const frameStart = document.timeline.currentTime;
+        s.sinceKey.push(frameStart - s.pending); // keydown → start of the frame that shows it
+        s.work.push(performance.now() - frameStart); // editor work inside that frame
+        s.pending = null;
+      }).observe(document.querySelector('.editor-view .view-lines'), {
+        childList: true,
+        subtree: true,
+        characterData: true,
+      });
+      new PerformanceObserver((l) => {
+        for (const e of l.getEntries()) if (e.name === 'keydown') s.presented.push(e.duration);
+      }).observe({ type: 'event', durationThreshold: 16 });
+    });
+    const N = 300;
+    // 40 ms between keys (a fast typist); back-to-back events would measure queueing, not latency.
+    await d.typeKeys('x'.repeat(N), 40);
+    await new Promise((r) => setTimeout(r, 500));
+    const s = await d.execute(() => window.__lat);
+    const sorted = (a) => [...a].sort((x, y) => x - y);
+    const p = (a, q) => sorted(a)[Math.min(a.length - 1, Math.floor(q * a.length))] ?? 0;
+    // The next frame starts at most one vsync interval (16.7 ms at 60 Hz) after the keydown.
+    const nextFrame = s.sinceKey.filter((t) => t <= 17.5).length;
+    console.log(
+      `[perf] keystrokes visible in the next frame: ${nextFrame}/${s.sinceKey.length}; editor work p50 ${p(s.work, 0.5).toFixed(1)} ms, p99 ${p(s.work, 0.99).toFixed(1)} ms; presentation median ${p(s.presented, 0.5)} ms (plain-input baseline ${baseMedian} ms)`,
+    );
+    // Presentation: no worse than the platform baseline plus one 8 ms bucket (ADR-008).
+    const editorMedian = s.presented.length >= N / 2 ? p(s.presented, 0.5) : 16;
+    assert.ok(editorMedian <= baseMedian + 8, `presentation median ${editorMedian} ms vs baseline ${baseMedian} ms`);
+    assert.ok(s.sinceKey.length >= N * 0.95, `only ${s.sinceKey.length}/${N} keystrokes rendered`);
+    assert.ok(
+      nextFrame / s.sinceKey.length >= 0.99,
+      `${s.sinceKey.length - nextFrame} keystrokes needed more than one frame`,
+    );
+    assert.ok(p(s.work, 0.99) < 8, `editor work p99 ${p(s.work, 0.99).toFixed(1)} ms (budget 8 ms)`);
+  });
+});

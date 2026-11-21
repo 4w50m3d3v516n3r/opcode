@@ -4,9 +4,9 @@
   "version": "0.1.0",
   "identifier": "dev.opcode.ide",
   "build": {
-    "beforeDevCommand": "npm run dev -w ui",
+    "beforeDevCommand": "npm run build:plugins && npm run dev -w ui",
     "devUrl": "http://localhost:1420",
-    "beforeBuildCommand": "npm run build -w ui",
+    "beforeBuildCommand": "npm run build:plugins && npm run build -w ui",
     "frontendDist": "../../ui/dist"
   },
   "app": {

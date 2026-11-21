@@ -3,7 +3,7 @@ import { createSignal } from 'solid-js';
 import { createStore, reconcile as reconcileStore } from 'solid-js/store';
 import * as L from '../core/layout.ts';
 import { settings } from '../core/settings.ts';
-import { allPanels, panel } from './panels.ts';
+import { allPanels, forgetPanel, panel } from './panels.ts';
 
 const [layout, setLayout] = createStore<L.LayoutState>(L.emptyLayout());
 const [dragging, setDragging] = createSignal<string | null>(null);
@@ -44,6 +44,15 @@ export const layoutActions = {
   },
   close(panelId: string): void {
     commit(L.closePanel(snapshot(), panelId));
+  },
+  /** Close through the panel's guard (unsaved changes), then let it clean up. */
+  async requestClose(panelId: string): Promise<boolean> {
+    const p = panel(panelId);
+    if (p?.onBeforeClose && !(await p.onBeforeClose())) return false;
+    commit(L.closePanel(snapshot(), panelId));
+    p?.onClosed?.();
+    forgetPanel(panelId);
+    return true;
   },
   toggle(zone: L.ZoneId): void {
     commit(L.toggleZone(snapshot(), zone));

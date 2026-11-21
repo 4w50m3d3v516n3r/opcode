@@ -28,6 +28,12 @@ export function fuzzyMatch(query: string, text: string): FuzzyMatch | null {
   const n = t.length;
   const m = q.length;
   if (m > n) return null;
+  // Cheap subsequence check first: most candidates fail here (quick open over 50k files).
+  for (let i = 0, j = 0; ; j++) {
+    if (i === m) break;
+    if (j === n) return null;
+    if (t[j] === q[i]) i++;
+  }
 
   const NEG = Number.NEGATIVE_INFINITY;
   // score[i][j]: best score with q[i] matched at t[j]

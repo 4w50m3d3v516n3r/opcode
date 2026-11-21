@@ -1,0 +1,444 @@
+/* ---------- Editor ---------- */
+.editor-view,
+.editor-container {
+  position: absolute;
+  inset: 0;
+}
+.editor-container .monaco-editor {
+  --vscode-editor-font-family: var(--op-font-code);
+}
+.editor-error {
+  margin: 40px auto;
+  max-width: 520px;
+  padding: 16px 20px;
+  border: 1px solid var(--op-diag-error);
+  border-radius: var(--op-radius-m);
+  color: var(--op-text-secondary);
+  user-select: text;
+}
+.editor-error strong {
+  color: var(--op-diag-error);
+}
+
+/* Dirty tab: a dot that turns into the close button on hover. */
+.dock-tab-dot {
+  display: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--op-text-secondary);
+}
+.dock-tab.dirty .dock-tab-close {
+  opacity: 1;
+}
+.dock-tab.dirty .dock-tab-close .icon {
+  display: none;
+}
+.dock-tab.dirty .dock-tab-dot {
+  display: block;
+}
+.dock-tab.dirty .dock-tab-close:hover .dock-tab-dot {
+  display: none;
+}
+.dock-tab.dirty .dock-tab-close:hover .icon {
+  display: block;
+}
+
+/* ---------- Buttons ---------- */
+.btn-primary {
+  height: 28px;
+  padding: 0 14px;
+  border-radius: var(--op-radius-s);
+  background: var(--op-accent-base);
+  color: var(--op-text-onAccent);
+  font-weight: 600;
+}
+.btn-primary:hover {
+  background: var(--op-accent-hover);
+}
+
+/* ---------- Explorer ---------- */
+.explorer {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+.tree {
+  flex: 1;
+  overflow: auto;
+  padding-bottom: 12px;
+  outline: none;
+}
+.tree-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 24px;
+  padding-right: 8px;
+  white-space: nowrap;
+  color: var(--op-text-secondary);
+  border-left: 2px solid transparent;
+}
+.tree-row:hover {
+  background: var(--op-surface-hover);
+  color: var(--op-text-primary);
+}
+.tree-row.selected {
+  background: var(--op-surface-active);
+}
+.tree:focus-within .tree-row.selected {
+  background: var(--op-surface-selected);
+}
+.tree-row.active {
+  color: var(--op-text-primary);
+  border-left-color: var(--op-accent-base);
+}
+.tree-row.dirty .tree-name::after {
+  content: " ●";
+  color: var(--op-accent-text);
+}
+.tree-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.tree-twisty {
+  display: grid;
+  place-items: center;
+  width: 18px;
+  flex: none;
+  color: var(--op-text-muted);
+  transform: rotate(-90deg);
+  transition: transform var(--op-dur) var(--op-ease);
+}
+.tree-twisty.open {
+  transform: none;
+}
+.file-badge {
+  width: 18px;
+  flex: none;
+  font-family: var(--op-font-code);
+  font-size: 9px;
+  font-weight: 700;
+  text-align: center;
+  letter-spacing: -0.02em;
+}
+.b-asm {
+  color: var(--op-asm-mnemonic-control);
+}
+.b-gas {
+  color: var(--op-asm-mnemonic-simd);
+}
+.b-c {
+  color: var(--op-syntax-function);
+}
+.b-cpp {
+  color: var(--op-syntax-type);
+}
+.b-cmake {
+  color: var(--op-syntax-string);
+}
+.b-json,
+.b-md {
+  color: var(--op-syntax-number);
+}
+
+/* ---------- Search ---------- */
+.search-panel {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+.search-form {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 10px 6px;
+}
+.search-form .input {
+  width: 100%;
+  height: 26px;
+  font-size: 12.5px;
+}
+.search-input-row {
+  position: relative;
+}
+.search-input-row .input {
+  padding-right: 80px;
+}
+.search-toggles {
+  position: absolute;
+  right: 3px;
+  top: 3px;
+  display: flex;
+  gap: 1px;
+}
+.search-toggle {
+  width: 24px;
+  height: 20px;
+  border-radius: 3px;
+  font-family: var(--op-font-code);
+  font-size: 11px;
+  color: var(--op-text-muted);
+}
+.search-toggle:hover {
+  background: var(--op-surface-hover);
+}
+.search-toggle.on {
+  background: var(--op-accent-muted);
+  color: var(--op-accent-text);
+}
+.search-status {
+  padding: 2px 14px 6px;
+  font-size: 11.5px;
+  color: var(--op-text-muted);
+}
+.search-error {
+  color: var(--op-diag-error);
+}
+.search-results {
+  flex: 1;
+  overflow: auto;
+  padding-bottom: 10px;
+}
+.search-file-head {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  width: 100%;
+  height: 24px;
+  padding: 0 10px 0 4px;
+  text-align: left;
+}
+.search-file-head:hover,
+.search-line:hover,
+.problem:hover {
+  background: var(--op-surface-hover);
+}
+.search-file-name {
+  font-weight: 600;
+  white-space: nowrap;
+}
+.search-file-dir {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 11.5px;
+  color: var(--op-text-muted);
+}
+.search-count {
+  min-width: 18px;
+  padding: 0 5px;
+  border-radius: 9px;
+  font-size: 10.5px;
+  line-height: 16px;
+  text-align: center;
+  background: var(--op-surface-active);
+  color: var(--op-text-secondary);
+}
+.search-line {
+  display: flex;
+  gap: 8px;
+  width: 100%;
+  height: 22px;
+  align-items: center;
+  padding: 0 10px 0 28px;
+  text-align: left;
+  font-family: var(--op-font-code);
+  font-size: 12px;
+  color: var(--op-text-secondary);
+  white-space: pre;
+}
+.search-lno {
+  flex: none;
+  min-width: 28px;
+  color: var(--op-text-disabled);
+  text-align: right;
+}
+.search-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.search-text mark {
+  background: var(--op-accent-muted);
+  color: var(--op-accent-text);
+  border-radius: 2px;
+}
+
+/* ---------- Problems ---------- */
+.problem-file-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 26px;
+  padding: 0 14px;
+  color: var(--op-text-secondary);
+}
+.problem {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 24px;
+  padding: 2px 14px 2px 28px;
+  text-align: left;
+}
+.problem-error .icon {
+  color: var(--op-diag-error);
+}
+.problem-warning .icon {
+  color: var(--op-diag-warning);
+}
+.problem-info .icon,
+.problem-hint .icon {
+  color: var(--op-diag-info);
+}
+.problem-msg {
+  flex: 1;
+  min-width: 0;
+  user-select: text;
+}
+.problem-src {
+  flex: none;
+  font-size: 11.5px;
+  color: var(--op-text-muted);
+}
+
+/* ---------- Terminal ---------- */
+.terminal-panel {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  background: var(--op-surface-1);
+}
+.terminal-bar {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  height: 28px;
+  padding: 0 6px 0 10px;
+  flex: none;
+}
+.terminal-tab {
+  height: 20px;
+  padding: 0 8px;
+  border-radius: var(--op-radius-s);
+  font-size: 11.5px;
+  color: var(--op-text-muted);
+}
+.terminal-tab.active {
+  background: var(--op-surface-active);
+  color: var(--op-text-primary);
+}
+.terminal-tab.exited {
+  text-decoration: line-through;
+}
+.terminal-body {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  padding: 2px 0 4px 12px;
+}
+.terminal-host {
+  height: 100%;
+}
+.terminal-host .xterm-viewport {
+  /* biome-ignore lint/complexity/noImportantStyles: xterm sets the viewport colour inline */
+  background: transparent !important;
+}
+
+/* ---------- Markdown panels ---------- */
+.markdown-body {
+  padding: 12px 16px 24px;
+  font-size: 12.5px;
+  line-height: 1.55;
+  color: var(--op-text-secondary);
+  user-select: text;
+}
+.markdown-body h1,
+.markdown-body h2,
+.markdown-body h3 {
+  margin: 0.9em 0 0.35em;
+  color: var(--op-text-primary);
+  font-weight: 650;
+}
+.markdown-body h1 {
+  font-size: 17px;
+  font-family: var(--op-font-code);
+  color: var(--op-accent-text);
+}
+.markdown-body h2 {
+  font-size: 13px;
+}
+.markdown-body h3 {
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--op-text-muted);
+}
+.markdown-body p {
+  margin: 0.4em 0;
+}
+.markdown-body code {
+  padding: 1px 4px;
+  border-radius: 3px;
+  background: var(--op-surface-2);
+  color: var(--op-text-primary);
+  font-size: 0.92em;
+}
+.markdown-body pre {
+  padding: 8px 10px;
+  border-radius: var(--op-radius-s);
+  background: var(--op-surface-2);
+  overflow-x: auto;
+}
+.markdown-body pre code {
+  padding: 0;
+  background: none;
+}
+.markdown-body table {
+  border-collapse: collapse;
+  margin: 0.5em 0;
+}
+.markdown-body th,
+.markdown-body td {
+  padding: 2px 10px 2px 0;
+  text-align: left;
+  vertical-align: top;
+}
+.markdown-body ul {
+  padding-left: 18px;
+  margin: 0.4em 0;
+}
+.markdown-body a {
+  color: var(--op-accent-text);
+}
+
+/* ---------- Palette input mode & status bar extras ---------- */
+.palette-hint {
+  padding: 8px 16px 10px;
+  font-size: 12px;
+  color: var(--op-text-muted);
+}
+.palette-hint.error {
+  color: var(--op-diag-error);
+}
+.sb-lsp {
+  gap: 5px;
+}
+.lsp-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--op-text-disabled);
+}
+.lsp-running .lsp-dot {
+  background: var(--op-diag-success);
+}
+.lsp-starting .lsp-dot {
+  background: var(--op-diag-info);
+}
+.lsp-error .lsp-dot {
+  background: var(--op-diag-error);
+}
