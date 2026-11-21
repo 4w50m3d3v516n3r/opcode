@@ -3,7 +3,12 @@
 A native-feeling Windows IDE for C, C++ and x86/x86-64 assembly (NASM and
 GAS), built on the GNU/MinGW-w64 toolchain. Spec: [`SPEC.md`](SPEC.md).
 
-**Status: Milestone M1 (editor & languages) complete.** See [CHANGELOG.md](CHANGELOG.md).
+**Status: Milestone M2 (toolchains & setup) complete.** See [CHANGELOG.md](CHANGELOG.md).
+
+On first start, **Toolchain Setup** finds or installs MSYS2 with GCC, GDB,
+NASM, CMake, Ninja and clangd, then validates them by building, running and
+debugging small programs. The installers also run by hand:
+`powershell -NoProfile -ExecutionPolicy Bypass -File scripts\Install-Toolchains.ps1 -Components msys2,gcc,cmake,nasm,clangd`.
 
 ## Docs
 
@@ -32,6 +37,8 @@ npm run dev              # app with hot reload (Vite + cargo)
 | Startup benchmark  | `npm run bench:startup` (budget 800 ms)                                                          |
 | License check      | `npm run check:licenses`                                                                         |
 | Bundle plugins     | `npm run build:plugins` (run by dev/build automatically)                                         |
+| Installer tests    | `powershell -NoProfile -Command "Invoke-Pester scripts\setup"`                                   |
+| Real toolchain     | `cargo test -p opcode-toolchain --test real_toolchain -- --ignored --nocapture`                  |
 | Opcode database    | `npm run build:opcode-db` (only when the XED pin changes; output is committed)                   |
 
 `OPCODE_HOME` points the app at a different profile folder (default
@@ -42,10 +49,11 @@ npm run dev              # app with hot reload (Vite + cargo)
 ```
 core/opcode-core   Rust: command bus, settings, plugin manifests (no Tauri)
 core/opcode-app    Rust: Tauri shell, IPC, opcode-plugin:// scheme
-ui/                SolidJS UI: shell, dock, palette, plugin host
+core/opcode-toolchain  Rust: toolchain detection, probes, toolchains.json
+ui/                SolidJS UI: shell, dock, palette, plugin host, setup wizard
 plugin-api/        @opcode/api: typings, manifest schema, worker runtime
-plugins/           bundled plugins (hello, themes-core)
-scripts/           benchmark and license check
+plugins/           bundled plugins (languages, asm-docs, toolchains, themes)
+scripts/           installers (Install-*.ps1), benchmark, license check
 tests/e2e/         tauri-driver E2E suite
 docs/              architecture, ADRs, open questions
 ```

@@ -1,0 +1,135 @@
+{
+  "$schema": "../../plugin-api/schema/plugin.schema.json",
+  "id": "toolchain-gcc",
+  "name": "GCC (MinGW-w64)",
+  "description": "GCC, G++, GNU binutils (GAS, ld, windres, objdump) and GDB from MSYS2 or a standalone MinGW-w64, with compile/link/run/debug probes for C, C++ and GAS (Intel and AT&T).",
+  "version": "0.1.0",
+  "publisher": "opcode",
+  "engine": "^0.2.0",
+  "contributes": {
+    "toolchains": [
+      {
+        "id": "gcc",
+        "name": "GCC (MinGW-w64)",
+        "tools": [
+          { "id": "gcc", "name": "GCC", "exe": "gcc", "msys2Package": "{prefix}-gcc" },
+          { "id": "g++", "name": "G++", "exe": "g++", "msys2Package": "{prefix}-gcc" },
+          { "id": "as", "name": "GAS (GNU as)", "exe": "as", "msys2Package": "{prefix}-binutils" },
+          { "id": "ld", "name": "GNU ld", "exe": "ld", "msys2Package": "{prefix}-binutils" },
+          { "id": "windres", "name": "windres", "exe": "windres", "msys2Package": "{prefix}-binutils" },
+          { "id": "objdump", "name": "objdump", "exe": "objdump", "msys2Package": "{prefix}-binutils" },
+          { "id": "gdb", "name": "GDB", "exe": "gdb", "minVersion": "14", "msys2Package": "{prefix}-gdb" }
+        ],
+        "probes": [
+          {
+            "id": "c-hello",
+            "title": "C: compile, link and run",
+            "requires": ["gcc"],
+            "files": {
+              "hello.c": "#include <stdio.h>\nint main(void) {\n    puts(\"Hello from C\");\n    return 0;\n}\n"
+            },
+            "steps": [
+              { "run": ["${tool:gcc}", "-g", "-O0", "hello.c", "-o", "hello_c.exe"] },
+              { "run": ["./hello_c.exe"], "expectStdout": "Hello from C" }
+            ],
+            "hints": [
+              {
+                "pattern": "cannot find -l|cannot find crt",
+                "message": "GCC is installed but its runtime libraries are missing. Reinstall the GCC package.",
+                "fix": { "kind": "installTools", "tools": ["gcc"] }
+              },
+              {
+                "pattern": "Access is denied|Permission denied",
+                "message": "Windows blocked the new program; an antivirus may be scanning it. Try again, or exclude the Opcode probe folder."
+              }
+            ]
+          },
+          {
+            "id": "cpp-hello",
+            "title": "C++: compile, link and run",
+            "requires": ["g++"],
+            "files": {
+              "hello.cpp": "#include <iostream>\n#include <string>\n#include <vector>\nint main() {\n    std::vector<std::string> parts{\"Hello\", \"from\", \"C++\"};\n    for (const auto& p : parts) std::cout << p << (&p == &parts.back() ? '\\n' : ' ');\n}\n"
+            },
+            "steps": [
+              { "run": ["${tool:g++}", "-g", "-O0", "-std=c++20", "hello.cpp", "-o", "hello_cpp.exe"] },
+              { "run": ["./hello_cpp.exe"], "expectStdout": "Hello from C++" }
+            ],
+            "hints": [
+              {
+                "pattern": "libstdc\\+\\+|cannot find -lstdc",
+                "message": "The C++ standard library is missing. Reinstall the GCC package.",
+                "fix": { "kind": "installTools", "tools": ["g++"] }
+              }
+            ]
+          },
+          {
+            "id": "gas-intel",
+            "title": "GAS, Intel syntax (.S via the C preprocessor, SEH unwind info)",
+            "requires": ["gcc", "as"],
+            "files": {
+              "hello_intel.S": "#define EXIT_OK 0\n    .intel_syntax noprefix\n    .section .rdata,\"dr\"\nmsg: .asciz \"Hello from GAS (Intel)\"\n    .text\n    .globl main\n    .def main; .scl 2; .type 32; .endef\n    .seh_proc main\nmain:\n    sub rsp, 40\n    .seh_stackalloc 40\n    .seh_endprologue\n    lea rcx, [rip + msg]\n    call puts\n    mov eax, EXIT_OK\n    add rsp, 40\n    ret\n    .seh_endproc\n"
+            },
+            "steps": [
+              { "run": ["${tool:gcc}", "-g", "hello_intel.S", "-o", "hello_gas_intel.exe"] },
+              { "run": ["./hello_gas_intel.exe"], "expectStdout": "Hello from GAS (Intel)" }
+            ]
+          },
+          {
+            "id": "gas-att",
+            "title": "GAS, AT&T syntax (.s, SEH unwind info)",
+            "requires": ["gcc", "as"],
+            "files": {
+              "hello_att.s": "    .section .rdata,\"dr\"\nmsg: .asciz \"Hello from GAS (AT&T)\"\n    .text\n    .globl main\n    .def main; .scl 2; .type 32; .endef\n    .seh_proc main\nmain:\n    subq $40, %rsp\n    .seh_stackalloc 40\n    .seh_endprologue\n    leaq msg(%rip), %rcx\n    call puts\n    xorl %eax, %eax\n    addq $40, %rsp\n    ret\n    .seh_endproc\n"
+            },
+            "steps": [
+              { "run": ["${tool:gcc}", "-g", "hello_att.s", "-o", "hello_gas_att.exe"] },
+              { "run": ["./hello_gas_att.exe"], "expectStdout": "Hello from GAS (AT&T)" }
+            ]
+          },
+          {
+            "id": "gdb-session",
+            "title": "GDB: stop at a breakpoint and kill the program",
+            "requires": ["gcc", "gdb"],
+            "files": {
+              "dbg.c": "#include <stdio.h>\nint main(void) {\n    int answer = 42;\n    printf(\"%d\\n\", answer);\n    return 0;\n}\n"
+            },
+            "steps": [
+              { "run": ["${tool:gcc}", "-g", "-O0", "dbg.c", "-o", "dbg.exe"] },
+              {
+                "run": [
+                  "${tool:gdb}",
+                  "--batch",
+                  "-nx",
+                  "-ex",
+                  "break main",
+                  "-ex",
+                  "run",
+                  "-ex",
+                  "info line",
+                  "-ex",
+                  "kill",
+                  "dbg.exe"
+                ],
+                "expectStdout": "Breakpoint 1, main"
+              }
+            ],
+            "hints": [
+              {
+                "pattern": "Python|python",
+                "message": "This GDB cannot load its Python support (needed for DAP). Reinstall the GDB package.",
+                "fix": { "kind": "installTools", "tools": ["gdb"] }
+              }
+            ]
+          },
+          {
+            "id": "gdb-dap",
+            "title": "GDB: Debug Adapter Protocol handshake (gdb -i dap)",
+            "requires": ["gdb"],
+            "builtin": "dap-handshake"
+          }
+        ]
+      }
+    ]
+  }
+}

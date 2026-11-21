@@ -1,0 +1,61 @@
+{
+  "$schema": "../../plugin-api/schema/plugin.schema.json",
+  "id": "toolchain-cmake",
+  "name": "CMake + Ninja",
+  "description": "The build system used for every project type (M3): CMake with the Ninja generator, configured for the MinGW-w64 GCC of the selected environment.",
+  "version": "0.1.0",
+  "publisher": "opcode",
+  "engine": "^0.2.0",
+  "contributes": {
+    "toolchains": [
+      {
+        "id": "cmake",
+        "name": "CMake + Ninja",
+        "tools": [
+          { "id": "cmake", "name": "CMake", "exe": "cmake", "minVersion": "3.20", "msys2Package": "{prefix}-cmake" },
+          { "id": "ninja", "name": "Ninja", "exe": "ninja", "msys2Package": "{prefix}-ninja" }
+        ],
+        "probes": [
+          {
+            "id": "cmake-ninja",
+            "title": "CMake + Ninja: configure and build a C project",
+            "requires": ["cmake", "ninja", "gcc"],
+            "files": {
+              "src/CMakeLists.txt": "cmake_minimum_required(VERSION 3.20)\nproject(probe C)\nadd_executable(probe main.c)\n",
+              "src/main.c": "#include <stdio.h>\nint main(void) { puts(\"Hello from CMake\"); return 0; }\n"
+            },
+            "steps": [
+              {
+                "run": [
+                  "${tool:cmake}",
+                  "-S",
+                  "src",
+                  "-B",
+                  "build",
+                  "-G",
+                  "Ninja",
+                  "-DCMAKE_MAKE_PROGRAM=${tool:ninja}",
+                  "-DCMAKE_C_COMPILER=${tool:gcc}"
+                ],
+                "timeoutSecs": 120
+              },
+              { "run": ["${tool:cmake}", "--build", "build"], "timeoutSecs": 120 },
+              { "run": ["./build/probe.exe"], "expectStdout": "Hello from CMake" }
+            ],
+            "hints": [
+              {
+                "pattern": "CMAKE_MAKE_PROGRAM|Ninja",
+                "message": "CMake could not use Ninja. Install Ninja from the same environment.",
+                "fix": { "kind": "installTools", "tools": ["ninja"] }
+              },
+              {
+                "pattern": "No CMAKE_C_COMPILER|is not able to compile",
+                "message": "CMake could not compile a test program with this GCC; check the C probe above first."
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

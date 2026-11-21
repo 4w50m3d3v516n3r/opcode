@@ -1,5 +1,67 @@
 # Changelog
 
+## M2 — Toolchains & setup
+
+Detection, the setup wizard, PowerShell installers, validation probes and the
+repair loop. Toolchains are declarative plugin contributions executed by the
+core (ADR-009).
+
+**Added**
+
+- `opcode-toolchain`: environments (MSYS2 UCRT64/MINGW32, standalone
+  MinGW-w64/WinLibs, per-tool overrides), detection from the setting,
+  `C:\msys64`, the registry and PATH, version checks with minimums (GDB ≥ 14),
+  and `toolchains.json` with per-tool fingerprints for a cheap startup check
+  ("stale" when a tool changes).
+- Toolchain plugins `toolchain-gcc`, `toolchain-nasm`, `toolchain-cmake` with
+  probes that build, run and debug real programs: C, C++, GAS Intel (`.S`
+  through the C preprocessor) and AT&T, both with `.seh_*` unwind
+  directives, NASM linked with GCC, CMake + Ninja, a GDB breakpoint session
+  and a GDB DAP handshake. A failure keeps the exact command, exit code,
+  stderr, a plain-language hint and a fix action.
+- Toolchain Setup wizard: opens on first start, shows each environment and
+  tool as found/missing/too old/broken, installs missing tools, lets you point
+  to a folder or a single program, skip tools, choose x86 and the default GAS
+  syntax, validate with live results, and runs the repair loop (install →
+  re-detect → re-validate). Nothing is saved as ready unless every check
+  passed or the tool was skipped.
+- Installers (`scripts/Install-*.ps1`): MSYS2 via winget (id resolved by
+  exact match) or the newest dated GitHub release verified against its
+  SHA-256 digest, first-start initialisation and core update, packages with
+  `pacman --needed` (no reinstalls), full update for too-old tools, NASM via
+  MSYS2 or winget, clangd, optional vcpkg, offline folders. Idempotent,
+  resumable, JSON progress for the wizard, logs in
+  `%LOCALAPPDATA%\Opcode\logs`, no elevation. 23 Pester tests.
+- A unified task API with status-bar progress and cancel. Status bar
+  toolchain item (ready / not ready / changed). "Open MSYS2 Shell" terminal,
+  and language servers now run in the validated environment.
+
+**Acceptance (this machine)**
+
+| Case                                                                                  | Result                                                                                                                                                                                                                       |
+| ------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Existing install (`C:\msys64`: GCC 16.1, GDB 17.2, NASM 3.01, clangd; no CMake/Ninja) | Detected without reinstalling anything; the repair loop installed only CMake, Ninja and their dependencies (verified in `pacman.log`); all 8 probes passed; Ready                                                            |
+| Clean install (isolated folder, real scripts; no VM available, Q25)                   | MSYS2 from the 2026-11-20 release, SHA-256 verified, initialised and updated; GCC 16.2, GDB 18.1, NASM 3.02, CMake 4.5, Ninja, clangd 23 installed in ~4 min (2.2 GB); all 8 probes passed, in the probe test and in the app |
+| Failure paths                                                                         | Broken tool → failed probe with command, fix and "not ready"; first install attempt failed and the rerun resumed                                                                                                             |
+
+**Tests:** 49 Rust (+1 toolchain integration test, opt-in), 87 unit, 23
+Pester, 23 E2E (M0 + M1 + M2).
+
+**Found / decided during M2**
+
+- NASM cannot emit DWARF for win64, so the spec's NASM source-line debugging
+  cannot work as written (ADR-010, Q23, decision at M4).
+- Windows PowerShell 5.1 pitfalls fixed and guarded by tests: non-ASCII
+  characters in BOM-less scripts break parsing; native stderr aborts a script
+  under `ErrorActionPreference = Stop`; `-File` passes `a,b` as one string.
+- winget's search for "MSYS2" also returns an unrelated package; ids are
+  matched by publisher segment.
+- repo.msys2.org publishes only GPG signatures; SHA-256 comes from GitHub's
+  asset digests.
+- Release-build only (caught by E2E): Tauri's resource dir is a `\\?\` path,
+  for which PowerShell 5.1 leaves `$PSScriptRoot` empty; and a single-file
+  resource mapped to `scripts/setup/` was copied as a file named `setup`.
+
 ## M1 — Editor & languages
 
 Monaco, C/C++ via clangd, NASM and GAS (Intel + AT&T) with asm-lsp and the

@@ -79,7 +79,8 @@ async function listen(): Promise<void> {
   });
 }
 
-export async function createTerminal(): Promise<Session | undefined> {
+/** `msys2`: a login shell in the validated MSYS2 environment instead of the user's shell. */
+export async function createTerminal(opts: { msys2?: boolean } = {}): Promise<Session | undefined> {
   await listen();
   const element = document.createElement('div');
   element.className = 'terminal-host';
@@ -97,7 +98,7 @@ export async function createTerminal(): Promise<Session | undefined> {
   const shell = settings.get<string>('terminal.shell')?.trim() || undefined;
   let id: number;
   try {
-    id = await ipc.terminalSpawn(Math.max(term.cols, 20), Math.max(term.rows, 5), shell);
+    id = await ipc.terminalSpawn(Math.max(term.cols, 20), Math.max(term.rows, 5), shell, undefined, !!opts.msys2);
   } catch (e) {
     term.dispose();
     notify({ message: 'Could not start a terminal', detail: String(e), severity: 'error' });
@@ -105,7 +106,8 @@ export async function createTerminal(): Promise<Session | undefined> {
   }
   term.onData((d) => void ipc.terminalWrite(id, d).catch(() => {}));
   term.onResize(({ cols, rows }) => void ipc.terminalResize(id, cols, rows).catch(() => {}));
-  const s: Session = { id, title: shell?.split(/[\\/]/).pop() ?? 'PowerShell', term, fit, element, exited: false };
+  const title = opts.msys2 ? 'MSYS2' : (shell?.split(/[\\/]/).pop() ?? 'PowerShell');
+  const s: Session = { id, title, term, fit, element, exited: false };
   sessions.set(id, s);
   setList([...sessions.values()]);
   setActive(id);

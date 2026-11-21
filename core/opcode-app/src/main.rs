@@ -5,8 +5,26 @@ mod lsp;
 mod plugin_scheme;
 mod state;
 mod terminal;
+mod toolchains;
 mod window;
 mod workspace;
+
+/// Installer scripts: `OPCODE_SCRIPTS`, the repo folder in debug builds, else `<resources>/scripts`.
+fn scripts_dir(app: &AppHandle) -> PathBuf {
+    if let Some(p) = std::env::var_os("OPCODE_SCRIPTS") {
+        return PathBuf::from(p);
+    }
+    let repo = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../scripts");
+    if cfg!(debug_assertions) && repo.is_dir() {
+        return repo;
+    }
+    app.path()
+        .resource_dir()
+        .map(|d| d.join("scripts"))
+        .ok()
+        .filter(|d| d.is_dir())
+        .unwrap_or(repo)
+}
 
 /// First positional command-line argument: a folder (or a file's folder) to open.
 fn initial_path() -> Option<PathBuf> {
@@ -174,7 +192,12 @@ fn main() {
             {
                 eprintln!("could not open {}: {e}", p.display());
             }
+            let toolchains = toolchains::Toolchains::load(
+                state.paths.home.join("toolchains.json"),
+                scripts_dir(&handle),
+            );
             app.manage(state);
+            app.manage(toolchains);
             app.manage(ws);
             app.manage(terminal::Terminals::default());
             app.manage(lsp::LspServers::default());
@@ -220,6 +243,12 @@ fn main() {
             lsp::lsp_start,
             lsp::lsp_send,
             lsp::lsp_stop,
+            toolchains::toolchains_status,
+            toolchains::toolchains_definitions,
+            toolchains::toolchains_detect,
+            toolchains::toolchains_validate,
+            toolchains::toolchains_install,
+            toolchains::toolchains_install_cancel,
         ])
         .run(tauri::generate_context!())
         .expect("error while running Opcode");

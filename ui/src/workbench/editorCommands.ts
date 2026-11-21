@@ -210,6 +210,23 @@ export const editorCommands: UiCommand[] = [
     },
   },
   {
+    id: 'terminal.newMsys2',
+    title: 'Open MSYS2 Shell',
+    category: 'Terminal',
+    description: 'A login shell in the validated MSYS2 environment (only its tools on PATH).',
+    handler: async () => {
+      const { createTerminal } = await import('../terminal/terminals.ts');
+      await createTerminal({ msys2: true });
+      layoutActions.reveal('terminal');
+    },
+  },
+  {
+    id: 'toolchains.setup',
+    title: 'Toolchain Setup',
+    category: 'Tools',
+    handler: () => layoutActions.reveal('toolchain-setup'),
+  },
+  {
     id: 'terminal.toggle',
     title: 'Toggle Terminal',
     category: 'Terminal',

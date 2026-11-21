@@ -15,6 +15,7 @@ tauri-build = { version = "2.5", features = [] }
 [dependencies]
 opcode-core = { path = "../opcode-core" }
 opcode-lsp-host = { path = "../opcode-lsp-host" }
+opcode-toolchain = { path = "../opcode-toolchain" }
 tauri = { version = "2.12", features = [] }
 tauri-plugin-dialog = "2.8"
 notify = "8"

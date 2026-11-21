@@ -1,6 +1,6 @@
 # Opcode — Architecture
 
-Status: living document. Last updated at M1.
+Status: living document. Last updated at M2.
 Related: [ADR index](adr/README.md) · [Open questions & risks](OPEN_QUESTIONS.md) · Spec: [`SPEC.md`](../SPEC.md)
 
 Opcode is a Windows IDE for C, C++, NASM and GAS, built on the GNU/MinGW-w64
@@ -64,6 +64,7 @@ Rules:
 | `core/opcode-mcp`       | Rust bin        | M6        | stdio MCP server that bridges to the running IDE over a named pipe (ADR-004).                                                                                                                                                                                                                                                                   |
 | `ui/`                   | SolidJS         | M0, M1    | Shell, dock layout, palette, theming, PluginHost; M1: Monaco editor host and documents, LSP client + Monaco providers, Explorer, quick open, search, terminal, Problems, Markdown panels for plugins.                                                                                                                                           |
 | `plugin-api/`           | TS package      | M0        | `@opcode/api` typings + the worker-side runtime shim.                                                                                                                                                                                                                                                                                           |
+| `scripts/Install-*.ps1` | PowerShell      | M2        | Idempotent, resumable installers (MSYS2 from winget or a SHA-256-verified GitHub release, pacman `--needed` packages, NASM, clangd, vcpkg) with JSON progress events and logs; Pester tests in `scripts/setup`.                                                                                                                                 |
 | `plugins/*`             | bundled plugins | M0+       | M0: `hello`, `themes-core`. M1: `lang-c-cpp` (clangd), `lang-nasm`, `lang-gas`, `asm-lsp`, `asm-docs` (opcode DB, ADR-005). Plugins with code are TypeScript bundled by esbuild (`npm run build:plugins`).                                                                                                                                      |
 
 Crates are created when their milestone starts, not before (rule 5: no empty

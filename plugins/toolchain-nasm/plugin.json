@@ -1,0 +1,53 @@
+{
+  "$schema": "../../plugin-api/schema/plugin.schema.json",
+  "id": "toolchain-nasm",
+  "name": "NASM",
+  "description": "The Netwide Assembler for win64/win32 objects, linked with GCC. Found in MSYS2, Program Files or the per-user install folder.",
+  "version": "0.1.0",
+  "publisher": "opcode",
+  "engine": "^0.2.0",
+  "contributes": {
+    "toolchains": [
+      {
+        "id": "nasm",
+        "name": "NASM",
+        "tools": [
+          {
+            "id": "nasm",
+            "name": "NASM",
+            "exe": "nasm",
+            "versionArgs": ["-v"],
+            "msys2Package": "{prefix}-nasm",
+            "extraLocations": ["${programFiles}\\NASM", "${localAppData}\\bin\\NASM"]
+          }
+        ],
+        "probes": [
+          {
+            "id": "nasm-hello",
+            "title": "NASM: assemble (win64), link with GCC and run",
+            "requires": ["nasm", "gcc"],
+            "files": {
+              "hello.asm": "; Win64: shadow space + 16-byte alignment at the call\ndefault rel\nextern puts\nglobal main\n\nsection .rdata\nmsg: db \"Hello from NASM\", 0\n\nsection .text\nmain:\n    sub rsp, 40\n    lea rcx, [msg]\n    call puts\n    xor eax, eax\n    add rsp, 40\n    ret\n"
+            },
+            "steps": [
+              { "run": ["${tool:nasm}", "-f", "win64", "hello.asm", "-o", "hello.o"] },
+              { "run": ["${tool:gcc}", "hello.o", "-o", "hello_nasm.exe"] },
+              { "run": ["./hello_nasm.exe"], "expectStdout": "Hello from NASM" }
+            ],
+            "hints": [
+              {
+                "pattern": "unrecognized output format|unrecognised output format",
+                "message": "This NASM is too old for win64 output. Install NASM 2.15 or newer.",
+                "fix": { "kind": "installTools", "tools": ["nasm"] }
+              },
+              {
+                "pattern": "undefined reference to `puts'",
+                "message": "The object did not link against the C runtime; make sure GCC from the same environment is used."
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

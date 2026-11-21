@@ -39,6 +39,15 @@ jobs:
       - name: npm license check
         run: npm run check:licenses
 
+  installer-scripts:
+    name: Installer scripts (Pester, Windows PowerShell 5.1)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Pester
+        shell: powershell
+        run: Invoke-Pester scripts\setup -EnableExit
+
   rust-licenses:
     name: Rust licenses & advisories
     runs-on: ubuntu-latest

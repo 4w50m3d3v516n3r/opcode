@@ -107,6 +107,10 @@ pub fn core_schema() -> Map<String, Value> {
             "type": "string", "default": "",
             "description": "Shell executable for new terminals. Empty: PowerShell 7, then Windows PowerShell, then cmd."
         },
+        "toolchains.showSetupOnStartup": {
+            "type": "boolean", "default": true,
+            "description": "Open Toolchain Setup at startup while no validated toolchain exists."
+        },
         "toolchains.msys2Root": {
             "type": "string", "default": "C:\\msys64",
             "description": "MSYS2 installation folder. Toolchain setup (M2) detects and validates it."

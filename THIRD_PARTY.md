@@ -16,6 +16,8 @@ Automated checks: `npm run check:licenses` (npm packages, allowlist in
 | notify                                                             | CC0-1.0                                       | File watcher                                    |
 | portable-pty                                                       | MIT                                           | ConPTY terminals                                |
 | trash                                                              | MIT                                           | Delete to the Recycle Bin                       |
+| winreg                                                             | MIT                                           | Finding MSYS2 installs in the registry          |
+| regex                                                              | MIT OR Apache-2.0                             | Tool version parsing, probe failure hints       |
 | SolidJS, @tauri-apps/api, @tauri-apps/plugin-dialog                | MIT / Apache-2.0                              | UI                                              |
 | Monaco Editor (`monaco-editor`), incl. its C/C++ Monarch tokenizer | MIT                                           | Editor                                          |
 | xterm.js (`@xterm/xterm`, `@xterm/addon-fit`)                      | MIT                                           | Terminal UI                                     |
@@ -43,5 +45,6 @@ description datasets whose text appears derived from vendor manuals.
 
 GCC/MinGW-w64, binutils (GAS), GDB, NASM, CMake, Ninja, clangd (LLVM, Apache-2.0
 WITH LLVM-exception), asm-lsp (BSD-2-Clause) and MSYS2 are separate processes and
-are never linked into Opcode (spec §14). The setup wizard that installs them
-arrives with M2.
+are never linked into Opcode (spec §14). Toolchain Setup installs them from
+MSYS2's package repositories (or winget), and the MSYS2 base installer from
+its GitHub release, verified against the published SHA-256 digest.

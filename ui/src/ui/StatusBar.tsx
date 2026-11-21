@@ -1,10 +1,12 @@
 import { For, type JSX, Show } from 'solid-js';
 import { run } from '../core/commands.ts';
+import { cancelTask, tasks } from '../core/tasks.ts';
 import { currentTheme } from '../core/theme.ts';
 import { cursor } from '../editor/editorHost.ts';
 import { lspServers } from '../lsp/manager.ts';
 import { pluginViews } from '../plugins/host.ts';
 import { problemCounts } from '../problems/problems.ts';
+import { setup } from '../toolchains/setup.ts';
 import { pendingChord } from '../workbench/keys.ts';
 import { Icon } from './Icon.tsx';
 
@@ -26,8 +28,63 @@ export function StatusBar(props: { version: string }): JSX.Element {
     };
   };
   const servers = () => Object.entries(lspServers).filter(([, s]) => s.status !== 'stopped');
+  const toolchain = () => {
+    const st = setup.status;
+    const cfg = st?.config;
+    switch (st?.quick.state) {
+      case 'ready': {
+        const sub = cfg?.environment.subsystem?.toUpperCase() ?? 'MinGW-w64';
+        return {
+          text: `${sub} · GCC ${cfg?.tools.gcc?.version ?? ''}`.trim(),
+          cls: 'sb-ok',
+          title: `Toolchain ready: ${cfg?.environment.label}`,
+        };
+      }
+      case 'stale':
+        return {
+          text: 'Toolchain changed: re-validate',
+          cls: 'sb-warn',
+          title: `Changed since validation: ${st.quick.changed.join(', ')}`,
+        };
+      case 'incomplete':
+        return { text: 'Toolchain not ready', cls: 'sb-warn', title: 'Open Toolchain Setup to fix it' };
+      default:
+        return { text: 'Toolchains: not configured', cls: 'sb-warn', title: 'Open Toolchain Setup' };
+    }
+  };
   return (
     <footer class="statusbar" role="status">
+      <button
+        type="button"
+        class={`sb-item ${toolchain().cls}`}
+        onClick={() => run('toolchains.setup')}
+        title={toolchain().title}
+        data-toolchain={setup.status?.quick.state ?? 'unknown'}
+      >
+        <Icon name="chip" size={13} />
+        <span>{toolchain().text}</span>
+      </button>
+      <For each={tasks}>
+        {(t) => (
+          <span class="sb-item sb-task" title={t.message ?? t.title}>
+            <Show
+              when={t.state === 'running'}
+              fallback={<Icon name={t.state === 'done' ? 'success' : 'error'} size={13} />}
+            >
+              <span class="spinner" />
+            </Show>
+            {t.title}
+            <Show when={t.message}>
+              <span class="sb-muted">{t.message}</span>
+            </Show>
+            <Show when={t.cancellable}>
+              <button type="button" class="btn-link" onClick={() => cancelTask(t.id)}>
+                Cancel
+              </button>
+            </Show>
+          </span>
+        )}
+      </For>
       <button type="button" class="sb-item" onClick={() => run('workbench.showProblems')} title="Problems">
         <Icon name="error" size={13} />
         <span>{problemCounts().errors}</span>

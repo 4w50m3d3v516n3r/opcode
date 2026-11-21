@@ -69,16 +69,51 @@ fn utf8_boundary(buf: &[u8]) -> usize {
     n
 }
 
+#[derive(serde::Deserialize)]
+pub struct SpawnOptions {
+    cols: u16,
+    rows: u16,
+    shell: Option<String>,
+    args: Option<Vec<String>>,
+    /// A login shell in the validated MSYS2 environment.
+    #[serde(default)]
+    msys2: bool,
+}
+
 #[tauri::command]
 pub fn terminal_spawn(
     app: AppHandle,
     terms: State<'_, Terminals>,
     ws: State<'_, Workspace>,
-    cols: u16,
-    rows: u16,
-    shell: Option<String>,
-    args: Option<Vec<String>>,
+    toolchains: State<'_, crate::toolchains::Toolchains>,
+    opts: SpawnOptions,
 ) -> Result<u64, String> {
+    let SpawnOptions {
+        cols,
+        rows,
+        shell,
+        args,
+        msys2,
+    } = opts;
+    // "MSYS2 shell": a login bash in the validated environment (spec section 6).
+    let msys2_shell = if msys2 {
+        let cfg = toolchains
+            .config()
+            .ok_or("no toolchain is configured; run Toolchain Setup first")?;
+        let root = cfg
+            .environment
+            .msys2_root()
+            .ok_or("the configured toolchain is not MSYS2")?
+            .to_path_buf();
+        let subsystem = cfg
+            .environment
+            .subsystem()
+            .map(|s| s.msystem())
+            .unwrap_or("UCRT64");
+        Some((root, subsystem))
+    } else {
+        None
+    };
     let pair = native_pty_system()
         .openpty(PtySize {
             rows,
@@ -87,13 +122,26 @@ pub fn terminal_spawn(
             pixel_height: 0,
         })
         .map_err(|e| e.to_string())?;
-    let (exe, default_args) = default_shell();
-    let mut cmd = CommandBuilder::new(shell.clone().unwrap_or(exe));
-    cmd.args(if shell.is_some() {
-        args.unwrap_or_default()
+    let mut cmd = if let Some((root, msystem)) = &msys2_shell {
+        let mut c = CommandBuilder::new(root.join("usr").join("bin").join("bash.exe"));
+        c.args(["--login", "-i"]);
+        c.env("MSYSTEM", msystem);
+        c.env("CHERE_INVOKING", "1"); // start in the working directory, not $HOME
+        c.env("MSYS2_PATH_TYPE", "minimal"); // keep the Windows PATH (other GCCs) out
+        for v in opcode_toolchain::env::FOREIGN_VARS {
+            c.env_remove(v);
+        }
+        c
     } else {
-        default_args
-    });
+        let (exe, default_args) = default_shell();
+        let mut c = CommandBuilder::new(shell.clone().unwrap_or(exe));
+        c.args(if shell.is_some() {
+            args.unwrap_or_default()
+        } else {
+            default_args
+        });
+        c
+    };
     if let Some(root) = ws.root() {
         cmd.cwd(root);
     }

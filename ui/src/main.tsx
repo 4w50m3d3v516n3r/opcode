@@ -28,11 +28,23 @@ import { applyPlugins } from './workbench/state.ts';
 import { Explorer } from './workspace/Explorer.tsx';
 import { SearchPanel } from './workspace/SearchPanel.tsx';
 import { initWorkspace } from './workspace/workspace.ts';
+import './toolchains/setup.css';
+import { initSetup } from './toolchains/setup.ts';
 
 // Heavy panels load on first show (xterm.js is ~300 KB), keeping cold start lean.
 const TerminalPanel = lazy(() => import('./terminal/TerminalPanel.tsx').then((m) => ({ default: m.TerminalPanel })));
+const SetupWizard = lazy(() => import('./toolchains/SetupWizard.tsx').then((m) => ({ default: m.SetupWizard })));
 
 function registerPanels(): void {
+  registerPanel({
+    id: 'toolchain-setup',
+    title: 'Toolchain Setup',
+    icon: 'chip',
+    defaultZone: 'center',
+    closable: true,
+    openByDefault: false,
+    component: () => SetupWizard(),
+  });
   registerPanel({
     id: 'explorer',
     title: 'Explorer',
@@ -146,6 +158,13 @@ async function boot(): Promise<void> {
       void ipc.appReady();
       log.info(`UI ready in ${(performance.now() - t0).toFixed(0)} ms (since script start)`);
       pluginHost.activateStartupPlugins();
+      // First run (or a broken/changed toolchain): open Toolchain Setup (spec section 5).
+      void initSetup()
+        .then((s) => {
+          if (!b.bench && s.quick.state !== 'ready' && settings.get<boolean>('toolchains.showSetupOnStartup'))
+            layoutActions.reveal('toolchain-setup');
+        })
+        .catch((e) => log.error(`toolchain status: ${e}`));
     }),
   );
 }

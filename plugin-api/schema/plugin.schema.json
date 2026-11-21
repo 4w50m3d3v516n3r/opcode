@@ -176,6 +176,79 @@
             }
           }
         },
+        "toolchains": {
+          "description": "Declarative toolchains: tools to detect and probes that validate them (ADR-009). The core executes them.",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["id", "name"],
+            "additionalProperties": false,
+            "properties": {
+              "id": { "type": "string", "pattern": "^[a-z0-9-]+$" },
+              "name": { "type": "string" },
+              "tools": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "required": ["id", "name", "exe"],
+                  "additionalProperties": false,
+                  "properties": {
+                    "id": { "type": "string" },
+                    "name": { "type": "string" },
+                    "exe": { "type": "string" },
+                    "versionArgs": { "type": "array", "items": { "type": "string" } },
+                    "versionRegex": { "type": "string" },
+                    "minVersion": { "type": "string" },
+                    "msys2Package": { "type": "string" },
+                    "required": { "type": "boolean" },
+                    "extraLocations": { "type": "array", "items": { "type": "string" } }
+                  }
+                }
+              },
+              "probes": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "required": ["id", "title"],
+                  "additionalProperties": false,
+                  "properties": {
+                    "id": { "type": "string" },
+                    "title": { "type": "string" },
+                    "requires": { "type": "array", "items": { "type": "string" } },
+                    "files": { "type": "object", "additionalProperties": { "type": "string" } },
+                    "builtin": { "enum": ["dap-handshake"] },
+                    "steps": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": ["run"],
+                        "additionalProperties": false,
+                        "properties": {
+                          "run": { "type": "array", "items": { "type": "string" }, "minItems": 1 },
+                          "expectStdout": { "type": "string" },
+                          "timeoutSecs": { "type": "integer", "minimum": 1 }
+                        }
+                      }
+                    },
+                    "hints": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": ["pattern", "message"],
+                        "additionalProperties": false,
+                        "properties": {
+                          "pattern": { "type": "string" },
+                          "message": { "type": "string" },
+                          "fix": { "type": "object" }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
         "panels": {
           "description": "Panels whose content the plugin sets as Markdown via api.ui.setPanelContent.",
           "type": "array",

@@ -88,8 +88,8 @@ export const ipc = {
   fsWalk: (limit?: number) => invoke<string[]>('fs_walk', { limit: limit ?? null }),
   searchStart: (query: SearchQuery, max?: number) => invoke<number>('search_start', { query, max: max ?? null }),
   searchCancel: (id: number) => invoke<void>('search_cancel', { id }),
-  terminalSpawn: (cols: number, rows: number, shell?: string, args?: string[]) =>
-    invoke<number>('terminal_spawn', { cols, rows, shell: shell ?? null, args: args ?? null }),
+  terminalSpawn: (cols: number, rows: number, shell?: string, args?: string[], msys2 = false) =>
+    invoke<number>('terminal_spawn', { opts: { cols, rows, shell: shell ?? null, args: args ?? null, msys2 } }),
   terminalWrite: (id: number, data: string) => invoke<void>('terminal_write', { id, data }),
   terminalResize: (id: number, cols: number, rows: number) => invoke<void>('terminal_resize', { id, cols, rows }),
   terminalKill: (id: number) => invoke<void>('terminal_kill', { id }),

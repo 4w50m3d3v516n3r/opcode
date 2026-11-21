@@ -2,7 +2,7 @@
 // WebDriver session. Requires: target/release/opcode.exe (npm run build:nobundle),
 // tauri-driver (cargo install tauri-driver), msedgedriver (Get-EdgeDriver.ps1).
 import { spawn } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -23,14 +23,21 @@ export function writePlugin(home, id, manifest, files = {}) {
   for (const [name, text] of Object.entries(files)) writeFileSync(join(dir, name), text);
 }
 
-/** Write user settings into the isolated profile. */
+/** Merge user settings into the isolated profile. */
 export function writeSettings(home, values) {
-  writeFileSync(join(home, 'settings.json'), JSON.stringify(values));
+  const file = join(home, 'settings.json');
+  let current = {};
+  try {
+    current = JSON.parse(readFileSync(file, 'utf8'));
+  } catch {}
+  writeFileSync(file, JSON.stringify({ ...current, ...values }));
 }
 
 /** `args` may be a function of the profile folder (e.g. to open a folder created there). */
 export async function launch(prepare, { args = [] } = {}) {
   const home = mkdtempSync(join(tmpdir(), 'opcode-e2e-'));
+  // Fresh profiles would open Toolchain Setup over the Welcome page; suites opt in.
+  writeSettings(home, { 'toolchains.showSetupOnStartup': false });
   prepare?.(home);
   args = typeof args === 'function' ? args(home) : args;
   const env = { ...process.env, OPCODE_HOME: home, OPCODE_BUNDLED_PLUGINS: join(repo, 'plugins') };

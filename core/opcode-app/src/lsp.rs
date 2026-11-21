@@ -54,6 +54,7 @@ pub async fn lsp_start(
     state: State<'_, AppState>,
     ws: State<'_, Workspace>,
     servers: State<'_, LspServers>,
+    toolchains: State<'_, crate::toolchains::Toolchains>,
     plugin: String,
     server: String,
 ) -> Result<Value, String> {
@@ -88,6 +89,12 @@ pub async fn lsp_start(
             .filter(|v| !v.trim().is_empty());
         (root, ov)
     };
+    // The validated toolchain wins over the setting for ${msys2Root}.
+    let tc_config = toolchains.config();
+    let msys2_root = tc_config
+        .as_ref()
+        .and_then(|c| c.environment.msys2_root().map(|r| r.display().to_string()))
+        .unwrap_or(msys2_root);
     let root = ws.root();
     let vars = [
         ("msys2Root", msys2_root),
@@ -129,7 +136,13 @@ pub async fn lsp_start(
         command: command.clone(),
         args: contrib.args.iter().map(|a| expand(a, &vars)).collect(),
         cwd: root,
-        env: vec![],
+        // Servers see the validated toolchain first (clangd --query-driver, asm-lsp).
+        env: toolchains
+            .variables()
+            .unwrap_or_default()
+            .into_iter()
+            .filter_map(|(k, v)| v.map(|v| (k, v)))
+            .collect(),
     };
     let generation = servers
         .next_gen

@@ -2717,6 +2717,7 @@ dependencies = [
  "notify",
  "opcode-core",
  "opcode-lsp-host",
+ "opcode-toolchain",
  "portable-pty",
  "serde",
  "serde_json",
@@ -2750,6 +2751,18 @@ version = "0.1.0"
 dependencies = [
  "serde_json",
  "tokio",
+]
+
+[[package]]
+name = "opcode-toolchain"
+version = "0.1.0"
+dependencies = [
+ "opcode-lsp-host",
+ "regex",
+ "serde",
+ "serde_json",
+ "tokio",
+ "winreg 0.56.0",
 ]
 
 [[package]]
