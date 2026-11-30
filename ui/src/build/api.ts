@@ -65,6 +65,8 @@ export interface BuildSummary {
   program: string | null;
   /** build/compile_commands.json changed: language servers reload. */
   compileCommandsChanged: boolean;
+  /** Build request → first tool process started, ms (perf budget < 50 ms). */
+  triggerToSpawnMs: number | null;
 }
 
 export interface LineEvent {

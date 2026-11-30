@@ -69,6 +69,17 @@ export async function applyTheme(id: string): Promise<void> {
     log.error(`could not load theme '${entry.id}': ${e instanceof Error ? e.message : e}`);
     return;
   }
+  setCurrentFile(file);
+  applyThemeFile(entry, file);
+}
+
+const [currentFile, setCurrentFile] = createSignal<ThemeFile | null>(null);
+
+/** The applied theme's file (the theme editor starts from it). */
+export { currentFile as currentThemeFile };
+
+/** Apply theme tokens (a bundled theme, or the theme editor's live preview). */
+export function applyThemeFile(entry: ThemeEntry, file: ThemeFile): void {
   const decls: string[] = [];
   const missing: ThemeToken[] = [];
   for (const token of THEME_TOKENS) {

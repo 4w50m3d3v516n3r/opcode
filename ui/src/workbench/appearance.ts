@@ -25,12 +25,23 @@ export function applyAppearance(): void {
 
 const APPEARANCE_KEYS = /^(ui\.|editor\.font|window\.(zoom|material)|workbench\.reducedMotion)/;
 
+const forcedColors = window.matchMedia('(forced-colors: active)');
+
+/** The theme to show: Windows high contrast wins (unless turned off), else the chosen theme. */
+export function effectiveThemeId(): string {
+  if (forcedColors.matches && settings.get<boolean>('workbench.autoHighContrast') !== false) return 'high-contrast';
+  return settings.get<string>('workbench.colorTheme') ?? FALLBACK_THEME;
+}
+
 export async function initAppearance(): Promise<void> {
   applyAppearance();
-  await applyTheme(settings.get<string>('workbench.colorTheme') ?? FALLBACK_THEME);
+  await applyTheme(effectiveThemeId());
   settings.onChange((keys) => {
     if (keys.some((k) => APPEARANCE_KEYS.test(k))) applyAppearance();
-    if (keys.includes('workbench.colorTheme')) void applyTheme(settings.get<string>('workbench.colorTheme'));
+    if (keys.includes('workbench.colorTheme') || keys.includes('workbench.autoHighContrast'))
+      void applyTheme(effectiveThemeId());
   });
+  // Windows high contrast turned on or off while running.
+  forcedColors.addEventListener('change', () => void applyTheme(effectiveThemeId()));
   window.matchMedia('(prefers-reduced-motion: reduce)').addEventListener('change', applyAppearance);
 }

@@ -1,0 +1,75 @@
+/* Theme editor (M7). */
+.te-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(360px, 1fr));
+  gap: 4px 16px;
+}
+.te-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.te-row input[type="color"] {
+  width: 28px;
+  height: 22px;
+  padding: 0;
+  border: 1px solid var(--op-border-strong);
+  border-radius: var(--op-radius-s);
+  background: none;
+  cursor: pointer;
+}
+.te-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 12px;
+}
+.te-hex {
+  width: 96px;
+  font-family: var(--op-font-code);
+  font-size: 12px;
+}
+/* Keyboard Shortcuts. */
+.kb-toolbar {
+  align-items: flex-end;
+  margin-bottom: 8px;
+}
+.kb-search {
+  flex: 1;
+}
+.kb-table td {
+  vertical-align: top;
+}
+.kb-key {
+  display: inline-block;
+  margin: 0 6px 2px 0;
+  padding: 1px 6px;
+  font-family: var(--op-font-code);
+  font-size: 12px;
+  border: 1px solid var(--op-border-strong);
+  border-radius: var(--op-radius-s);
+  background: var(--op-surface-2);
+}
+.kb-actions {
+  white-space: nowrap;
+  text-align: right;
+}
+.kb-has-conflict .kb-key {
+  border-color: var(--op-diag-warning);
+}
+.kb-recorder {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 0;
+}
+.kb-keys {
+  font-family: var(--op-font-code);
+  min-width: 200px;
+}
+.kb-conflict {
+  color: var(--op-diag-warning);
+}

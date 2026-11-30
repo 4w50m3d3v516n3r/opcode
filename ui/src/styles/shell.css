@@ -227,8 +227,8 @@
   position: relative;
   display: flex;
   align-items: center;
-  gap: 7px;
-  padding: 0 12px;
+  gap: 0;
+  padding: 0;
   font-size: 11.5px;
   font-weight: 600;
   letter-spacing: 0.04em;
@@ -237,15 +237,31 @@
   white-space: nowrap;
   transition: color var(--op-dur) var(--op-ease);
 }
+.dock-tab-label {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  align-self: stretch;
+  padding: 0 12px;
+  outline: none;
+  cursor: default;
+}
+.dock-tab:has(.dock-tab-label:focus-visible) {
+  outline: 2px solid var(--op-focus-ring);
+  outline-offset: -2px;
+}
 .dock-center .dock-tab {
   text-transform: none;
   letter-spacing: 0;
   font-weight: 500;
   font-size: 12.5px;
-  padding: 0 8px 0 12px;
+  padding: 0 8px 0 0;
   border-right: 1px solid var(--op-border-subtle);
 }
-.dock-zone:not(.dock-center) .dock-tab {
+.dock-center .dock-tab-label {
+  padding: 0 7px 0 12px;
+}
+.dock-zone:not(.dock-center) .dock-tab-label {
   padding: 0 8px;
   gap: 6px;
 }

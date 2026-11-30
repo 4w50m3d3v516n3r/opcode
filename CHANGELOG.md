@@ -1,5 +1,73 @@
 # Changelog
 
+## M7 — Polish
+
+Themes, a live theme editor, keymaps, an accessibility and performance
+audit, the installer with auto-update, and the user guide (ADR-014).
+
+**Added**
+
+- Themes: Solarized Dark and Light, Nord, Gruvbox Dark, Dracula, One Dark
+  (style), Tokyo Night (style), generated from their published palettes
+  (`scripts/build-themes.mjs`; colours below WCAG AA moved in lightness only,
+  listed in `plugins/themes-core/THEMES.md`), and a hand-made High Contrast
+  theme, next to the flagship Opcode Dark and Light. Every theme defines the
+  assembly tokens and meets AA (unit test over all bundled themes).
+- Windows high contrast switches to the High Contrast theme automatically
+  (`workbench.autoHighContrast`).
+- **Import Theme**: VS Code JSON themes (comments allowed) and TextMate
+  `.tmTheme` files; missing roles come from the base theme, assembly roles
+  from the closest syntax roles.
+- **Theme Editor** (live): every token with a colour picker, applied
+  everywhere as you change it, contrast ratio per text colour; **Export as
+  theme plugin**.
+- Keymaps: Opcode default, Visual Studio-style and VS Code-style presets
+  (`keyboard.keymap`); **Keyboard Shortcuts** (Ctrl+K Ctrl+S) records keys and
+  chords, warns about conflicts (including chord prefixes) before assigning,
+  resets per command; your changes are `keyboard.bindings`.
+- JetBrains Mono 2.304 bundled (OFL) and the default code font.
+- Installer: NSIS per user (`npm run build`), with update signatures.
+- Auto-update: `updates.endpoint` (empty = off), check at startup, **Check
+  for Updates** downloads, verifies against Opcode's key and installs after
+  confirmation; HTTPS only (plain HTTP on localhost for tests).
+- Build summaries report `triggerToSpawnMs` (build request → first tool
+  process).
+- Docs: user guide, performance report, release procedure, ADR-014.
+
+**Accessibility audit (axe-core, WCAG 2.1 A/AA)**
+
+No serious or critical violations in ten views (welcome, editor and
+explorer, settings, plugins, packages, Claude, theme editor, keyboard
+shortcuts, new project, problems) with Opcode Dark, Opcode Light and High
+Contrast. Fixed on the way: dock tabs no longer nest the close button inside
+the tab (the tab role is on the label; Delete closes a focused tab), the
+title bar search's accessible name matches its text, Opcode Light's accent
+text reaches 4.5:1 on accent backgrounds.
+
+**Performance audit** (`docs/PERF.md`): cold start median 547 ms (p95
+736), keystroke p99 5.5 ms, 100k-line file 114 ms, idle RAM 139 MB, build
+trigger → compiler 3.3 ms, plugin hot reload 14 ms max — all within budget.
+
+**Auto-update, verified end to end** on this machine: an installed 0.1.0
+found 0.1.1 on a local server, downloaded and verified it, installed it
+passively and was replaced; then uninstalled cleanly
+(`tests/e2e/update-install.mjs`).
+
+**Tests:** 11 new E2E tests (M7: accessibility in three themes, every theme
+applies, import + live edit + export, keymaps with a conflict, keyboard tab
+close, update check/download/verify) and 3 performance tests; failure paths:
+an invalid theme file, a conflicting shortcut, a tampered update signature,
+a plain-HTTP update endpoint. Unit tests for theme import and keymaps.
+
+**Notes**
+
+- Decided Q36 (contrast is audited without Mica, which no checker can see);
+  open Q37: Tauri's per-user installer uses `%LOCALAPPDATA%\Opcode`, which
+  also holds Opcode's local data (safe, but should be separated before a
+  public release).
+- The installer is not Authenticode-signed yet (no certificate); SmartScreen
+  warns on first run.
+
 ## M6 — Plugins & Claude
 
 Plugin API v1 with the Plugin Manager, the IDE's MCP server, the Claude

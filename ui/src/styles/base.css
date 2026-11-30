@@ -32,7 +32,7 @@
 
   --op-font-ui: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
   --op-font-ui-size: 13px;
-  --op-font-code: "Cascadia Code", "JetBrains Mono", Consolas, monospace;
+  --op-font-code: "JetBrains Mono", "Cascadia Code", Consolas, monospace;
   --op-font-code-size: 14px;
   --op-ligatures: normal;
 

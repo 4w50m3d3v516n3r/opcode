@@ -22,6 +22,8 @@ opcode-pkg = { path = "../opcode-pkg" }
 opcode-toolchain = { path = "../opcode-toolchain" }
 tauri = { version = "2.12", features = [] }
 tauri-plugin-dialog = "2.8"
+tauri-plugin-updater = "2"
+url = "2"
 notify = "8"
 portable-pty = "0.9"
 trash = "5"

@@ -30,13 +30,7 @@ export function TitleBar(): JSX.Element {
         </span>
       </div>
       <div class="tb-spacer" data-tauri-drag-region />
-      <button
-        type="button"
-        class="tb-search"
-        onClick={() => run('workbench.showCommands')}
-        aria-label="Search commands"
-        title="Search commands"
-      >
+      <button type="button" class="tb-search" onClick={() => run('workbench.showCommands')} title="Search commands">
         <Icon name="search" size={14} />
         <span class="tb-search-text">Search commands</span>
         <kbd>{paletteKey()}</kbd>

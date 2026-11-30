@@ -58,7 +58,21 @@
       "../../scripts/setup/OpcodeSetup.psm1": "scripts/setup/OpcodeSetup.psm1"
     },
     "windows": {
-      "webviewInstallMode": { "type": "downloadBootstrapper", "silent": true }
+      "webviewInstallMode": {
+        "type": "downloadBootstrapper",
+        "silent": true
+      }
+    },
+    "createUpdaterArtifacts": true
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDJFMDNFQzNFNDlCMEYwRjIKUldUeThMQkpQdXdETHNHUDBTTE94RCtqWms0WDM5eGNkbWJNNVJRWGtZZ1RhNmFlZ0ZSanR1UmsK",
+      "endpoints": [],
+      "dangerousInsecureTransportProtocol": true,
+      "windows": {
+        "installMode": "passive"
+      }
     }
   }
 }

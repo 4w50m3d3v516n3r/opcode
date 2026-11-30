@@ -6,23 +6,26 @@ Automated checks: `npm run check:licenses` (npm packages, allowlist in
 
 ## Bundled into Opcode
 
-| Component                                                          | License                                       | Use                                             |
-| ------------------------------------------------------------------ | --------------------------------------------- | ----------------------------------------------- |
-| Tauri, wry, tao, tauri-plugin-dialog and their Rust dependencies   | MIT / Apache-2.0                              | App shell, native folder/file dialogs           |
-| serde, serde_json, semver, thiserror, tokio                        | MIT / Apache-2.0                              | Core                                            |
-| jsonschema (Rust)                                                  | MIT                                           | Settings and manifest validation                |
-| ignore, grep-searcher, grep-regex, grep-matcher (ripgrep crates)   | MIT / Unlicense                               | Workspace search and file enumeration (ADR-006) |
-| encoding_rs                                                        | (Apache-2.0 OR MIT) AND BSD-3-Clause          | UTF-16 / Windows-1252 file encodings            |
-| notify                                                             | CC0-1.0                                       | File watcher                                    |
-| portable-pty                                                       | MIT                                           | ConPTY terminals                                |
-| trash                                                              | MIT                                           | Delete to the Recycle Bin                       |
-| winreg                                                             | MIT                                           | Finding MSYS2 installs in the registry          |
-| regex                                                              | MIT OR Apache-2.0                             | Tool version parsing, probe failure hints       |
-| SolidJS, @tauri-apps/api, @tauri-apps/plugin-dialog                | MIT / Apache-2.0                              | UI                                              |
-| Monaco Editor (`monaco-editor`), incl. its C/C++ Monarch tokenizer | MIT                                           | Editor                                          |
-| xterm.js (`@xterm/xterm`, `@xterm/addon-fit`)                      | MIT                                           | Terminal UI                                     |
-| marked                                                             | MIT                                           | Markdown for plugin panels                      |
-| DOMPurify                                                          | MPL-2.0 OR Apache-2.0 (used under Apache-2.0) | Sanitising plugin Markdown                      |
+| Component                                                                                     | License                                       | Use                                              |
+| --------------------------------------------------------------------------------------------- | --------------------------------------------- | ------------------------------------------------ |
+| Tauri, wry, tao, tauri-plugin-dialog and their Rust dependencies                              | MIT / Apache-2.0                              | App shell, native folder/file dialogs            |
+| serde, serde_json, semver, thiserror, tokio                                                   | MIT / Apache-2.0                              | Core                                             |
+| jsonschema (Rust)                                                                             | MIT                                           | Settings and manifest validation                 |
+| ignore, grep-searcher, grep-regex, grep-matcher (ripgrep crates)                              | MIT / Unlicense                               | Workspace search and file enumeration (ADR-006)  |
+| encoding_rs                                                                                   | (Apache-2.0 OR MIT) AND BSD-3-Clause          | UTF-16 / Windows-1252 file encodings             |
+| notify                                                                                        | CC0-1.0                                       | File watcher                                     |
+| portable-pty                                                                                  | MIT                                           | ConPTY terminals                                 |
+| trash                                                                                         | MIT                                           | Delete to the Recycle Bin                        |
+| winreg                                                                                        | MIT                                           | Finding MSYS2 installs in the registry           |
+| regex                                                                                         | MIT OR Apache-2.0                             | Tool version parsing, probe failure hints        |
+| SolidJS, @tauri-apps/api, @tauri-apps/plugin-dialog                                           | MIT / Apache-2.0                              | UI                                               |
+| Monaco Editor (`monaco-editor`), incl. its C/C++ Monarch tokenizer                            | MIT                                           | Editor                                           |
+| xterm.js (`@xterm/xterm`, `@xterm/addon-fit`)                                                 | MIT                                           | Terminal UI                                      |
+| marked                                                                                        | MIT                                           | Markdown for plugin panels                       |
+| DOMPurify                                                                                     | MPL-2.0 OR Apache-2.0 (used under Apache-2.0) | Sanitising plugin Markdown                       |
+| sha2, ed25519-dalek, getrandom (Rust)                                                         | MIT / Apache-2.0 / BSD-3-Clause               | Package hashes, `.opx` plugin signatures         |
+| JetBrains Mono 2.304 (4 styles, `ui/src/fonts/`)                                              | SIL OFL 1.1 (`JetBrainsMono-OFL.txt`)         | Bundled code font                                |
+| Theme palettes: Solarized, Nord, Gruvbox, Dracula, One Dark, Tokyo Night (colour values only) | MIT                                           | Bundled themes (`plugins/themes-core/THEMES.md`) |
 
 Build-time only (not shipped): Vite, vite-plugin-solid, esbuild, Biome,
 TypeScript, Vitest.

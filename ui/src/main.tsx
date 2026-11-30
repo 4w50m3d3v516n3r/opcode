@@ -1,3 +1,4 @@
+import './styles/fonts.css';
 import './styles/base.css';
 import './styles/shell.css';
 import './styles/panels.css';
@@ -8,6 +9,7 @@ import { App } from './App.tsx';
 import { registerUiCommands, setCommands, startCommandListener } from './core/commands.ts';
 import { ipc } from './core/ipc.ts';
 import { log } from './core/log.ts';
+import { setAppPaths } from './core/paths.ts';
 import { settings } from './core/settings.ts';
 import { OutputPanel } from './panels/OutputPanel.tsx';
 import './editor/editor.css';
@@ -49,6 +51,9 @@ import { initDebug } from './debug/session.ts';
 import { packageCommands } from './packages/commands.ts';
 import { reviewClosed } from './packages/packages.ts';
 import { pluginManagerCommands } from './plugins/manager.ts';
+import { themeCommands } from './themes/commands.ts';
+import { checkOnStartup, updateCommands } from './workbench/updates.ts';
+import './themes/themes.css';
 
 // Heavy panels load on first show (xterm.js is ~300 KB), keeping cold start lean.
 const TerminalPanel = lazy(() => import('./terminal/TerminalPanel.tsx').then((m) => ({ default: m.TerminalPanel })));
@@ -64,6 +69,10 @@ const ReviewChanges = lazy(() => import('./packages/ReviewChanges.tsx').then((m)
 const IncludePaths = lazy(() => import('./packages/IncludePaths.tsx').then((m) => ({ default: m.IncludePaths })));
 const ClaudePanel = lazy(() => import('./claude/ClaudePanel.tsx').then((m) => ({ default: m.ClaudePanel })));
 const NewPlugin = lazy(() => import('./claude/NewPlugin.tsx').then((m) => ({ default: m.NewPlugin })));
+const KeybindingEditor = lazy(() =>
+  import('./workbench/KeybindingEditor.tsx').then((m) => ({ default: m.KeybindingEditor })),
+);
+const ThemeEditor = lazy(() => import('./themes/ThemeEditor.tsx').then((m) => ({ default: m.ThemeEditor })));
 const PeInfoView = lazy(() => import('./build/PeInfoView.tsx').then((m) => ({ default: m.PeInfoView })));
 
 function registerPanels(): void {
@@ -220,6 +229,24 @@ function registerPanels(): void {
     component: () => NewPlugin(),
   });
   registerPanel({
+    id: 'keybindings',
+    title: 'Keyboard Shortcuts',
+    icon: 'command',
+    defaultZone: 'center',
+    closable: true,
+    openByDefault: false,
+    component: () => KeybindingEditor(),
+  });
+  registerPanel({
+    id: 'theme-editor',
+    title: 'Theme Editor',
+    icon: 'theme',
+    defaultZone: 'center',
+    closable: true,
+    openByDefault: false,
+    component: () => ThemeEditor(),
+  });
+  registerPanel({
     id: 'plugins',
     title: 'Plugins',
     icon: 'plugins',
@@ -266,6 +293,7 @@ async function boot(): Promise<void> {
   const [, b] = await Promise.all([ipc.webviewReset(), ipc.bootstrap()]);
 
   settings.load(b.settings);
+  setAppPaths(b.paths);
   setCommands(b.commands);
   registerPanels();
   layoutActions.init(settings.get('workbench.layout'));
@@ -281,6 +309,8 @@ async function boot(): Promise<void> {
       ...packageCommands,
       ...pluginManagerCommands,
       ...claudeCommands,
+      ...themeCommands,
+      ...updateCommands,
     ]),
     initWorkspace(b.workspace),
     initMcpTools(),
@@ -318,6 +348,7 @@ async function boot(): Promise<void> {
         })
         .catch((e) => log.error(`toolchain status: ${e}`));
       void initBuild();
+      checkOnStartup();
       void initDebug();
       initDebugEditor();
       initBreakpoints();

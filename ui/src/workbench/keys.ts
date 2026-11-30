@@ -3,7 +3,9 @@ import { createSignal } from 'solid-js';
 import { run } from '../core/commands.ts';
 import type { DiscoveredPlugin } from '../core/ipc.ts';
 import { eventToKey, findConflicts, formatKey, type Keybinding, KeybindingResolver } from '../core/keybindings.ts';
+import { compose, type KeymapId, type UserBinding } from '../core/keymaps.ts';
 import { log } from '../core/log.ts';
+import { settings } from '../core/settings.ts';
 
 const DEFAULT_KEYBINDINGS: Keybinding[] = [
   { key: 'ctrl+shift+p', command: 'workbench.showCommands', source: 'default' },
@@ -13,6 +15,7 @@ const DEFAULT_KEYBINDINGS: Keybinding[] = [
   { key: 'ctrl+alt+b', command: 'workbench.toggleAuxiliaryBar', source: 'default' },
   { key: 'ctrl+j', command: 'workbench.togglePanel', source: 'default' },
   { key: 'ctrl+,', command: 'workbench.openSettings', source: 'default' },
+  { key: 'ctrl+k ctrl+s', command: 'keybindings.open', source: 'default' },
   { key: 'ctrl+shift+u', command: 'workbench.showOutput', source: 'default' },
   { key: 'ctrl+shift+x', command: 'workbench.showPlugins', source: 'default' },
   { key: 'ctrl+=', command: 'workbench.zoomIn', source: 'default' },
@@ -88,11 +91,40 @@ const SWALLOW = new Set([
 
 let resolver = new KeybindingResolver(DEFAULT_KEYBINDINGS);
 const [pendingChord, setPendingChord] = createSignal<string | null>(null);
+const [effective, setEffective] = createSignal<Keybinding[]>(DEFAULT_KEYBINDINGS);
+let pluginBindings: Keybinding[] = [];
+/** The keybinding editor records keys: shortcuts must not fire meanwhile. */
+let recording = false;
 
-export { pendingChord };
+/** Every binding in effect (defaults, plugins, keymap preset, user), in order. */
+export { effective as effectiveKeybindings, pendingChord };
+
+export function setRecording(on: boolean): void {
+  recording = on;
+  resolver.cancelPending();
+  setPendingChord(null);
+}
+
+function rebuild(): void {
+  const all = compose(
+    DEFAULT_KEYBINDINGS,
+    pluginBindings,
+    (settings.get<string>('keyboard.keymap') ?? 'default') as KeymapId,
+    settings.get<UserBinding[]>('keyboard.bindings') ?? [],
+  );
+  for (const c of findConflicts(all)) {
+    // A user's or a preset's deliberate override is not worth a warning.
+    if (c.winner.source === 'user' || c.winner.source.startsWith('keymap:')) continue;
+    log.warn(
+      `keybinding ${formatKey(c.key)}: '${c.winner.command}' (${c.winner.source}) overrides ${c.losers.map((l) => `'${l.command}' (${l.source})`).join(', ')}`,
+    );
+  }
+  resolver = new KeybindingResolver(all);
+  setEffective(all);
+}
 
 export function setPluginKeybindings(plugins: DiscoveredPlugin[]): void {
-  const fromPlugins: Keybinding[] = plugins.flatMap((p) =>
+  pluginBindings = plugins.flatMap((p) =>
     p.manifest.contributes.keybindings.map((k) => ({
       key: k.key,
       command: k.command,
@@ -100,14 +132,12 @@ export function setPluginKeybindings(plugins: DiscoveredPlugin[]): void {
       source: `plugin:${p.manifest.id}`,
     })),
   );
-  const all = [...DEFAULT_KEYBINDINGS, ...fromPlugins];
-  for (const c of findConflicts(all)) {
-    log.warn(
-      `keybinding ${formatKey(c.key)}: '${c.winner.command}' (${c.winner.source}) overrides ${c.losers.map((l) => `'${l.command}' (${l.source})`).join(', ')}`,
-    );
-  }
-  resolver = new KeybindingResolver(all);
+  rebuild();
 }
+
+settings.onChange((keys) => {
+  if (keys.includes('keyboard.keymap') || keys.includes('keyboard.bindings')) rebuild();
+});
 
 export function keyFor(command: string): string | undefined {
   return resolver.keyFor(command);
@@ -123,6 +153,7 @@ export function installKeyListener(): void {
   window.addEventListener(
     'keydown',
     (e) => {
+      if (recording) return;
       const key = eventToKey(e);
       if (!key) return;
       // Plain typing in inputs belongs to the input.

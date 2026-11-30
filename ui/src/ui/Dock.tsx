@@ -43,40 +43,54 @@ function Tabs(props: { zone: ZoneId }): JSX.Element {
         {(id, i) => {
           const p = panel(id);
           return (
+            // The tab role sits on the label; the close button is its sibling, so
+            // no control is nested in another (screen readers, axe nested-interactive).
             <div
               data-tab
               class="dock-tab"
               classList={{ active: z().active === id, 'drop-before': dropIndex() === i(), dirty: !!p?.dirty?.() }}
-              role="tab"
-              tabIndex={0}
+              role="presentation"
               title={p?.tooltip ?? p?.title}
-              aria-label={p?.title}
-              aria-selected={z().active === id}
-              draggable={true}
-              onDragStart={(e) => {
-                e.dataTransfer?.setData(MIME, id);
-                if (e.dataTransfer) e.dataTransfer.effectAllowed = 'move';
-                setDragging(id);
-              }}
-              onDragEnd={() => setDragging(null)}
-              onMouseDown={(e) => {
-                if (e.button === 1 && p?.closable) {
-                  e.preventDefault();
-                  void layoutActions.requestClose(id);
-                }
-              }}
-              onClick={() => layoutActions.activate(props.zone, id)}
-              onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && layoutActions.activate(props.zone, id)}
             >
-              <Show when={p}>{(pp) => <Icon name={pp().icon} size={props.zone === 'center' ? 13 : 15} />}</Show>
-              <Show when={props.zone === 'center' || z().active === id}>
-                <span>{p?.title ?? id}</span>
-              </Show>
+              {/* The label fills the tab: it takes clicks, middle-clicks and drags. */}
+              <span
+                class="dock-tab-label"
+                role="tab"
+                tabIndex={0}
+                aria-label={p?.title}
+                aria-selected={z().active === id}
+                draggable={true}
+                onDragStart={(e) => {
+                  e.dataTransfer?.setData(MIME, id);
+                  if (e.dataTransfer) e.dataTransfer.effectAllowed = 'move';
+                  setDragging(id);
+                }}
+                onDragEnd={() => setDragging(null)}
+                onMouseDown={(e) => {
+                  if (e.button === 1 && p?.closable) {
+                    e.preventDefault();
+                    void layoutActions.requestClose(id);
+                  }
+                }}
+                onClick={() => layoutActions.activate(props.zone, id)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') layoutActions.activate(props.zone, id);
+                  // Keyboard users close with Delete (or Ctrl+W); the button is for the mouse.
+                  if (e.key === 'Delete' && p?.closable) void layoutActions.requestClose(id);
+                }}
+              >
+                <Show when={p}>{(pp) => <Icon name={pp().icon} size={props.zone === 'center' ? 13 : 15} />}</Show>
+                <Show when={props.zone === 'center' || z().active === id}>
+                  <span>{p?.title ?? id}</span>
+                </Show>
+              </span>
               <Show when={p?.closable}>
                 <button
                   type="button"
                   class="dock-tab-close"
-                  aria-label={`Close ${p?.title}`}
+                  tabIndex={-1}
+                  aria-hidden="true"
+                  title={`Close ${p?.title} (Delete)`}
                   onClick={(e) => {
                     e.stopPropagation();
                     void layoutActions.requestClose(id);

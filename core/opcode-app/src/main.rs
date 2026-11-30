@@ -12,6 +12,7 @@ mod plugin_scheme;
 mod state;
 mod terminal;
 mod toolchains;
+mod updates;
 mod window;
 mod workspace;
 
@@ -191,6 +192,7 @@ fn main() {
 
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .register_uri_scheme_protocol(plugin_scheme::SCHEME, plugin_scheme::handle)
         .setup(move |app| {
             let handle = app.handle().clone();
@@ -235,6 +237,7 @@ fn main() {
             app.manage(packages::Packages::default());
             app.manage(claude::Claude::default());
             app.manage(mcp::Mcp::default());
+            app.manage(updates::Updates::default());
 
             // Safety net: never leave the user with an invisible window if
             // the UI fails before it reports ready.
@@ -329,6 +332,9 @@ fn main() {
             plugin_admin::plugin_dev_files,
             plugin_admin::plugin_dev_keep,
             plugin_admin::plugin_dev_discard,
+            updates::updates_check,
+            updates::updates_download,
+            updates::updates_install,
         ])
         .run(tauri::generate_context!())
         .expect("error while running Opcode");

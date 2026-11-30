@@ -244,6 +244,8 @@ struct Summary {
     program: Option<PathBuf>,
     /// `build/compile_commands.json` changed: language servers should reload.
     compile_commands_changed: bool,
+    /// Build request → first tool process started (budget: < 50 ms incremental).
+    trigger_to_spawn_ms: Option<f64>,
 }
 
 /// One running build: event emission, problem collection, sections.
@@ -257,6 +259,7 @@ struct Session<'a> {
     cancel: CancelToken,
     vars: Vec<(String, Option<String>)>,
     compile_commands_changed: bool,
+    first_spawn: Option<Instant>,
 }
 
 impl Session<'_> {
@@ -297,6 +300,9 @@ impl Session<'_> {
             }
         })
         .await;
+        if self.first_spawn.is_none() {
+            self.first_spawn = outcome.spawned_at;
+        }
         let msg = if let Some(e) = &outcome.spawn_error {
             format!("could not start: {e}")
         } else if outcome.cancelled {
@@ -362,6 +368,7 @@ pub async fn build_run(
         cancel: cancel.clone(),
         vars: ctx.vars(),
         compile_commands_changed: false,
+        first_spawn: None,
     };
     for e in matcher_errors {
         s.info("Configure", &e, "error");
@@ -469,6 +476,9 @@ pub async fn build_run(
         message,
         program,
         compile_commands_changed: s.compile_commands_changed,
+        trigger_to_spawn_ms: s
+            .first_spawn
+            .map(|t| t.duration_since(started).as_secs_f64() * 1000.0),
     };
     let _ = app.emit(EVT_FINISHED, &summary);
     Ok(serde_json::to_value(summary).unwrap_or_default())

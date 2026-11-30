@@ -3,7 +3,7 @@
 A native-feeling Windows IDE for C, C++ and x86/x86-64 assembly (NASM and
 GAS), built on the GNU/MinGW-w64 toolchain. Spec: [`SPEC.md`](SPEC.md).
 
-**Status: Milestone M6 (plugins & Claude) complete.** See [CHANGELOG.md](CHANGELOG.md).
+**Status: Milestones M0–M7 complete.** User guide: [`docs/USER_GUIDE.md`](docs/USER_GUIDE.md). See [CHANGELOG.md](CHANGELOG.md).
 
 **Debugging** (F5) uses GDB in DAP mode: breakpoints in C, C++, NASM and GAS
 sources, stepping by line or by instruction, registers (with SIMD lanes and
@@ -63,6 +63,8 @@ npm run dev              # app with hot reload (Vite + cargo)
 | Installer tests     | `powershell -NoProfile -Command "Invoke-Pester scripts\setup"`                                                     |
 | Real toolchain      | `cargo test -p opcode-toolchain --test real_toolchain -- --ignored --nocapture`                                    |
 | NASM debug info     | `cargo test -p opcode-nasm-dwarf --test gdb -- --ignored --nocapture` (GDB steps through NASM, x64 + x86)          |
+| Themes              | `node scripts/build-themes.mjs` (regenerates the palette themes)                                                   |
+| Installer + updates | `npm run build` with the updater key (`docs/RELEASING.md`); `node tests/e2e/update-install.mjs`                    |
 | Plugin API docs     | `npm run docs:api` (regenerates `docs/api/README.md` from the typings)                                             |
 | Claude (real)       | `set OPCODE_E2E_REAL_CLAUDE=1` then `node --test tests/e2e/m6-real.test.mjs` (uses your Claude Code)               |
 | Asm registry        | `cargo test -p opcode-pkg --test registry -- --ignored --nocapture` (every entry installs, assembles, links, runs) |

@@ -35,6 +35,26 @@ pub fn core_schema() -> Map<String, Value> {
             "type": "string", "default": "opcode-dark",
             "description": "Id of the active color theme."
         },
+        "updates.endpoint": {
+            "type": "string", "default": "",
+            "description": "Where Opcode looks for updates (a latest.json URL, https). Empty: no update checks."
+        },
+        "updates.checkOnStartup": {
+            "type": "boolean", "default": true,
+            "description": "Check for updates when Opcode starts (only when updates.endpoint is set)."
+        },
+        "keyboard.keymap": {
+            "enum": ["default", "visual-studio", "vscode"], "default": "default",
+            "description": "Keyboard shortcut preset: Opcode's defaults, Visual Studio-style or VS Code-style."
+        },
+        "keyboard.bindings": {
+            "type": "array", "default": [],
+            "description": "Your own keybindings, applied after the preset: { key, command, args? }; an empty key unbinds the command; command '-x' unbinds that key from x. Edit them in Keyboard Shortcuts."
+        },
+        "workbench.autoHighContrast": {
+            "type": "boolean", "default": true,
+            "description": "Use the High Contrast theme while Windows high contrast is on."
+        },
         "workbench.reducedMotion": {
             "enum": ["system", "on", "off"], "default": "system",
             "description": "Reduce UI animation. 'system' follows the Windows setting."
@@ -60,8 +80,8 @@ pub fn core_schema() -> Map<String, Value> {
             "description": "Interface font size in pixels."
         },
         "editor.fontFamily": {
-            "type": "string", "default": "\"Cascadia Code\", \"JetBrains Mono\", Consolas, monospace",
-            "description": "Font used for code."
+            "type": "string", "default": "\"JetBrains Mono\", \"Cascadia Code\", Consolas, monospace",
+            "description": "Font used for code. JetBrains Mono is bundled with Opcode."
         },
         "editor.fontSize": {
             "type": "number", "minimum": 8, "maximum": 40, "default": 14,

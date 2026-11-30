@@ -8,8 +8,66 @@
   "engine": "^1.0.0",
   "contributes": {
     "themes": [
-      { "id": "opcode-dark", "label": "Opcode Dark", "kind": "dark", "path": "themes/opcode-dark.json" },
-      { "id": "opcode-light", "label": "Opcode Light", "kind": "light", "path": "themes/opcode-light.json" }
+      {
+        "id": "opcode-dark",
+        "label": "Opcode Dark",
+        "kind": "dark",
+        "path": "themes/opcode-dark.json"
+      },
+      {
+        "id": "opcode-light",
+        "label": "Opcode Light",
+        "kind": "light",
+        "path": "themes/opcode-light.json"
+      },
+      {
+        "id": "solarized-dark",
+        "label": "Solarized Dark",
+        "kind": "dark",
+        "path": "themes/solarized-dark.json"
+      },
+      {
+        "id": "solarized-light",
+        "label": "Solarized Light",
+        "kind": "light",
+        "path": "themes/solarized-light.json"
+      },
+      {
+        "id": "nord",
+        "label": "Nord",
+        "kind": "dark",
+        "path": "themes/nord.json"
+      },
+      {
+        "id": "gruvbox-dark",
+        "label": "Gruvbox Dark",
+        "kind": "dark",
+        "path": "themes/gruvbox-dark.json"
+      },
+      {
+        "id": "dracula",
+        "label": "Dracula",
+        "kind": "dark",
+        "path": "themes/dracula.json"
+      },
+      {
+        "id": "one-dark",
+        "label": "One Dark (style)",
+        "kind": "dark",
+        "path": "themes/one-dark.json"
+      },
+      {
+        "id": "tokyo-night",
+        "label": "Tokyo Night (style)",
+        "kind": "dark",
+        "path": "themes/tokyo-night.json"
+      },
+      {
+        "id": "high-contrast",
+        "label": "High Contrast",
+        "kind": "high-contrast",
+        "path": "themes/high-contrast.json"
+      }
     ]
   }
 }

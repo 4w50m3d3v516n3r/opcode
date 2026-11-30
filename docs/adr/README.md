@@ -18,3 +18,4 @@ Superseded records stay in place with a pointer to the replacement.
 | [011](011-build-system.md)                     | Build & run: CMake presets without lock-in, executed by the core   | Accepted |
 | [012](012-packages.md)                         | Packages: MSYS2 first, vcpkg on demand, a pinned asm registry      | Accepted |
 | [013](013-plugin-api-v1.md)                    | Plugin API v1, the Plugin Manager, and AI-built plugins            | Accepted |
+| [014](014-installer-and-updates.md)            | Installer and auto-update                                          | Accepted |

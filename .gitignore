@@ -9,3 +9,24 @@ tests/e2e/reports/
 .claude/settings.local.json
 plugins/*/dist/
 .cache/
+
+# Releases are built locally (release/New-Release.ps1) and uploaded to GitHub.
+release/
+
+# Signing material must never be committed (updater key lives in %USERPROFILE%\.opcode).
+*.key
+*.pfx
+*.p12
+*.pem
+.env
+.env.*
+
+# Packaged plugins and installers built by hand.
+*.opx
+*-setup.exe
+
+# OS and editor files.
+Thumbs.db
+desktop.ini
+.DS_Store
+.idea/

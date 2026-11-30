@@ -44,6 +44,9 @@ pub struct StepOutcome {
     pub cancelled: bool,
     pub duration_ms: u64,
     pub spawn_error: Option<String>,
+    /// When the process started (for the build-trigger latency budget).
+    #[serde(skip)]
+    pub spawned_at: Option<Instant>,
 }
 
 impl StepOutcome {
@@ -114,14 +117,15 @@ pub async fn run_step(
     mut on_line: impl FnMut(bool, &str),
 ) -> StepOutcome {
     let started = Instant::now();
-    let outcome = |code, cancelled, spawn_error| StepOutcome {
+    let outcome = |code, cancelled, spawn_error, spawned_at| StepOutcome {
         code,
         cancelled,
         duration_ms: started.elapsed().as_millis() as u64,
         spawn_error,
+        spawned_at,
     };
     if cancel.is_cancelled() {
-        return outcome(None, true, None);
+        return outcome(None, true, None, None);
     }
     let mut cmd = tokio::process::Command::new(&step.program);
     cmd.args(&step.args)
@@ -145,9 +149,11 @@ pub async fn run_step(
                 None,
                 false,
                 Some(format!("{}: {e}", step.program.display())),
+                None,
             );
         }
     };
+    let spawned_at = Some(Instant::now());
     let pid = child.id();
     let (tx, mut rx) = mpsc::unbounded_channel();
     pump(child.stdout.take().expect("piped"), false, tx.clone());
@@ -169,7 +175,7 @@ pub async fn run_step(
     }
     let status = child.wait().await.ok();
     let cancelled = cancelled || cancel.is_cancelled();
-    outcome(status.and_then(|s| s.code()), cancelled, None)
+    outcome(status.and_then(|s| s.code()), cancelled, None, spawned_at)
 }
 
 #[cfg(test)]
