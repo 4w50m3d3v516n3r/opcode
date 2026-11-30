@@ -51,11 +51,18 @@ panel, and the "build me a plugin" flow (ADR-013, ADR-004).
 
 **Acceptance: "build me a plugin" for the three test plugins of spec §10**
 
-Covered end to end with the scripted Claude Code (E2E below). **Not yet
-verified with the real Claude Code:** the first run of
-`tests/e2e/m6-real.test.mjs` failed in the test script itself (its dialog
-fill raced the lazily loaded panel, and later cases read the previous
-session's transcript), so the acceptance run is still open.
+With the real Claude Code (Opus 5.5), through the UI
+(`tests/e2e/m6-real.test.mjs`): each request built, validated, loaded
+and tested through Opcode's MCP tools, then kept.
+
+| Request (spec §10)                                              | Time    | Cost  | Result                                                                                                                                                         |
+| --------------------------------------------------------------- | ------- | ----- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| x64 calling-convention cheat-sheet panel                        | 8.1 min | $2.19 | webview panel following the cursor (Win64 and System V, C/C++ parameters, assembly register use and unsaved callee-saved registers); 8/8 self-tests pass       |
+| 6502 language with ca65/ACME highlighting and a cc65 build task | 2.7 min | $0.93 | two languages with Monarch grammars, docs for all 56 NMOS opcodes, build task through `tasks.run` (`process:spawn`, approved mid-session); 7/7 self-tests pass |
+| PE imports of the current build output                          | 1.2 min | $0.55 | webview panel fed by `build.getPeInfo`, refreshed on every build; 5/5 self-tests pass                                                                          |
+
+Claude's own permission prompts were answered in the panel: read/edit
+tools allowed, one Bash command denied; Claude continued without it.
 
 **Tests:** 9 new E2E tests (M6) driven by a scripted Claude Code
 (`tests/e2e/fake-claude.mjs`, same stream-json protocol, real MCP tools)
