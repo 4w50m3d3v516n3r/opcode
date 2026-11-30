@@ -34,12 +34,23 @@ import './build/build.css';
 import { BuildLog } from './build/BuildLog.tsx';
 import { initBuild } from './build/build.ts';
 import { buildCommands } from './build/commands.ts';
+import './debug/debug.css';
+import { initBreakpoints } from './debug/breakpoints.ts';
+import { debugCommands } from './debug/commands.ts';
+import { DebugConsole } from './debug/DebugConsole.tsx';
+import { initDebugEditor } from './debug/editor.ts';
+import { RunDebugPanel } from './debug/RunDebugPanel.tsx';
+import { initDebug } from './debug/session.ts';
 
 // Heavy panels load on first show (xterm.js is ~300 KB), keeping cold start lean.
 const TerminalPanel = lazy(() => import('./terminal/TerminalPanel.tsx').then((m) => ({ default: m.TerminalPanel })));
 const SetupWizard = lazy(() => import('./toolchains/SetupWizard.tsx').then((m) => ({ default: m.SetupWizard })));
 const NewProject = lazy(() => import('./build/NewProject.tsx').then((m) => ({ default: m.NewProject })));
 const CodeView = lazy(() => import('./build/CodeView.tsx').then((m) => ({ default: m.CodeView })));
+const RegistersView = lazy(() => import('./debug/RegistersView.tsx').then((m) => ({ default: m.RegistersView })));
+const DisassemblyView = lazy(() => import('./debug/DisassemblyView.tsx').then((m) => ({ default: m.DisassemblyView })));
+const MemoryView = lazy(() => import('./debug/MemoryView.tsx').then((m) => ({ default: m.MemoryView })));
+const StackView = lazy(() => import('./debug/StackView.tsx').then((m) => ({ default: m.StackView })));
 const PeInfoView = lazy(() => import('./build/PeInfoView.tsx').then((m) => ({ default: m.PeInfoView })));
 
 function registerPanels(): void {
@@ -108,7 +119,47 @@ function registerPanels(): void {
     icon: 'debug',
     defaultZone: 'left',
     activity: true,
-    component: placeholder('debug', 'Run & Debug', 'GDB (DAP) with registers, memory and disassembly views.', 'M4'),
+    component: RunDebugPanel,
+  });
+  registerPanel({
+    id: 'registers',
+    title: 'Registers',
+    icon: 'chip',
+    defaultZone: 'right',
+    openByDefault: false,
+    component: () => RegistersView(),
+  });
+  registerPanel({
+    id: 'raw-stack',
+    title: 'Raw Stack',
+    icon: 'layout',
+    defaultZone: 'right',
+    openByDefault: false,
+    component: () => StackView(),
+  });
+  registerPanel({
+    id: 'disassembly',
+    title: 'Disassembly',
+    icon: 'chip',
+    defaultZone: 'center',
+    closable: true,
+    openByDefault: false,
+    component: () => DisassemblyView(),
+  });
+  registerPanel({
+    id: 'memory',
+    title: 'Memory',
+    icon: 'packages',
+    defaultZone: 'bottom',
+    openByDefault: false,
+    component: () => MemoryView(),
+  });
+  registerPanel({
+    id: 'debug-console',
+    title: 'Debug Console',
+    icon: 'output',
+    defaultZone: 'bottom',
+    component: DebugConsole,
   });
   registerPanel({
     id: 'packages',
@@ -172,7 +223,7 @@ async function boot(): Promise<void> {
 
   await Promise.all([
     startCommandListener(),
-    registerUiCommands([...workbenchCommands, ...editorCommands, ...buildCommands]),
+    registerUiCommands([...workbenchCommands, ...editorCommands, ...buildCommands, ...debugCommands]),
     initWorkspace(b.workspace),
     initLsp(),
     ipc.onSettingsChanged((changes) => {
@@ -207,6 +258,9 @@ async function boot(): Promise<void> {
         })
         .catch((e) => log.error(`toolchain status: ${e}`));
       void initBuild();
+      void initDebug();
+      initDebugEditor();
+      initBreakpoints();
       settings.onChange((keys) => {
         if (keys.includes('build.architecture')) void refreshStatus();
       });

@@ -3,7 +3,11 @@
 A native-feeling Windows IDE for C, C++ and x86/x86-64 assembly (NASM and
 GAS), built on the GNU/MinGW-w64 toolchain. Spec: [`SPEC.md`](SPEC.md).
 
-**Status: Milestone M3 (build & run) complete.** See [CHANGELOG.md](CHANGELOG.md).
+**Status: Milestone M4 (debugging) complete.** See [CHANGELOG.md](CHANGELOG.md).
+
+**Debugging** (F5) uses GDB in DAP mode: breakpoints in C, C++, NASM and GAS
+sources, stepping by line or by instruction, registers (with SIMD lanes and
+what changed), memory, the raw stack, disassembly, and a GDB console.
 
 **New Project** (Ctrl+Shift+N) creates CMake projects from 21 templates (C,
 C++, NASM and GAS; x64 and x86). Build with Ctrl+Shift+B, run with Ctrl+F5;
@@ -58,6 +62,7 @@ core/opcode-app    Rust: Tauri shell, IPC, opcode-plugin:// scheme
 core/opcode-toolchain  Rust: toolchain detection, probes, toolchains.json
 core/opcode-build  Rust: project model, CMake, build plans, views, templates
 core/opcode-nasm-dwarf  Rust: DWARF line tables for NASM objects (ADR-010)
+core/opcode-dap    Rust: GDB DAP sessions and gap-filling requests (ADR-002)
 ui/                SolidJS UI: shell, dock, palette, plugin host, setup wizard
 plugin-api/        @opcode/api: typings, manifest schema, worker runtime
 plugins/           bundled plugins (languages, asm-docs, toolchains, templates, themes)

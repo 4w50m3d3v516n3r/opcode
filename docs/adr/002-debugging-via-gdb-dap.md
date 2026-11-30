@@ -1,6 +1,6 @@
 # ADR-002: Debugging via GDB's native DAP mode + a gap-filling layer
 
-Status: Accepted (design at M0, implementation at M4)
+Status: Accepted (design at M0, implemented at M4)
 
 ## Context
 
@@ -52,3 +52,39 @@ we pin in M2):
   unit test fed with captured output from the pinned GDB version.
 - Windows SEH exception breakpoints are limited to what GDB exposes
   (`handle`/`catch signal`); this is called out in the UI.
+
+## Implementation (M4)
+
+- `core/opcode-dap` (the `opcode-dap-host` of the design above): `Session` runs `gdb -i dap -q -nx` with the validated
+  toolchain's environment, correlates requests and responses, and forwards
+  events. `opcode/*` requests use `evaluate` (context `repl`): GDB CLI, and a
+  Python helper module (`opcode_gdb.py`, imported once per session) that
+  returns JSON: `registers` (groups, RFLAGS bits, vector lanes), `stack` (raw
+  slots annotated from `info frame`: return addresses, saved registers,
+  Win64 shadow space), `frame_info` (unwind coverage from the PE's
+  `.pdata`), `region`, `line_address`, `disassembly_start`. Plus
+  `setRegister`, `setPc`, `runTo` (temporary breakpoint + continue), `watch`
+  (data breakpoints), `schedulerLocking`, `justMyCode` (`skip -gfi` for the
+  toolchain and MinGW runtime sources), `setDisassemblyFlavor`.
+- Register snapshots are taken after every `stopped` event before the UI
+  sees it; `opcode/registers` reports what changed, `opcode/registerHistory`
+  keeps 64 steps ("step history, not reverse debugging").
+- `core/opcode-app/src/debug.rs`: one session at a time, started from the
+  run profile (or attached to a PID), breakpoints/exception filters replayed
+  before `configurationDone`.
+
+GDB 17/18 DAP facts found on Windows (each covered by a test):
+
+- `launch` is answered only after `configurationDone`.
+- `launch`'s `env` replaces the program's whole environment (an empty map
+  removes `PATH`, so the MinGW DLLs are not found); variables are put into
+  GDB's environment instead, which the program inherits.
+- `disassemble` ignores negative `instructionOffset`s (it skips forward);
+  context before the PC comes from disassembling from the function's start.
+- C++ exception filters (`throw`, `catch`) are supported; the stop is
+  reported with reason `breakpoint`.
+- The program's console output arrives as `output` events (fully buffered,
+  since stdout is a pipe); `debug.externalConsole` gives it its own console.
+- `__ImageBase` is not resolvable; the image base is found from `info
+  files` (the `MZ` page at or below `.text`).
+- No data-breakpoint requests: filled with `watch`/`rwatch`/`awatch`.

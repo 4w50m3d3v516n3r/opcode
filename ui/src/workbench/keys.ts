@@ -46,7 +46,17 @@ const DEFAULT_KEYBINDINGS: Keybinding[] = [
   { key: 'ctrl+alt+f7', command: 'build.rebuild', source: 'default' },
   { key: 'ctrl+break', command: 'build.cancel', source: 'default' },
   { key: 'ctrl+f5', command: 'build.run', source: 'default' },
-  { key: 'ctrl+shift+f5', command: 'build.runWithoutBuilding', source: 'default' },
+  { key: 'f5', command: 'debug.start', source: 'default' },
+  { key: 'shift+f5', command: 'debug.stop', source: 'default' },
+  { key: 'ctrl+shift+f5', command: 'debug.restart', source: 'default' },
+  { key: 'f6', command: 'debug.pause', source: 'default' },
+  { key: 'f9', command: 'debug.toggleBreakpoint', source: 'default' },
+  { key: 'f10', command: 'debug.stepOver', source: 'default' },
+  { key: 'f11', command: 'debug.stepInto', source: 'default' },
+  { key: 'shift+f11', command: 'debug.stepOut', source: 'default' },
+  { key: 'ctrl+f10', command: 'debug.runToCursor', source: 'default' },
+  { key: 'ctrl+shift+f10', command: 'debug.setNextStatement', source: 'default' },
+  { key: 'ctrl+alt+i', command: 'debug.toggleInstructionStepping', source: 'default' },
   { key: 'ctrl+shift+n', command: 'project.new', source: 'default' },
 ];
 
@@ -68,6 +78,12 @@ const SWALLOW = new Set([
   'f7',
   'ctrl+f5',
   'ctrl+shift+n',
+  'f6',
+  'f9',
+  'f10',
+  'f11',
+  'shift+f5',
+  'shift+f11',
 ]);
 
 let resolver = new KeybindingResolver(DEFAULT_KEYBINDINGS);

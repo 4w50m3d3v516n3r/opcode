@@ -2717,6 +2717,7 @@ dependencies = [
  "notify",
  "opcode-build",
  "opcode-core",
+ "opcode-dap",
  "opcode-lsp-host",
  "opcode-nasm-dwarf",
  "opcode-toolchain",
@@ -2755,6 +2756,17 @@ dependencies = [
  "serde",
  "serde_json",
  "thiserror 2.0.21",
+ "tokio",
+]
+
+[[package]]
+name = "opcode-dap"
+version = "0.1.0"
+dependencies = [
+ "opcode-build",
+ "opcode-lsp-host",
+ "serde",
+ "serde_json",
  "tokio",
 ]
 

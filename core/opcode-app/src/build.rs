@@ -625,22 +625,22 @@ pub fn build_cancel(b: State<'_, Build>) -> bool {
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct RunSpec {
-    title: String,
-    program: PathBuf,
-    args: Vec<String>,
-    cwd: PathBuf,
-    env: BTreeMap<String, String>,
+    pub title: String,
+    pub program: PathBuf,
+    pub args: Vec<String>,
+    pub cwd: PathBuf,
+    pub env: BTreeMap<String, String>,
     /// Started first (e.g. a server before its client).
-    before: Option<Box<RunSpec>>,
+    pub before: Option<Box<RunSpec>>,
 }
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct RunSpecArgs {
     #[serde(default)]
-    profile: Option<String>,
+    pub profile: Option<String>,
     #[serde(default)]
-    file: Option<String>,
+    pub file: Option<String>,
 }
 
 fn spec_for(

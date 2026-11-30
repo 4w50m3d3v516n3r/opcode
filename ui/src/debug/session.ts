@@ -1,0 +1,370 @@
+/** Debug session controller: lifecycle, stops, threads and frames, stepping
+ * (line or instruction), run to cursor, set next statement, console. */
+import { batch, createSignal } from 'solid-js';
+import { createStore, produce } from 'solid-js/store';
+import { build, currentProfile, runBuild } from '../build/build.ts';
+import { log } from '../core/log.ts';
+import { notify } from '../core/notifications.ts';
+import { settings } from '../core/settings.ts';
+import { activeDoc } from '../editor/editorHost.ts';
+import { layoutActions } from '../workbench/layoutStore.ts';
+import { openFile } from '../workspace/workspace.ts';
+import { type DebugEvent, debugApi, type StackFrame } from './api.ts';
+import {
+  applyVerification,
+  breakpoints,
+  clearVerification,
+  enabledSourceBreakpoints,
+  exceptionFilters,
+  onBreakpointsChanged,
+} from './breakpoints.ts';
+
+export type Status = 'idle' | 'starting' | 'running' | 'stopped' | 'terminated';
+
+export interface ConsoleLine {
+  text: string;
+  category: 'stdout' | 'stderr' | 'console' | 'input' | 'error' | 'info';
+}
+
+interface State {
+  status: Status;
+  session: number | null;
+  title: string;
+  threads: { id: number; name: string }[];
+  threadId: number | null;
+  frames: StackFrame[];
+  frameIndex: number;
+  stopReason: string | null;
+  stopDescription: string | null;
+  console: ConsoleLine[];
+  modules: { id: string; name: string; path?: string }[];
+  /** Step by instruction instead of by line. */
+  instructionStepping: boolean;
+  arch: string;
+}
+
+const [state, setState] = createStore<State>({
+  status: 'idle',
+  session: null,
+  title: '',
+  threads: [],
+  threadId: null,
+  frames: [],
+  frameIndex: 0,
+  stopReason: null,
+  stopDescription: null,
+  console: [],
+  modules: [],
+  instructionStepping: false,
+  arch: 'x64',
+});
+export const debug = state;
+
+/** Increments on every stop (and frame selection): views refresh on it. */
+const [stopTick, setStopTick] = createSignal(0);
+
+export { stopTick };
+
+export function currentFrame(): StackFrame | undefined {
+  return state.frames[state.frameIndex];
+}
+
+export const isStopped = () => state.status === 'stopped';
+export const isActive = () => state.status === 'starting' || state.status === 'running' || state.status === 'stopped';
+
+const MAX_CONSOLE = 5000;
+export function appendConsole(text: string, category: ConsoleLine['category']): void {
+  setState(
+    'console',
+    produce((c) => {
+      c.push({ text, category });
+      if (c.length > MAX_CONSOLE) c.splice(0, c.length - MAX_CONSOLE);
+    }),
+  );
+}
+
+async function refreshStop(threadId: number): Promise<void> {
+  try {
+    const [threads, st] = await Promise.all([
+      debugApi.request<{ threads: { id: number; name: string }[] }>('threads'),
+      debugApi.request<{ stackFrames: StackFrame[] }>('stackTrace', { threadId, levels: 64 }),
+    ]);
+    batch(() => {
+      setState({ threads: threads.threads ?? [], threadId, frames: st.stackFrames ?? [], frameIndex: 0 });
+      setStopTick((n) => n + 1);
+    });
+    revealFrame();
+  } catch (e) {
+    log.error(`debug: refreshing the stop failed: ${e}`);
+  }
+}
+
+/** Show the selected frame's source line, or the disassembly when there is none. */
+export function revealFrame(): void {
+  const f = currentFrame();
+  if (!f) return;
+  const path = f.source?.path;
+  if (path && f.line > 0) void openFile(path, { line: f.line });
+  else layoutActions.reveal('disassembly');
+}
+
+/** Show another thread's call stack. */
+export async function selectThread(threadId: number): Promise<void> {
+  if (state.status !== 'stopped') return;
+  await refreshStop(threadId);
+}
+
+export function selectFrame(index: number): void {
+  if (index < 0 || index >= state.frames.length) return;
+  setState('frameIndex', index);
+  setStopTick((n) => n + 1);
+  revealFrame();
+}
+
+function onEvent(e: DebugEvent): void {
+  if (state.session !== null && e.session !== state.session) return;
+  const b = (e.body ?? {}) as Record<string, unknown>;
+  switch (e.event) {
+    case 'stopped': {
+      const reason = String(b.reason ?? 'stopped');
+      setState({ status: 'stopped', stopReason: reason, stopDescription: (b.description as string) ?? null });
+      void refreshStop(Number(b.threadId ?? state.threadId ?? 1));
+      if (reason === 'exception') layoutActions.reveal('debug');
+      break;
+    }
+    case 'continued':
+      setState({ status: 'running', stopReason: null });
+      break;
+    case 'output': {
+      const cat = String(b.category ?? 'console');
+      // Breakpoints are set before GDB loads the program; it reports them
+      // pending and binds them at load. Not worth alarming anyone.
+      const text = String(b.output ?? '');
+      if (/^No source file named .*\.\s*$|^Breakpoint \d+ \(.*\) pending\.\s*$|^No symbol table is loaded\./.test(text))
+        break;
+      appendConsole(String(b.output ?? ''), cat === 'stdout' ? 'stdout' : cat === 'stderr' ? 'stderr' : 'console');
+      break;
+    }
+    case 'module': {
+      const m = b.module as { id: string; name: string; path?: string } | undefined;
+      if (!m) break;
+      setState('modules', (list) =>
+        b.reason === 'removed' ? list.filter((x) => x.id !== m.id) : [...list.filter((x) => x.id !== m.id), m],
+      );
+      break;
+    }
+    case 'breakpoint': {
+      // Pending breakpoints resolve when modules load: ask again for the file.
+      const bp = b.breakpoint as { source?: { path?: string } } | undefined;
+      if (bp?.source?.path) void pushFile(bp.source.path);
+      break;
+    }
+    case 'exited':
+      appendConsole(`\nProgram exited with code ${b.exitCode ?? '?'}.\n`, 'info');
+      break;
+    case 'terminated':
+      finish(b.gdbExited ? 'The debugger exited.' : null);
+      break;
+  }
+}
+
+function finish(message: string | null): void {
+  if (state.status === 'idle') return;
+  batch(() => {
+    setState({ status: 'terminated', frames: [], threads: [], threadId: null, stopReason: null });
+    setStopTick((n) => n + 1);
+  });
+  clearVerification();
+  if (message) appendConsole(`${message}\n`, 'info');
+  void debugApi.stop().catch(() => {});
+}
+
+let listening = false;
+export async function initDebug(): Promise<void> {
+  if (listening) return;
+  listening = true;
+  await debugApi.onEvent(onEvent);
+  // Breakpoint edits during a session go to GDB right away.
+  onBreakpointsChanged((path) => {
+    if (!isActive() || state.status === 'starting') return;
+    if (path) void pushFile(path);
+    else void pushGlobal();
+  });
+}
+
+async function pushFile(path: string): Promise<void> {
+  const f = enabledSourceBreakpoints().find((x) => x.path.toLowerCase() === path.toLowerCase()) ?? {
+    path,
+    breakpoints: [],
+  };
+  try {
+    const r = await debugApi.request<{ breakpoints: import('./api.ts').DapBreakpoint[] }>('setBreakpoints', {
+      source: { path },
+      breakpoints: f.breakpoints,
+    });
+    applyVerification(path, r.breakpoints ?? []);
+  } catch (e) {
+    log.error(`setBreakpoints ${path}: ${e}`);
+  }
+}
+
+async function pushGlobal(): Promise<void> {
+  try {
+    await debugApi.request('setFunctionBreakpoints', {
+      breakpoints: breakpoints.functions.filter((f) => f.enabled).map((f) => ({ name: f.name })),
+    });
+    await debugApi.request('setExceptionBreakpoints', { filters: exceptionFilters() });
+    await debugApi.request('setInstructionBreakpoints', {
+      breakpoints: breakpoints.instructions.filter((b) => b.enabled).map((b) => ({ instructionReference: b.address })),
+    });
+  } catch (e) {
+    log.error(`breakpoints: ${e}`);
+  }
+}
+
+/** Start debugging the current run profile (building first), or attach to `pid`. */
+export async function startDebugging(
+  opts: { pid?: number; stopOnEntry?: boolean; build?: boolean } = {},
+): Promise<void> {
+  if (isActive()) {
+    if (state.status === 'stopped') await continueRun();
+    return;
+  }
+  await initDebug();
+  if (opts.pid === undefined && opts.build !== false) {
+    const s = await runBuild('build');
+    if (!s?.ok) return;
+  }
+  batch(() => {
+    setState({
+      status: 'starting',
+      console: [],
+      modules: [],
+      frames: [],
+      threads: [],
+      session: null,
+      stopReason: null,
+    });
+  });
+  appendConsole(`Starting ${opts.pid ? `attach to process ${opts.pid}` : (currentProfile() ?? 'program')}…\n`, 'info');
+  layoutActions.reveal('debug-console');
+  try {
+    const r = await debugApi.start({
+      profile: currentProfile(),
+      file: activeDoc()?.path,
+      pid: opts.pid,
+      breakpoints: enabledSourceBreakpoints(),
+      functionBreakpoints: breakpoints.functions.filter((f) => f.enabled).map((f) => ({ name: f.name })),
+      instructionBreakpoints: breakpoints.instructions
+        .filter((b) => b.enabled)
+        .map((b) => ({ instructionReference: b.address })),
+      exceptionFilters: exceptionFilters(),
+      stopOnEntry: opts.stopOnEntry,
+      externalConsole: settings.get<boolean>('debug.externalConsole'),
+      justMyCode: settings.get<boolean>('debug.justMyCode'),
+      disassemblyFlavor: settings.get<'intel' | 'att'>('debug.disassemblyFlavor'),
+    });
+    batch(() => {
+      // The program may already have stopped (breakpoint hit during launch).
+      setState({ session: r.session, title: r.title, arch: r.arch });
+      if (state.status === 'starting') setState('status', 'running');
+    });
+    for (const f of r.breakpoints) applyVerification(f.path, f.result.breakpoints ?? []);
+    layoutActions.reveal('debug');
+  } catch (e) {
+    setState('status', 'idle');
+    appendConsole(`${e}\n`, 'error');
+    notify({ message: 'Debugging could not start', detail: String(e), severity: 'error' });
+  }
+}
+
+export async function stopDebugging(): Promise<void> {
+  if (!isActive()) return;
+  await debugApi.stop().catch(() => {});
+  finish('Debugging stopped.');
+}
+
+export async function restartDebugging(): Promise<void> {
+  await stopDebugging();
+  await startDebugging();
+}
+
+async function run(command: string, extra: Record<string, unknown> = {}): Promise<void> {
+  if (!state.threadId) return;
+  try {
+    setState('status', 'running');
+    await debugApi.request(command, { threadId: state.threadId, ...extra });
+  } catch (e) {
+    setState('status', 'stopped');
+    notify({ message: `${command} failed`, detail: String(e), severity: 'error' });
+  }
+}
+
+export function continueRun(): Promise<void> {
+  return run('continue');
+}
+
+export async function pause(): Promise<void> {
+  if (state.status !== 'running') return;
+  await debugApi
+    .request('pause', { threadId: state.threadId ?? 1 })
+    .catch((e) => notify({ message: 'Pause failed', detail: String(e), severity: 'error' }));
+}
+
+const granularity = () => (state.instructionStepping ? 'instruction' : 'line');
+export const stepOver = () => run('next', { granularity: granularity() });
+export const stepInto = () => run('stepIn', { granularity: granularity() });
+export const stepOut = () => run('stepOut', { granularity: granularity() });
+
+export function setInstructionStepping(on: boolean): void {
+  setState('instructionStepping', on);
+  if (on) layoutActions.reveal('disassembly');
+}
+
+/** Run to the editor's cursor line. */
+export async function runToCursor(path: string, line: number): Promise<void> {
+  if (state.status !== 'stopped') return;
+  setState('status', 'running');
+  try {
+    await debugApi.request('opcode/runTo', { path, line, threadId: state.threadId });
+  } catch (e) {
+    setState('status', 'stopped');
+    notify({ message: 'Run to cursor failed', detail: String(e), severity: 'error' });
+  }
+}
+
+/** Set next statement: move the instruction pointer to a line or address. */
+export async function setNextStatement(target: { path: string; line: number } | { address: string }): Promise<void> {
+  if (state.status !== 'stopped' || !state.threadId) return;
+  try {
+    await debugApi.request('opcode/setPc', target);
+    await refreshStop(state.threadId);
+  } catch (e) {
+    notify({ message: 'Set next statement failed', detail: String(e), severity: 'error' });
+  }
+}
+
+/** Evaluate in the selected frame (watch, hover, console). */
+export async function evaluate(expression: string, context: 'watch' | 'hover' | 'repl' = 'watch') {
+  const f = currentFrame();
+  return debugApi.request<{ result: string; type?: string; variablesReference: number; memoryReference?: string }>(
+    'evaluate',
+    { expression, context, frameId: f?.id },
+  );
+}
+
+/** Debug console input: GDB CLI commands (or `print`ed expressions). */
+export async function consoleInput(text: string): Promise<void> {
+  appendConsole(`> ${text}\n`, 'input');
+  try {
+    const r = await evaluate(text, 'repl');
+    if (r.result) appendConsole(r.result.endsWith('\n') ? r.result : `${r.result}\n`, 'console');
+  } catch (e) {
+    appendConsole(`${String(e).replace(/^evaluate: /, '')}\n`, 'error');
+  }
+  if (state.status === 'stopped' && state.threadId) void refreshStop(state.threadId);
+}
+
+export function profileLabel(): string {
+  return currentProfile() ?? (build.info?.project ? 'program' : 'current file');
+}

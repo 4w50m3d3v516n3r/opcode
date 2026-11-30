@@ -29,7 +29,7 @@ async function pickProfile(): Promise<void> {
       id: p.name,
       value: p.name,
       label: p.name,
-      detail: [p.target ?? p.program, ...(p.args ?? [])].filter(Boolean).join(' '),
+      description: [p.target ?? p.program, ...(p.args ?? [])].filter(Boolean).join(' '),
     })),
     { placeholder: `Run profile (current: ${currentProfile() ?? 'none'})` },
   );
@@ -53,7 +53,7 @@ async function viewObjectInfo(): Promise<void> {
   }
   if (all.length === 1) return showPeInfo(all[0] as string);
   const picked = await showQuickPick(
-    all.map((o) => ({ id: o, value: o, label: basename(o), detail: o })),
+    all.map((o) => ({ id: o, value: o, label: basename(o), description: o })),
     { placeholder: 'Executable or library to inspect' },
   );
   if (picked) await showPeInfo(picked.id);

@@ -25,4 +25,7 @@ The presets carry no machine-specific paths, so any CMake-aware tool works.
   `{{name}} install`, then `{{name}} start`; `{{name}} stop` and
   `{{name}} uninstall` undo it. Events appear in Event Viewer → Windows Logs →
   Application, source `{{name}}`.
-- Attaching the debugger to the running service arrives with debugging (M4).
+- To debug the running service, use **Debug: Attach to Process…** and pick
+  `{{name}}.exe`. A service running as LocalSystem can only be attached from
+  Opcode started as administrator; debugging the logic in **Run in console**
+  needs no rights at all.

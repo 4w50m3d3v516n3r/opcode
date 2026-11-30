@@ -55,6 +55,8 @@ function options(): Monaco.editor.IEditorOptions & Monaco.editor.IGlobalEditorOp
     fixedOverflowWidgets: true,
     automaticLayout: false,
     renderLineHighlight: 'all',
+    // Breakpoints and the execution arrow (M4).
+    glyphMargin: true,
     bracketPairColorization: { enabled: true },
     guides: { bracketPairs: 'active', indentation: true },
     stickyScroll: { enabled: true },
@@ -95,7 +97,17 @@ async function ensureEditor(): Promise<Monaco.editor.IStandaloneCodeEditor> {
     createEffect(() => ed.updateOptions(options()));
   });
   new ResizeObserver(() => ed.layout()).observe(container);
+  for (const l of createdListeners) l(ed);
+  createdListeners.clear();
   return ed;
+}
+
+type EditorListener = (ed: Monaco.editor.IStandaloneCodeEditor) => void;
+const createdListeners = new Set<EditorListener>();
+/** Called once the shared editor exists (immediately if it does). */
+export function onEditorCreated(l: EditorListener): void {
+  if (editor) l(editor);
+  else createdListeners.add(l);
 }
 
 export function editorIfCreated(): Monaco.editor.IStandaloneCodeEditor | undefined {

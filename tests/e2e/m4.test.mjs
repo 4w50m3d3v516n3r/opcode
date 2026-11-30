@@ -1,0 +1,253 @@
+// M4 acceptance (UI): the mixed C++/NASM/GAS template under GDB (DAP).
+// Step by source line from C++ into NASM and GAS and back, step by
+// instruction, watch registers change, edit memory and registers, see a
+// correct call stack inside assembly functions, raw stack and disassembly
+// views, a C++ exception thrown through NASM. Failure paths: a breakpoint
+// that cannot bind, and a missing toolchain for the architecture.
+// Needs MSYS2 UCRT64 with GCC, NASM, CMake, Ninja and GDB.
+import assert from 'node:assert/strict';
+import { existsSync, mkdirSync } from 'node:fs';
+import { join } from 'node:path';
+import { after, before, describe, it } from 'node:test';
+import { Keys, launch, waitUntil } from './harness.mjs';
+
+const HAVE = ['gcc', 'nasm', 'cmake', 'gdb'].every((t) => existsSync(`C:\\msys64\\ucrt64\\bin\\${t}.exe`));
+
+const ipc = (d, cmd, args) => d.executeAsync((c, a) => window.__TAURI_INTERNALS__.invoke(c, a), cmd, args);
+const text = (d, sel) => d.execute((s) => [...document.querySelectorAll(s)].map((e) => e.textContent).join('\n'), sel);
+const status = (d) => d.execute(() => document.querySelector('[data-debug-status]')?.getAttribute('data-debug-status'));
+const frames = (d) =>
+  d.execute(() => [...document.querySelectorAll('[data-frame]')].map((e) => e.getAttribute('data-frame')));
+
+async function waitStatus(d, want, timeout = 120_000) {
+  await waitUntil(async () => (await status(d)) === want, {
+    timeout,
+    interval: 200,
+    message: `debug status never became ${want}`,
+  });
+}
+
+/** Fire a stepping command and wait for the next stop (status goes running → stopped). */
+async function step(d, command) {
+  await d.execute(() => document.querySelector('[data-debug-status]')?.setAttribute('data-debug-status', 'running'));
+  await d.fire(command);
+  await waitStatus(d, 'stopped', 30_000);
+  // Views refresh after the stop event.
+  await new Promise((r) => setTimeout(r, 400));
+}
+
+describe('M4 debugging', { skip: !HAVE && 'no MSYS2 UCRT64 toolchain with GDB' }, () => {
+  let app;
+  let d;
+  let root;
+  const src = (f) => join(root, 'src', f);
+
+  before(async () => {
+    app = await launch((home) => mkdirSync(join(home, 'projects')));
+    d = app.driver;
+    const reports = await ipc(d, 'toolchains_detect', { hints: { searchDefaults: true } });
+    const env = reports.find(
+      (r) => r.environment.root?.toLowerCase() === 'c:\\msys64' && r.environment.subsystem === 'ucrt64',
+    );
+    const v = await ipc(d, 'toolchains_validate', { args: { environmentId: env.environment.id, skipped: [] } });
+    assert.equal(v.config.status, 'ready');
+    const created = await ipc(d, 'templates_create', {
+      args: { id: 'mixed-cpp-asm', parent: join(app.home, 'projects'), name: 'mixed', values: {} },
+    });
+    root = created.root;
+    await ipc(d, 'workspace_open', { path: root });
+    await waitUntil(async () => (await ipc(d, 'build_info', {})).project?.kind === 'cmake', {
+      message: 'project not opened',
+    });
+    await d.run('file.open', { path: src('main.cpp'), line: 18 });
+  });
+  after(async () => {
+    await d?.run('debug.stop').catch(() => {});
+    await app?.close();
+  });
+
+  it('builds, starts GDB and stops at a C++ breakpoint', async () => {
+    await d.run('debug.toggleBreakpoint', { path: src('main.cpp'), line: 18 });
+    await d.run('debug.toggleBreakpoint', { path: src('main.cpp'), line: 500 }); // failure path: no code there
+    await d.fire('debug.start');
+    await waitStatus(d, 'stopped');
+    await waitUntil(async () => (await frames(d))[0] === 'main', { message: 'call stack does not show main' });
+    assert.ok(await d.execute(() => !!document.querySelector('[data-debug-toolbar="stopped"]')), 'debug toolbar');
+    await waitUntil(async () => d.execute(() => !!document.querySelector('.dbg-current-line')), {
+      message: 'execution line in the editor',
+    });
+  });
+
+  it('failure path: a breakpoint without code stays unbound and says so', async () => {
+    await waitUntil(
+      async () => d.execute(() => !!document.querySelector('[data-bp="main.cpp:500"] .dbg-bp-unverified')),
+      { message: 'the breakpoint on line 500 is not shown as unbound' },
+    );
+    assert.ok(
+      await d.execute(() => !document.querySelector('[data-bp="main.cpp:18"] .dbg-bp-unverified')),
+      'line 18 is bound',
+    );
+  });
+
+  it('steps by source line from C++ into NASM; the call stack is correct inside it', async () => {
+    await step(d, 'debug.stepInto');
+    assert.deepEqual((await frames(d)).slice(0, 2), ['map_sum_nasm', 'main']);
+    const loc = await text(d, '[data-frame="map_sum_nasm"] .dbg-frame-loc');
+    assert.match(loc, /^sum\.asm:\d+$/);
+    await waitUntil(
+      async () => (await text(d, '.tab.active, [role="tab"][aria-selected="true"]')).includes('sum.asm'),
+      {
+        message: 'sum.asm not shown in the editor',
+      },
+    );
+    // map_sum_nasm has unwind data (.pdata): no warning on its frame.
+    assert.ok(await d.execute(() => !document.querySelector('[data-frame="map_sum_nasm"] [data-unwind-warning]')));
+  });
+
+  it('steps by instruction and highlights the registers that changed', async () => {
+    await d.run('debug.showRegisters');
+    await d.run('debug.toggleInstructionStepping');
+    await step(d, 'debug.stepOver'); // push rbx
+    await waitUntil(async () => d.execute(() => !!document.querySelector('.reg-row.changed[data-reg="rsp"]')), {
+      message: 'rsp not highlighted after push',
+    });
+    assert.ok(await d.execute(() => !!document.querySelector('.reg-row.changed[data-reg="rip"]')));
+    // RFLAGS decoded per flag; SIMD lanes.
+    assert.ok(await d.execute(() => document.querySelectorAll('[data-reg="eflags"] .reg-flag').length >= 9));
+    assert.ok(
+      await d.execute(() => document.querySelectorAll('[data-reg="xmm0"] .reg-lane').length === 4),
+      'xmm0 as 4 floats',
+    );
+  });
+
+  it('edits a register and memory', async () => {
+    await ipc(d, 'debug_request', { command: 'opcode/setRegister', args: { name: 'rax', value: '0x4242' } });
+    const regs = await ipc(d, 'debug_request', { command: 'opcode/registers', args: {} });
+    const rax = regs.groups[0].registers.find((r) => r.name === 'rax');
+    assert.equal(rax.value, '0x0000000000004242');
+    await d.run('debug.showMemory', { expression: '$rsp' });
+    await waitUntil(async () => (await text(d, '[data-region]')).includes('thread stack'), {
+      message: 'memory region',
+    });
+    const rsp = regs.groups[0].registers.find((r) => r.name === 'rsp').value;
+    await ipc(d, 'debug_request', {
+      command: 'writeMemory',
+      args: { memoryReference: rsp, offset: 200, data: 'q83vzQ==' },
+    });
+    const back = await ipc(d, 'debug_request', {
+      command: 'readMemory',
+      args: { memoryReference: rsp, offset: 200, count: 4 },
+    });
+    assert.equal(back.data, 'q83vzQ==');
+    await d.run('debug.showMemory', { expression: `${rsp}` });
+    await waitUntil(async () => (await text(d, '[data-memory] .mem-cell[data-offset="200"]')) === 'ab', {
+      message: 'the memory view does not show the edited byte',
+    });
+  });
+
+  it('shows the raw stack (return address, shadow space) and the disassembly in Intel and AT&T', async () => {
+    await d.run('debug.showRawStack');
+    await waitUntil(async () => (await text(d, '[data-raw-stack]')).includes('return address of map_sum_nasm'), {
+      message: 'raw stack annotations',
+    });
+    await d.run('debug.showDisassembly');
+    await waitUntil(async () => d.execute(() => !!document.querySelector('[data-disassembly] .dis-insn.current')), {
+      timeout: 15000,
+      message: 'current instruction',
+    }).catch(async (e) => {
+      console.log('DIS', (await text(d, '[data-disassembly]')).slice(0, 600));
+      console.log(
+        'ROWS',
+        await d.execute(() =>
+          [...document.querySelectorAll('[data-disassembly] .dis-insn')]
+            .slice(0, 3)
+            .map((r) => r.getAttribute('data-address')),
+        ),
+      );
+      console.log(
+        'PC',
+        await d.execute(() => document.querySelector('.dbg-frame.selected .dbg-frame-loc')?.textContent),
+      );
+      throw e;
+    });
+    assert.ok(!(await text(d, '[data-disassembly] .dis-text')).includes('%'), 'Intel syntax');
+    assert.match(await text(d, '[data-disassembly] .dis-source'), /sum\.asm:\d+/, 'source interleaved');
+    await d.execute(() =>
+      [...document.querySelectorAll('[data-disassembly] .cv-seg button')]
+        .find((b) => b.textContent === 'AT&T')
+        ?.click(),
+    );
+    await waitUntil(async () => (await text(d, '[data-disassembly] .dis-text')).includes('%'), {
+      message: 'AT&T syntax',
+    });
+    await d.execute(() =>
+      [...document.querySelectorAll('[data-disassembly] .cv-seg button')]
+        .find((b) => b.textContent === 'Intel')
+        ?.click(),
+    );
+  });
+
+  it('steps out to C++, then into GAS through a breakpoint in dot.S, and back', async () => {
+    await d.run('debug.toggleInstructionStepping');
+    await step(d, 'debug.stepOut');
+    assert.equal((await frames(d))[0], 'main');
+    await d.run('debug.toggleBreakpoint', { path: src('dot.S'), line: 13 });
+    await step(d, 'debug.continue');
+    assert.deepEqual((await frames(d)).slice(0, 2), ['dot_i32_gas', 'main']);
+    assert.match(await text(d, '[data-frame="dot_i32_gas"] .dbg-frame-loc'), /^dot\.S:13$/);
+    await step(d, 'debug.stepOver');
+    assert.match(await text(d, '[data-frame="dot_i32_gas"] .dbg-frame-loc'), /^dot\.S:14$/);
+    await step(d, 'debug.stepOut');
+    assert.equal((await frames(d))[0], 'main');
+  });
+
+  it('runs to the end and shows the program output in the Debug Console', async () => {
+    await d.run('debug.toggleBreakpoint', { path: src('dot.S'), line: 13 });
+    await d.fire('debug.continue');
+    await waitStatus(d, 'terminated', 30_000);
+    await d.run('debug.showConsole');
+    const out = await text(d, '[data-debug-console]');
+    assert.match(out, /map_sum_nasm\(1\.\.10, square\) = 385/);
+    assert.match(out, /Program exited with code 0/);
+  });
+
+  it('a C++ exception thrown through NASM stops with the NASM frame in the call stack', async () => {
+    await d.run('debug.toggleBreakpoint', { path: src('main.cpp'), line: 18 });
+    await d.run('debug.toggleBreakpoint', { path: src('main.cpp'), line: 500 });
+    await d.execute(() => {
+      const box = [...document.querySelectorAll('.dbg-check')]
+        .find((l) => l.textContent.includes('when thrown'))
+        ?.querySelector('input');
+      if (box && !box.checked) box.click();
+    });
+    // Pick the "Unit tests" run profile.
+    await d.fire('build.selectRunProfile');
+    const input = await d.waitFor('.palette-input', { timeout: 5000 });
+    await input.type('Unit tests');
+    await input.type(Keys.Enter);
+    await waitUntil(
+      async () =>
+        (await d.execute(() => document.querySelector('[data-run-profile]')?.getAttribute('data-run-profile'))) ===
+        'Unit tests',
+      {
+        message: 'run profile not selected',
+      },
+    );
+    await d.fire('debug.start');
+    await waitStatus(d, 'stopped');
+    const f = await frames(d);
+    const i = (n) => f.findIndex((x) => x.includes(n));
+    assert.ok(
+      i('throw_on_seven') >= 0 && i('throw_on_seven') < i('map_sum_nasm') && i('map_sum_nasm') < i('main'),
+      `call stack: ${f}`,
+    );
+    await d.run('debug.stop');
+    await waitStatus(d, 'terminated', 15_000);
+  });
+
+  it('failure path: debugging x86 without a validated MINGW32 toolchain explains what to do', async () => {
+    await ipc(d, 'settings_set', { key: 'build.architecture', value: 'x86' });
+    await assert.rejects(ipc(d, 'debug_start', { args: {} }), /No validated x86 toolchain/);
+    await ipc(d, 'settings_set', { key: 'build.architecture', value: 'x64' });
+  });
+});

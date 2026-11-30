@@ -3,6 +3,7 @@ import { createSignal, type JSX, onCleanup, onMount } from 'solid-js';
 import { run } from '../core/commands.ts';
 import { formatKey } from '../core/keybindings.ts';
 import { settings } from '../core/settings.ts';
+import { DebugToolbar } from '../debug/DebugToolbar.tsx';
 import { keyFor } from '../workbench/keys.ts';
 import { Icon, Logo } from './Icon.tsx';
 
@@ -41,6 +42,7 @@ export function TitleBar(): JSX.Element {
         <kbd>{paletteKey()}</kbd>
       </button>
       <div class="tb-spacer" data-tauri-drag-region />
+      <DebugToolbar />
       <div class="tb-config" role="group" aria-label="Build configuration">
         <button
           type="button"

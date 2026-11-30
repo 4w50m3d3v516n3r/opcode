@@ -115,6 +115,18 @@ pub fn core_schema() -> Map<String, Value> {
             "type": "string", "default": "C:\\msys64",
             "description": "MSYS2 installation folder. Toolchain setup (M2) detects and validates it."
         },
+        "debug.justMyCode": {
+            "type": "boolean", "default": true,
+            "description": "Step over code in the toolchain's headers and libraries (the C++ standard library, the MinGW runtime)."
+        },
+        "debug.externalConsole": {
+            "type": "boolean", "default": false,
+            "description": "Run the debugged program in its own console window (for keyboard input). Otherwise its output appears in the Debug Console."
+        },
+        "debug.disassemblyFlavor": {
+            "enum": ["intel", "att"], "default": "intel",
+            "description": "Syntax of the disassembly view."
+        },
         "build.architecture": {
             "enum": ["x64", "x86"], "default": "x64",
             "description": "Active target architecture."

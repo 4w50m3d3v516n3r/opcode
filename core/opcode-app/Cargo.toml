@@ -16,6 +16,7 @@ tauri-build = { version = "2.5", features = [] }
 opcode-core = { path = "../opcode-core" }
 opcode-lsp-host = { path = "../opcode-lsp-host" }
 opcode-build = { path = "../opcode-build" }
+opcode-dap = { path = "../opcode-dap" }
 opcode-nasm-dwarf = { path = "../opcode-nasm-dwarf" }
 opcode-toolchain = { path = "../opcode-toolchain" }
 tauri = { version = "2.12", features = [] }

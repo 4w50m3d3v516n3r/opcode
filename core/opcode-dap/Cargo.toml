@@ -1,0 +1,18 @@
+[package]
+name = "opcode-dap"
+description = "Debug sessions: gdb -i dap behind a proxy with gap-filling requests (ADR-002)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+opcode-lsp-host = { path = "../opcode-lsp-host" }
+serde.workspace = true
+serde_json.workspace = true
+tokio.workspace = true
+
+[lints]
+workspace = true
+
+[dev-dependencies]
+opcode-build = { path = "../opcode-build" }

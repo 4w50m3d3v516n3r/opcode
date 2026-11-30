@@ -1,6 +1,74 @@
 # Changelog
 
-## Unreleased — NASM source-level debug info (M4 groundwork, ADR-010)
+## M4 — Debugging
+
+GDB in DAP mode behind a proxy that fills its gaps (ADR-002), for C, C++,
+NASM and GAS alike.
+
+**Added**
+
+- `opcode-dap`: debug sessions with the validated toolchain's GDB; launch
+  from the run profile or attach to a process; `opcode/*` requests through
+  `evaluate` and a GDB Python helper: registers (groups, RFLAGS per flag,
+  SIMD lanes), what changed since the last stop and a 64-step history,
+  register edits, the annotated raw stack, unwind coverage (`.pdata`) per
+  frame, memory region info, set next statement, run to line, data
+  breakpoints, thread scheduler locking, Just My Code.
+- Breakpoints in the editor gutter for every language (F9): conditions, hit
+  counts, logpoints; function and instruction breakpoints; C++ exception
+  breakpoints (throw/catch); data breakpoints. Kept per workspace, applied
+  live during a session, unbound ones marked as such.
+- The execution line, frame lines and hover evaluation in the editor (in
+  assembly files, hovering a register shows its value).
+- Debug toolbar in the title bar; F5 start/continue, Shift+F5 stop,
+  Ctrl+Shift+F5 restart, F6 pause, F10/F11/Shift+F11 step over/into/out,
+  Ctrl+Alt+I step by instruction, Ctrl+F10 run to cursor, Ctrl+Shift+F10 set
+  next statement.
+- Run & Debug panel: call stack (thread picker, freeze other threads, warning
+  on frames without unwind data), variables and registers scopes, watch
+  expressions, breakpoints, modules (with their PE sections and symbol
+  status: debug info, exports only, or none).
+- Registers view (changed values highlighted, editable, lanes as i8…f64 or
+  hex, step history labelled "not reverse debugging"), Disassembly view
+  (source interleaved, symbols, jump arrows, breakpoints on any instruction,
+  Intel/AT&T, set next statement here), Memory view (hex + ASCII, eight
+  formats, go to expression, follow pointer, edit, region info, changes
+  highlighted), Raw Stack view (return addresses, shadow space, saved
+  registers), Debug Console (program output and a GDB command line).
+- Settings `debug.justMyCode`, `debug.externalConsole`,
+  `debug.disassemblyFlavor`.
+
+**Acceptance: the mixed C++/NASM/GAS template**
+
+| Check                                                   | Result                                                                                                                                                               |
+| ------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Step by source line from C++ into NASM and GAS and back | F11 from `main.cpp:18` lands in `sum.asm` (`map_sum_nasm`); Shift+F11 returns to `main.cpp`; a breakpoint in `dot.S` stops in `dot_i32_gas`, F10 steps `dot.S` lines |
+| Step by instruction, watch registers change             | `push rbx` highlights `rsp` and `rip`; RFLAGS and `xmm0` lanes shown                                                                                                 |
+| Edit memory and registers                               | `rax` set to 0x4242; bytes written on the stack and shown in the Memory view                                                                                         |
+| Correct call stack inside assembly functions            | `map_sum_nasm` ← `main`, `dot_i32_gas` ← `main`; a C++ exception thrown through NASM: `__cxa_throw` ← `throw_on_seven` ← … ← `map_sum_nasm` ← `main`                 |
+| Failure paths                                           | a breakpoint on a line without code is shown unbound; debugging x86 without a validated MINGW32 toolchain says what to do                                            |
+
+**Tests:** opt-in GDB session test (`cargo test -p opcode-dap --test
+gdb_session -- --ignored`), 10 new E2E tests (M4), unit tests for parsing
+and snapshots.
+
+**Found during M4 (GDB 17/18 DAP on Windows; details in ADR-002)**
+
+- `launch`'s `env` replaces the whole environment: the program then cannot
+  find the MinGW DLLs. Variables now go into GDB's environment.
+- `disassemble` ignores negative instruction offsets; the view disassembles
+  from the function's start.
+- A breakpoint on line 17 of a statement spanning lines 17–18 binds after the
+  call on line 18 (GCC evaluates the arguments first): the template's
+  examples break on line 18.
+- Stepping into a C++ call first enters `std::vector` accessors: "Just My
+  Code" (on by default) steps over the toolchain's headers and runtime.
+- Decided: no minidump loading (GDB on Windows cannot read them, Q30); the
+  Debug Console stays the default for program output, with an external
+  console setting for interactive programs (Q31); module symbol status comes
+  from `info sharedlibrary` (Q32).
+
+## NASM source-level debug info (ADR-010)
 
 Decision on Q23: Opcode generates the DWARF that NASM cannot emit for Windows.
 

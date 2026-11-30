@@ -1,6 +1,6 @@
 # Opcode — Architecture
 
-Status: living document. Last updated at M3.
+Status: living document. Last updated at M4.
 Related: [ADR index](adr/README.md) · [Open questions & risks](OPEN_QUESTIONS.md) · Spec: [`SPEC.md`](../SPEC.md)
 
 Opcode is a Windows IDE for C, C++, NASM and GAS, built on the GNU/MinGW-w64
@@ -18,7 +18,7 @@ built-in ones) is delivered as a plugin over one public API.
 │   CommandBus · Settings · PluginRegistry · Paths · Workspace · Search       │
 │  opcode-lsp-host (lib) — spawn servers, frame JSON-RPC, report exits        │
 │   ── later milestones ── opcode-toolchain · opcode-build · opcode-pkg       │
-│                          opcode-dap-host · opcode-mcp                       │
+│                          opcode-dap · opcode-mcp                            │
 │                                                                             │
 │  opcode-app (bin) — Tauri glue: IPC, events, window, opcode-plugin://,      │
 │                     file watcher, ConPTY terminals, LSP process registry    │
@@ -59,8 +59,8 @@ Rules:
 | `core/opcode-toolchain`  | Rust lib        | M2        | Declarative toolchains from plugins (ADR-009): environments (MSYS2 UCRT64/MINGW32, standalone MinGW-w64), detection, version checks, validation probes incl. the GDB DAP handshake, and `toolchains.json` v2 with one validated environment per architecture (Q24).                                                                                                                               |
 | `core/opcode-build`      | Rust lib        | M3        | Build & run (ADR-011): project model (CMake, Makefile, single-file quick projects, `opcode.project.json`), presets without machine paths, the generated CMake toolchain file, CMake File API targets, build plans and a streaming runner with process-tree cancel, plugin problem matchers, build-log sections and `.ninja_log` timings, assembly/preprocessed/PE views, and the template engine. |
 | `core/opcode-nasm-dwarf` | Rust lib + bin  | M4        | NASM source-level debug info (ADR-010): converts NASM's CodeView line tables (`-g -F cv8`) into DWARF 4 inside the COFF object (x64/x86). Runs as `opcode.exe --nasm-dwarf` in builds.                                                                                                                                                                                                            |
+| `core/opcode-dap`        | Rust lib        | M4        | Debug sessions (ADR-002): `gdb -i dap` behind a proxy; `opcode/*` requests (registers with lanes and change history, raw stack, unwind check, set PC, run to line, data breakpoints, Just My Code) through `evaluate` and a GDB Python helper.                                                                                                                                                    |
 | `core/opcode-lsp-host`   | Rust lib        | M1        | Spawn language servers (no console window, foreign compiler include variables removed), frame JSON-RPC over stdio, report exits, resolve commands from search paths. Protocol semantics live in the UI client (ADR-007).                                                                                                                                                                          |
-| `core/opcode-dap-host`   | Rust lib        | M4        | `gdb -i dap` supervision plus gap-filling adapter layer (ADR-002).                                                                                                                                                                                                                                                                                                                                |
 | `core/opcode-pkg`        | Rust lib        | M5        | pacman, vcpkg, asm registry.                                                                                                                                                                                                                                                                                                                                                                      |
 | `core/opcode-mcp`        | Rust bin        | M6        | stdio MCP server that bridges to the running IDE over a named pipe (ADR-004).                                                                                                                                                                                                                                                                                                                     |
 | `ui/`                    | SolidJS         | M0, M1    | Shell, dock layout, palette, theming, PluginHost; M1: Monaco editor host and documents, LSP client + Monaco providers, Explorer, quick open, search, terminal, Problems, Markdown panels for plugins.                                                                                                                                                                                             |
