@@ -3,7 +3,7 @@
 A native-feeling Windows IDE for C, C++ and x86/x86-64 assembly (NASM and
 GAS), built on the GNU/MinGW-w64 toolchain. Spec: [`SPEC.md`](SPEC.md).
 
-**Status: Milestones M0–M7 complete.** User guide: [`docs/USER_GUIDE.md`](docs/USER_GUIDE.md). See [CHANGELOG.md](CHANGELOG.md).
+**Status: Milestones M0–M7 complete.** User guide: [`docs/USER_GUIDE.md`](docs/USER_GUIDE.md) (Deutsch: [`docs/USER_GUIDE.de.md`](docs/USER_GUIDE.de.md)). See [CHANGELOG.md](CHANGELOG.md).
 
 **Debugging** (F5) uses GDB in DAP mode: breakpoints in C, C++, NASM and GAS
 sources, stepping by line or by instruction, registers (with SIMD lanes and

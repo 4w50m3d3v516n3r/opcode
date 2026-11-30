@@ -1,5 +1,26 @@
 # Changelog
 
+## Unreleased
+
+**Docs**
+
+- The user guide now has 28 screenshots of the real app, following one
+  project (Mixed C++ + Assembly) from Toolchain Setup through build,
+  assembly views, debugging, packages, Claude, plugins and themes, and
+  explains every view in detail.
+- German user guide: `docs/USER_GUIDE.de.md`.
+- `tests/e2e/screenshots.mjs` retakes the screenshots (`node
+  tests/e2e/screenshots.mjs [name ...]`), driving the release app like the
+  E2E suite; `OPCODE_SHOTS_REAL_CLAUDE=1` uses the real Claude Code for the
+  Claude shot.
+
+**Changed**
+
+- Welcome page: Keyboard Shortcuts, Plugins and Claude instead of the
+  "Say Hello" test plugin; the stale "Milestone M1" note is gone.
+- Plugin cards wrap their buttons in a narrow side bar instead of cutting
+  off **Disable**.
+
 ## M7 — Polish
 
 Themes, a live theme editor, keymaps, an accessibility and performance

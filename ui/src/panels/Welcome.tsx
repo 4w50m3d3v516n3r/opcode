@@ -24,7 +24,9 @@ const EXPLORE: Action[] = [
   { icon: 'command', label: 'Show All Commands', command: 'workbench.showCommands' },
   { icon: 'theme', label: 'Color Theme', command: 'workbench.selectTheme' },
   { icon: 'settings', label: 'Settings', command: 'workbench.openSettings' },
-  { icon: 'plugins', label: 'Say Hello from a Plugin', command: 'hello.sayHello' },
+  { icon: 'command', label: 'Keyboard Shortcuts', command: 'keybindings.open' },
+  { icon: 'plugins', label: 'Plugins', command: 'workbench.showPlugins' },
+  { icon: 'chip', label: 'Claude', command: 'claude.show' },
 ];
 
 function ActionList(props: { title: string; items: Action[] }): JSX.Element {
@@ -86,8 +88,7 @@ export function Welcome(): JSX.Element {
           <ActionList title="Explore" items={EXPLORE} />
         </div>
         <p class="welcome-foot">
-          Milestone M1 · editor, clangd, NASM and GAS with opcode docs, search and terminal. Drag any panel tab to
-          re-dock it.
+          Every action is a command: press Ctrl+Shift+P and type. Drag any panel tab to re-dock it.
         </p>
       </div>
     </div>

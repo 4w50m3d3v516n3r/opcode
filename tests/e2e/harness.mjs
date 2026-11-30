@@ -33,9 +33,13 @@ export function writeSettings(home, values) {
   writeFileSync(file, JSON.stringify({ ...current, ...values }));
 }
 
-/** `args` may be a function of the profile folder (e.g. to open a folder created there). */
-export async function launch(prepare, { args = [] } = {}) {
-  const home = mkdtempSync(join(tmpdir(), 'opcode-e2e-'));
+/**
+ * `args` may be a function of the profile folder (e.g. to open a folder created there).
+ * `home` replaces the temporary profile folder (it must not exist; it is removed on close).
+ */
+export async function launch(prepare, { args = [], home: fixedHome } = {}) {
+  if (fixedHome) mkdirSync(fixedHome, { recursive: true });
+  const home = fixedHome ?? mkdtempSync(join(tmpdir(), 'opcode-e2e-'));
   // Fresh profiles would open Toolchain Setup over the Welcome page; suites opt in.
   writeSettings(home, { 'toolchains.showSetupOnStartup': false });
   prepare?.(home);
