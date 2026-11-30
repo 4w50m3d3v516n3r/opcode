@@ -104,9 +104,27 @@ describe('M6 with the real Claude Code', {
     it(`builds "${c.prompt}"`, { timeout: 30 * 60_000 }, async () => {
       await d.run('claude.newPlugin');
       await d.waitFor('[data-field="plugin-prompt"]', { timeout: 10000 });
-      await setInput(d, '[data-field="plugin-prompt"]', c.prompt);
-      await setInput(d, '[data-field="plugin-name"]', c.id);
+      // The dialog is a lazily loaded panel: let it settle, and check the fields took the values.
+      await new Promise((r) => setTimeout(r, 300));
+      for (let attempt = 0; attempt < 5; attempt++) {
+        await setInput(d, '[data-field="plugin-prompt"]', c.prompt);
+        await setInput(d, '[data-field="plugin-name"]', c.id);
+        if ((await d.execute(() => document.querySelector('[data-field="plugin-name"]')?.value)) === c.id) break;
+        await new Promise((r) => setTimeout(r, 300));
+      }
       await d.execute(() => document.querySelector('[data-action="start-plugin"]')?.click());
+      // Wait for THIS plugin's session (the panel makes the newest session active).
+      await waitUntil(
+        async () =>
+          (await d.execute(() => {
+            const sel = document.querySelector('.cl-sessions');
+            return sel ? sel.options[sel.selectedIndex]?.textContent : null;
+          })) === `Plugin: ${c.id}`,
+        {
+          timeout: 30000,
+          message: `the session for ${c.id} did not start: ${await text(d, '.new-plugin [data-error]')}`,
+        },
+      );
       await d.waitFor('[data-transcript]', { timeout: 30000 });
       const t0 = Date.now();
       const r = await supervise(d, c.id, 25 * 60_000);
