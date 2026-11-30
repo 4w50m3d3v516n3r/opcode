@@ -72,8 +72,12 @@ export type QuickStatus =
   | { state: 'stale'; changed: string[] };
 
 export interface ToolchainStatus {
+  /** The active architecture (build.architecture); quick/config are for it. */
+  arch: string;
   quick: QuickStatus;
   config: ToolchainConfig | null;
+  /** One validated configuration per architecture (Q24). */
+  byArch: Record<string, { quick: QuickStatus; config: ToolchainConfig | null }>;
   file: string;
 }
 
@@ -89,6 +93,13 @@ export interface ProbeDef {
   id: string;
   title: string;
   requires: string[];
+  /** Architectures the probe applies to (empty/absent = all). */
+  arch?: string[];
+}
+
+/** x64 or x86 for an environment (MSYS2 subsystem; standalone defaults to x64). */
+export function envArch(e: Environment | undefined): string {
+  return e?.subsystem === 'mingw32' ? 'x86' : 'x64';
 }
 export interface ToolchainDef {
   id: string;

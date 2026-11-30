@@ -29,13 +29,54 @@ import { Explorer } from './workspace/Explorer.tsx';
 import { SearchPanel } from './workspace/SearchPanel.tsx';
 import { initWorkspace } from './workspace/workspace.ts';
 import './toolchains/setup.css';
-import { initSetup } from './toolchains/setup.ts';
+import { initSetup, refreshStatus } from './toolchains/setup.ts';
+import './build/build.css';
+import { BuildLog } from './build/BuildLog.tsx';
+import { initBuild } from './build/build.ts';
+import { buildCommands } from './build/commands.ts';
 
 // Heavy panels load on first show (xterm.js is ~300 KB), keeping cold start lean.
 const TerminalPanel = lazy(() => import('./terminal/TerminalPanel.tsx').then((m) => ({ default: m.TerminalPanel })));
 const SetupWizard = lazy(() => import('./toolchains/SetupWizard.tsx').then((m) => ({ default: m.SetupWizard })));
+const NewProject = lazy(() => import('./build/NewProject.tsx').then((m) => ({ default: m.NewProject })));
+const CodeView = lazy(() => import('./build/CodeView.tsx').then((m) => ({ default: m.CodeView })));
+const PeInfoView = lazy(() => import('./build/PeInfoView.tsx').then((m) => ({ default: m.PeInfoView })));
 
 function registerPanels(): void {
+  registerPanel({
+    id: 'new-project',
+    title: 'New Project',
+    icon: 'newFile',
+    defaultZone: 'center',
+    closable: true,
+    openByDefault: false,
+    component: () => NewProject(),
+  });
+  registerPanel({
+    id: 'code-view',
+    title: 'Assembly / Preprocessed',
+    icon: 'chip',
+    defaultZone: 'center',
+    closable: true,
+    openByDefault: false,
+    component: () => CodeView(),
+  });
+  registerPanel({
+    id: 'pe-info',
+    title: 'Object Info',
+    icon: 'packages',
+    defaultZone: 'center',
+    closable: true,
+    openByDefault: false,
+    component: () => PeInfoView(),
+  });
+  registerPanel({
+    id: 'build-log',
+    title: 'Build',
+    icon: 'output',
+    defaultZone: 'bottom',
+    component: BuildLog,
+  });
   registerPanel({
     id: 'toolchain-setup',
     title: 'Toolchain Setup',
@@ -131,7 +172,7 @@ async function boot(): Promise<void> {
 
   await Promise.all([
     startCommandListener(),
-    registerUiCommands([...workbenchCommands, ...editorCommands]),
+    registerUiCommands([...workbenchCommands, ...editorCommands, ...buildCommands]),
     initWorkspace(b.workspace),
     initLsp(),
     ipc.onSettingsChanged((changes) => {
@@ -165,6 +206,10 @@ async function boot(): Promise<void> {
             layoutActions.reveal('toolchain-setup');
         })
         .catch((e) => log.error(`toolchain status: ${e}`));
+      void initBuild();
+      settings.onChange((keys) => {
+        if (keys.includes('build.architecture')) void refreshStatus();
+      });
     }),
   );
 }

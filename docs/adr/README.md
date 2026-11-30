@@ -15,3 +15,4 @@ Superseded records stay in place with a pointer to the replacement.
 | [008](008-input-latency-budget.md)             | Measuring the keystroke → paint budget                             | Accepted |
 | [009](009-toolchains.md)                       | Toolchains: declarative plugin contributions, executed by the core | Accepted |
 | [010](010-nasm-debug-info.md)                  | NASM source-level debug info on Win64                              | Proposed |
+| [011](011-build-system.md)                     | Build & run: CMake presets without lock-in, executed by the core   | Accepted |

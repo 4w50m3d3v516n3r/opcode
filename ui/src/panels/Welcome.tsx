@@ -16,8 +16,8 @@ const START: Action[] = [
   { icon: 'files', label: 'Open File…', command: 'file.openFile' },
   { icon: 'search', label: 'Go to File…', command: 'workbench.quickOpen' },
   { icon: 'output', label: 'New Terminal', command: 'terminal.new' },
-  { icon: 'newFile', label: 'New Project…', note: 'M3' },
-  { icon: 'chip', label: 'Set Up Toolchains…', note: 'M2' },
+  { icon: 'newFile', label: 'New Project…', command: 'project.new' },
+  { icon: 'chip', label: 'Set Up Toolchains…', command: 'toolchains.setup' },
 ];
 
 const EXPLORE: Action[] = [

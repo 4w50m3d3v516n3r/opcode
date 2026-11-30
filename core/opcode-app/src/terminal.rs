@@ -70,6 +70,7 @@ fn utf8_boundary(buf: &[u8]) -> usize {
 }
 
 #[derive(serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct SpawnOptions {
     cols: u16,
     rows: u16,
@@ -78,11 +79,22 @@ pub struct SpawnOptions {
     /// A login shell in the validated MSYS2 environment.
     #[serde(default)]
     msys2: bool,
+    /// Run `shell` (a program) with the active toolchain's variables, so
+    /// MinGW runtime DLLs resolve (run profiles).
+    #[serde(default)]
+    toolchain_env: bool,
+    /// Working directory (default: the workspace root).
+    #[serde(default)]
+    cwd: Option<String>,
+    /// Extra variables (run profiles).
+    #[serde(default)]
+    env: std::collections::BTreeMap<String, String>,
 }
 
 #[tauri::command]
 pub fn terminal_spawn(
     app: AppHandle,
+    state: State<'_, crate::state::AppState>,
     terms: State<'_, Terminals>,
     ws: State<'_, Workspace>,
     toolchains: State<'_, crate::toolchains::Toolchains>,
@@ -94,11 +106,15 @@ pub fn terminal_spawn(
         shell,
         args,
         msys2,
+        toolchain_env,
+        cwd,
+        env,
     } = opts;
+    let arch = crate::toolchains::active_arch(&state);
     // "MSYS2 shell": a login bash in the validated environment (spec section 6).
     let msys2_shell = if msys2 {
         let cfg = toolchains
-            .config()
+            .config_for(&arch)
             .ok_or("no toolchain is configured; run Toolchain Setup first")?;
         let root = cfg
             .environment
@@ -142,8 +158,19 @@ pub fn terminal_spawn(
         });
         c
     };
-    if let Some(root) = ws.root() {
-        cmd.cwd(root);
+    if toolchain_env {
+        for (k, v) in toolchains.variables(&arch).unwrap_or_default() {
+            match v {
+                Some(v) => cmd.env(k, v),
+                None => cmd.env_remove(k),
+            }
+        }
+    }
+    for (k, v) in env {
+        cmd.env(k, v);
+    }
+    if let Some(d) = cwd.map(std::path::PathBuf::from).or_else(|| ws.root()) {
+        cmd.cwd(d);
     }
     cmd.env("TERM_PROGRAM", "Opcode");
     let mut child = pair.slave.spawn_command(cmd).map_err(|e| e.to_string())?;
@@ -154,6 +181,11 @@ pub fn terminal_spawn(
     let id = terms.next.fetch_add(1, Ordering::Relaxed) + 1;
 
     let data_app = app.clone();
+    // When output was last read: ConPTY keeps delivering a program's final
+    // output after the process has exited, so the exit notice waits for it.
+    let started = std::time::Instant::now();
+    let last_read = std::sync::Arc::new(std::sync::atomic::AtomicU64::new(0));
+    let reader_last = last_read.clone();
     std::thread::spawn(move || {
         let mut buf = vec![0u8; 16 * 1024];
         let mut carry: Vec<u8> = Vec::new();
@@ -166,12 +198,23 @@ pub fn terminal_spawn(
                     let text = String::from_utf8_lossy(&carry[..cut]).into_owned();
                     carry.drain(..cut);
                     let _ = data_app.emit(EVT_DATA, json!({ "id": id, "data": text }));
+                    reader_last.store(started.elapsed().as_millis() as u64, Ordering::Relaxed);
                 }
             }
         }
     });
     std::thread::spawn(move || {
         let code = child.wait().ok().map(|s| s.exit_code());
+        let exited = started.elapsed().as_millis() as u64;
+        // Wait until output has been quiet for 150 ms (at most 1 s).
+        loop {
+            let now = started.elapsed().as_millis() as u64;
+            let quiet = now.saturating_sub(last_read.load(Ordering::Relaxed).max(exited));
+            if quiet >= 150 || now - exited >= 1000 {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(30));
+        }
         let _ = app.emit(EVT_EXIT, json!({ "id": id, "code": code }));
     });
 

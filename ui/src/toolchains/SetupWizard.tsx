@@ -1,7 +1,6 @@
 import { createMemo, For, type JSX, Match, onMount, Show, Switch } from 'solid-js';
 import { Icon } from '../ui/Icon.tsx';
-import type { EnvReport, ProbeResult, ToolReport } from './api.ts';
-import { toolchainApi } from './api.ts';
+import { type EnvReport, envArch, type ProbeResult, type ToolReport, toolchainApi } from './api.ts';
 import {
   applyFix,
   detect,
@@ -202,7 +201,10 @@ export function SetupWizard(): JSX.Element {
     if (setup.reports.length === 0 && setup.phase === 'idle') void detect();
   });
   const env = createMemo(() => selectedReport());
-  const probes = createMemo(() => setup.defs.flatMap((d) => d.probes));
+  const probes = createMemo(() => {
+    const arch = envArch(env()?.environment);
+    return setup.defs.flatMap((d) => d.probes).filter((p) => !p.arch?.length || p.arch.includes(arch));
+  });
   const missing = () =>
     env()?.tools.filter((t) => t.state !== 'found' && !setup.skipped.includes(t.id) && t.package) ?? [];
   const status = () => setup.status?.quick.state ?? 'notConfigured';

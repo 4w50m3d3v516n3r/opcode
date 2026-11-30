@@ -1,5 +1,6 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod build;
 mod ipc;
 mod lsp;
 mod plugin_scheme;
@@ -200,6 +201,7 @@ fn main() {
             app.manage(toolchains);
             app.manage(ws);
             app.manage(terminal::Terminals::default());
+            app.manage(build::Build::default());
             app.manage(lsp::LspServers::default());
 
             // Safety net: never leave the user with an invisible window if
@@ -249,6 +251,15 @@ fn main() {
             toolchains::toolchains_validate,
             toolchains::toolchains_install,
             toolchains::toolchains_install_cancel,
+            build::build_info,
+            build::build_run,
+            build::build_cancel,
+            build::build_run_spec,
+            build::build_view,
+            build::build_pe_info,
+            build::templates_list,
+            build::templates_missing_packages,
+            build::templates_create,
         ])
         .run(tauri::generate_context!())
         .expect("error while running Opcode");

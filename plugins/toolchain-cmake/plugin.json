@@ -3,7 +3,7 @@
   "id": "toolchain-cmake",
   "name": "CMake + Ninja",
   "description": "The build system used for every project type (M3): CMake with the Ninja generator, configured for the MinGW-w64 GCC of the selected environment.",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "publisher": "opcode",
   "engine": "^0.2.0",
   "contributes": {
@@ -12,8 +12,19 @@
         "id": "cmake",
         "name": "CMake + Ninja",
         "tools": [
-          { "id": "cmake", "name": "CMake", "exe": "cmake", "minVersion": "3.20", "msys2Package": "{prefix}-cmake" },
-          { "id": "ninja", "name": "Ninja", "exe": "ninja", "msys2Package": "{prefix}-ninja" }
+          {
+            "id": "cmake",
+            "name": "CMake",
+            "exe": "cmake",
+            "minVersion": "3.20",
+            "msys2Package": "{prefix}-cmake"
+          },
+          {
+            "id": "ninja",
+            "name": "Ninja",
+            "exe": "ninja",
+            "msys2Package": "{prefix}-ninja"
+          }
         ],
         "probes": [
           {
@@ -39,20 +50,43 @@
                 ],
                 "timeoutSecs": 120
               },
-              { "run": ["${tool:cmake}", "--build", "build"], "timeoutSecs": 120 },
-              { "run": ["./build/probe.exe"], "expectStdout": "Hello from CMake" }
+              {
+                "run": ["${tool:cmake}", "--build", "build"],
+                "timeoutSecs": 120
+              },
+              {
+                "run": ["./build/probe.exe"],
+                "expectStdout": "Hello from CMake"
+              }
             ],
             "hints": [
               {
                 "pattern": "CMAKE_MAKE_PROGRAM|Ninja",
                 "message": "CMake could not use Ninja. Install Ninja from the same environment.",
-                "fix": { "kind": "installTools", "tools": ["ninja"] }
+                "fix": {
+                  "kind": "installTools",
+                  "tools": ["ninja"]
+                }
               },
               {
                 "pattern": "No CMAKE_C_COMPILER|is not able to compile",
                 "message": "CMake could not compile a test program with this GCC; check the C probe above first."
               }
             ]
+          }
+        ],
+        "cmake": {
+          "CMAKE_MAKE_PROGRAM": "${tool:ninja}"
+        },
+        "problemMatchers": [
+          {
+            "id": "cmake",
+            "regex": "^CMake (Error|Warning)(?: \\(dev\\))? at (.+?):(\\d+) \\((.*)\\):?$",
+            "file": 2,
+            "line": 3,
+            "severity": 1,
+            "message": 4,
+            "source": "cmake"
           }
         ]
       }

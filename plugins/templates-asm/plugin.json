@@ -1,0 +1,187 @@
+{
+  "$schema": "../../plugin-api/schema/plugin.schema.json",
+  "id": "templates-asm",
+  "name": "Assembly Templates",
+  "description": "Project templates for NASM and GAS: x64 and x86 console apps, Win32 GUI apps, mixed C++/assembly with Win64 ABI tests, an inline-assembly playground and a SIMD lab.",
+  "version": "0.1.0",
+  "publisher": "opcode",
+  "engine": "^0.2.0",
+  "contributes": {
+    "templates": [
+      {
+        "id": "nasm-x64-console",
+        "name": "NASM x64 Console App",
+        "category": "Assembly",
+        "description": "NASM x64 program linked with GCC against the UCRT (Win64 ABI: shadow space, alignment).",
+        "dir": "templates/nasm-x64-console",
+        "architectures": ["x64"],
+        "run": [
+          {
+            "name": "{{name}}",
+            "target": "{{name}}"
+          }
+        ],
+        "open": ["src/main.asm"]
+      },
+      {
+        "id": "gas-x64-console",
+        "name": "GAS x64 Console App",
+        "category": "Assembly",
+        "description": "GNU as x64 program in Intel or AT&T syntax with correct .seh_* unwind directives.",
+        "dir": "templates/gas-x64-console",
+        "architectures": ["x64"],
+        "parameters": [
+          {
+            "id": "gasSyntax",
+            "label": "GAS syntax",
+            "type": "enum",
+            "default": "intel",
+            "options": [
+              {
+                "value": "intel",
+                "label": "Intel (.intel_syntax noprefix)"
+              },
+              {
+                "value": "att",
+                "label": "AT&T"
+              }
+            ]
+          }
+        ],
+        "run": [
+          {
+            "name": "{{name}}",
+            "target": "{{name}}"
+          }
+        ],
+        "open": ["src/main.S"]
+      },
+      {
+        "id": "gas-x86-console",
+        "name": "GAS x86 Console App (32-bit)",
+        "category": "Assembly",
+        "description": "32-bit GNU as program (cdecl, Intel or AT&T) for the MINGW32 environment.",
+        "dir": "templates/gas-x86-console",
+        "architectures": ["x86"],
+        "parameters": [
+          {
+            "id": "gasSyntax",
+            "label": "GAS syntax",
+            "type": "enum",
+            "default": "intel",
+            "options": [
+              {
+                "value": "intel",
+                "label": "Intel (.intel_syntax noprefix)"
+              },
+              {
+                "value": "att",
+                "label": "AT&T"
+              }
+            ]
+          }
+        ],
+        "run": [
+          {
+            "name": "{{name}}",
+            "target": "{{name}}"
+          }
+        ],
+        "open": ["src/main.S"]
+      },
+      {
+        "id": "nasm-x86-console",
+        "name": "NASM x86 Console App (32-bit)",
+        "category": "Assembly",
+        "description": "32-bit NASM program (cdecl, -f win32) for the MINGW32 environment.",
+        "dir": "templates/nasm-x86-console",
+        "architectures": ["x86"],
+        "run": [
+          {
+            "name": "{{name}}",
+            "target": "{{name}}"
+          }
+        ],
+        "open": ["src/main.asm"]
+      },
+      {
+        "id": "nasm-x64-gui",
+        "name": "NASM x64 Win32 GUI App",
+        "category": "Assembly",
+        "description": "MessageBox, then a window with a message loop, in NASM x64.",
+        "dir": "templates/nasm-x64-gui",
+        "architectures": ["x64"],
+        "run": [
+          {
+            "name": "{{name}}",
+            "target": "{{name}}"
+          }
+        ],
+        "open": ["src/main.asm"]
+      },
+      {
+        "id": "gas-x64-gui",
+        "name": "GAS x64 Win32 GUI App",
+        "category": "Assembly",
+        "description": "MessageBox, then a window with a message loop, in GAS (Intel syntax, .S with the C preprocessor for Win32 constants).",
+        "dir": "templates/gas-x64-gui",
+        "architectures": ["x64"],
+        "run": [
+          {
+            "name": "{{name}}",
+            "target": "{{name}}"
+          }
+        ],
+        "open": ["src/main.S"]
+      },
+      {
+        "id": "mixed-cpp-asm",
+        "name": "Mixed C++ + Assembly (NASM and GAS)",
+        "category": "Assembly",
+        "description": "A C++ host calling NASM and GAS functions: Win64 ABI (shadow space, alignment, non-volatile registers, unwind data) with unit tests.",
+        "dir": "templates/mixed-cpp-asm",
+        "architectures": ["x64"],
+        "run": [
+          {
+            "name": "Demo",
+            "target": "{{name}}"
+          },
+          {
+            "name": "Unit tests",
+            "target": "{{name}}_tests"
+          }
+        ],
+        "open": ["src/main.cpp", "src/sum.asm", "src/dot.S"]
+      },
+      {
+        "id": "inline-asm-playground",
+        "name": "GCC Inline-Assembly Playground",
+        "category": "Assembly",
+        "description": "C functions with extended asm (constraints, clobbers, named operands), side by side with the generated code.",
+        "dir": "templates/inline-asm-playground",
+        "run": [
+          {
+            "name": "{{name}}",
+            "target": "{{name}}"
+          }
+        ],
+        "open": ["src/playground.c"]
+      },
+      {
+        "id": "simd-lab",
+        "name": "Optimized-Routine Lab (SIMD)",
+        "category": "Assembly",
+        "description": "C reference vs hand-written NASM SSE/AVX dot products, with checks and a benchmark harness.",
+        "dir": "templates/simd-lab",
+        "architectures": ["x64"],
+        "run": [
+          {
+            "name": "Benchmark",
+            "target": "{{name}}"
+          }
+        ],
+        "open": ["src/dot.asm", "src/bench.c"]
+      }
+    ]
+  }
+}

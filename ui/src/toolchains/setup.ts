@@ -82,6 +82,13 @@ export async function initSetup(): Promise<ToolchainStatus> {
   return status;
 }
 
+/** Re-read the status for the active architecture (after the selector changes). */
+export async function refreshStatus(): Promise<void> {
+  try {
+    setState('status', await toolchainApi.status());
+  } catch {}
+}
+
 function onInstallEvent(e: InstallEvent): void {
   if (!state.install) return;
   switch (e.type) {

@@ -108,6 +108,21 @@ impl Environment {
         }
     }
 
+    /// Target architecture: `x64` or `x86`. Standalone folders are recognised
+    /// by their triplet-prefixed compiler (`i686-w64-mingw32-gcc.exe`).
+    pub fn arch(&self) -> &'static str {
+        match &self.kind {
+            EnvKind::Msys2 { subsystem, .. } => subsystem.arch(),
+            EnvKind::Standalone { bin } => {
+                if bin.join("i686-w64-mingw32-gcc.exe").is_file() {
+                    "x86"
+                } else {
+                    "x64"
+                }
+            }
+        }
+    }
+
     pub fn subsystem(&self) -> Option<Subsystem> {
         match &self.kind {
             EnvKind::Msys2 { subsystem, .. } => Some(*subsystem),

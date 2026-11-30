@@ -48,3 +48,13 @@ WITH LLVM-exception), asm-lsp (BSD-2-Clause) and MSYS2 are separate processes an
 are never linked into Opcode (spec §14). Toolchain Setup installs them from
 MSYS2's package repositories (or winget), and the MSYS2 base installer from
 its GitHub release, verified against the published SHA-256 digest.
+
+## Project templates
+
+The template sources in `plugins/templates-c-cpp` and `plugins/templates-asm`
+are written for Opcode (MIT) and become the user's own code. Libraries the
+templates use are not bundled: GoogleTest (BSD-3-Clause), Catch2 (BSL-1.0),
+SDL2 (Zlib), ASIO and Boost (BSL-1.0), CLI11 (BSD-3-Clause), fmt (MIT) and
+spdlog (MIT) come from MSYS2 packages, and Dear ImGui (MIT) is downloaded by
+the SDL2 template's CMake at configure time, pinned to v1.91.9b and its
+SHA-256 (Q28).

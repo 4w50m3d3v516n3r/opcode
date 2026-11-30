@@ -90,7 +90,7 @@ pub async fn lsp_start(
         (root, ov)
     };
     // The validated toolchain wins over the setting for ${msys2Root}.
-    let tc_config = toolchains.config();
+    let tc_config = toolchains.config_or_any(&crate::toolchains::active_arch(&state));
     let msys2_root = tc_config
         .as_ref()
         .and_then(|c| c.environment.msys2_root().map(|r| r.display().to_string()))
@@ -138,7 +138,7 @@ pub async fn lsp_start(
         cwd: root,
         // Servers see the validated toolchain first (clangd --query-driver, asm-lsp).
         env: toolchains
-            .variables()
+            .variables(&crate::toolchains::active_arch(&state))
             .unwrap_or_default()
             .into_iter()
             .filter_map(|(k, v)| v.map(|v| (k, v)))

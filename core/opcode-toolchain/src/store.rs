@@ -10,7 +10,18 @@ use crate::detect::{EnvReport, ToolStatus};
 use crate::env::Environment;
 use crate::probe::{ProbeResult, ProbeStatus};
 
-pub const FORMAT_VERSION: u32 = 1;
+/// v1 held one environment; v2 holds one validated environment per
+/// architecture (Q24). v1 files are migrated on load.
+pub const FORMAT_VERSION: u32 = 2;
+
+/// Architecture (`x64`, `x86`) → its validated configuration.
+pub type Configs = BTreeMap<String, ToolchainConfig>;
+
+#[derive(Serialize, Deserialize)]
+struct FileV2 {
+    version: u32,
+    configs: Configs,
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -126,18 +137,36 @@ pub enum QuickStatus {
     },
 }
 
-pub fn load(path: &Path) -> Option<ToolchainConfig> {
-    let text = std::fs::read_to_string(path).ok()?;
-    let cfg: ToolchainConfig = serde_json::from_str(text.trim_start_matches('\u{feff}')).ok()?;
-    (cfg.version == FORMAT_VERSION).then_some(cfg)
+pub fn load(path: &Path) -> Configs {
+    let Ok(text) = std::fs::read_to_string(path) else {
+        return Configs::new();
+    };
+    let text = text.trim_start_matches('\u{feff}');
+    if let Ok(f) = serde_json::from_str::<FileV2>(text)
+        && f.version == FORMAT_VERSION
+    {
+        return f.configs;
+    }
+    // v1: a single configuration.
+    match serde_json::from_str::<ToolchainConfig>(text) {
+        Ok(mut cfg) if cfg.version == 1 => {
+            cfg.version = FORMAT_VERSION;
+            Configs::from([(cfg.environment.arch().to_string(), cfg)])
+        }
+        _ => Configs::new(),
+    }
 }
 
-pub fn save(path: &Path, cfg: &ToolchainConfig) -> std::io::Result<()> {
+pub fn save(path: &Path, configs: &Configs) -> std::io::Result<()> {
     if let Some(d) = path.parent() {
         std::fs::create_dir_all(d)?;
     }
     let tmp = path.with_extension("json.tmp");
-    std::fs::write(&tmp, serde_json::to_vec_pretty(cfg)?)?;
+    let file = FileV2 {
+        version: FORMAT_VERSION,
+        configs: configs.clone(),
+    };
+    std::fs::write(&tmp, serde_json::to_vec_pretty(&file)?)?;
     std::fs::rename(&tmp, path)
 }
 
@@ -323,8 +352,8 @@ mod tests {
             1,
         );
         let file = dir.join("toolchains.json");
-        save(&file, &cfg).unwrap();
-        let loaded = load(&file).unwrap();
+        save(&file, &Configs::from([("x64".into(), cfg.clone())])).unwrap();
+        let loaded = load(&file).remove("x64").unwrap();
         assert_eq!(quick_check(Some(&loaded)), QuickStatus::Ready);
         std::fs::write(&exe, "version two").unwrap(); // updated tool
         assert_eq!(
@@ -334,5 +363,21 @@ mod tests {
             }
         );
         assert_eq!(quick_check(None), QuickStatus::NotConfigured);
+    }
+
+    #[test]
+    fn migrates_v1_files_by_architecture() {
+        let dir = std::env::temp_dir().join(format!("opcode-store-v1-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let mut cfg = build_config(&report(vec![]), &[], &[], Preferences::default(), 1);
+        cfg.version = 1;
+        let file = dir.join("toolchains.json");
+        std::fs::write(&file, serde_json::to_vec(&cfg).unwrap()).unwrap();
+        let loaded = load(&file);
+        assert_eq!(loaded.keys().collect::<Vec<_>>(), vec!["x64"]);
+        assert_eq!(loaded["x64"].version, FORMAT_VERSION);
+        std::fs::write(&file, "{ not json").unwrap();
+        assert!(load(&file).is_empty());
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

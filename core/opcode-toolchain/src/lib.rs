@@ -42,7 +42,11 @@ pub async fn validate(
     };
     let mut results = Vec::new();
     for tc in defs {
-        for p in &tc.probes {
+        for p in tc
+            .probes
+            .iter()
+            .filter(|p| p.applies_to(report.environment.arch()))
+        {
             let r = probe::run_probe(p, &ctx).await;
             on_result(&r);
             results.push(r);

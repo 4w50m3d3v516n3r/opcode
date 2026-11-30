@@ -1,6 +1,6 @@
 # ADR-009: Toolchains — declarative plugin contributions, executed by the core
 
-Status: Accepted (M2)
+Status: Accepted (M2); §4 amended by ADR-011 (M3): `toolchains.json` v2 keeps one validated environment per architecture.
 
 ## Context
 

@@ -54,7 +54,7 @@ describe('M2 toolchains & setup', { skip: !HAVE_MSYS2 && 'no MSYS2 at C:\\msys64
     assert.equal(nasm.state, 'failed');
     assert.deepEqual(nasm.fix, { kind: 'installTools', tools: ['nasm'] });
     assert.equal(r.config.status, 'incomplete');
-    assert.equal(toolchainsJson().status, 'incomplete', 'saved, but never as ready');
+    assert.equal(toolchainsJson().configs.x64.status, 'incomplete', 'saved, but never as ready');
     await waitUntil(async () => (await attr(d, '[data-toolchain]', 'data-toolchain')) === 'incomplete', {
       message: 'status bar did not show "not ready"',
     });
@@ -102,7 +102,7 @@ describe('M2 toolchains & setup', { skip: !HAVE_MSYS2 && 'no MSYS2 at C:\\msys64
       `probes not passed: ${JSON.stringify(states)}`,
     );
     assert.equal(await attr(d, '[data-result]', 'data-result'), 'ready');
-    assert.equal(toolchainsJson().status, 'ready');
+    assert.equal(toolchainsJson().configs.x64.status, 'ready');
     assert.equal(await attr(d, '[data-toolchain]', 'data-toolchain'), 'ready');
   });
 

@@ -1,4 +1,5 @@
 import { For, type JSX, Show } from 'solid-js';
+import { build, currentProfile } from '../build/build.ts';
 import { run } from '../core/commands.ts';
 import { cancelTask, tasks } from '../core/tasks.ts';
 import { currentTheme } from '../core/theme.ts';
@@ -64,6 +65,32 @@ export function StatusBar(props: { version: string }): JSX.Element {
         <Icon name="chip" size={13} />
         <span>{toolchain().text}</span>
       </button>
+      <Show when={build.info?.runProfiles.length}>
+        <button
+          type="button"
+          class="sb-item"
+          onClick={() => run('build.selectRunProfile')}
+          title="Run profile (Ctrl+F5 runs it)"
+          data-run-profile={currentProfile() ?? ''}
+        >
+          <Icon name="play" size={12} />
+          <span>{currentProfile()}</span>
+        </button>
+      </Show>
+      <Show when={!build.running && build.last}>
+        {(l) => (
+          <button
+            type="button"
+            class={`sb-item ${l().ok ? 'sb-ok' : 'sb-warn'}`}
+            onClick={() => run('build.showLog')}
+            title="Last build (click for the log)"
+            data-build-result={l().ok ? 'ok' : 'failed'}
+          >
+            <Icon name={l().ok ? 'success' : 'error'} size={13} />
+            <span>{l().ok ? 'Build succeeded' : l().cancelled ? 'Build cancelled' : 'Build failed'}</span>
+          </button>
+        )}
+      </Show>
       <For each={tasks}>
         {(t) => (
           <span class="sb-item sb-task" title={t.message ?? t.title}>

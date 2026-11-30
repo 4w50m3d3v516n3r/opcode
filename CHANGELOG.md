@@ -1,5 +1,83 @@
 # Changelog
 
+## M3 — Build & run
+
+CMake/Ninja project model with presets, problem matchers, a structured build
+log, run profiles, assembly/preprocessed/object views, and 21 project
+templates (ADR-011).
+
+**Added**
+
+- `opcode-build`: projects are CMake folders, Makefile folders or single
+  files (quick projects); `opcode.project.json` holds IDE-only metadata (run
+  profiles, GAS syntax). Generated `CMakePresets.json` (`x64-debug` …
+  `x86-minsizerel`) contains no machine paths; Opcode adds a generated
+  toolchain file from the toolchain plugins' declarative `cmake` variables.
+  Targets and executables come from the CMake File API.
+- Build commands on the Command Bus: Configure, Configure (Fresh), Build,
+  Rebuild, Clean, Build Current File Only, Stop, Run, Run Without Building,
+  Select Run Profile (Ctrl+Shift+B, F7, Ctrl+F7, Ctrl+F5, Ctrl+Break). The
+  title-bar configuration × architecture selector drives them; changing the
+  compiler triggers a fresh configure automatically.
+- Problem matchers are plugin contributions (GCC, GNU as, ld, NASM, CMake):
+  Problems panel, squiggles, and build-log lines that open the file at the
+  line. Build log with collapsible per-target sections, a status, Cancel
+  (kills the whole cmake → ninja → gcc tree) and a "Slowest files" view from
+  `.ninja_log`.
+- Runs start in the integrated terminal with the toolchain environment, so
+  MinGW runtime DLLs resolve; profiles can start another profile first (a
+  server before its client). Single files (C, C++, GAS, NASM) build and run
+  without a project, using the plugins' `defaultFlags`.
+- View Assembly Output (Intel/AT&T) with the file's real compile flags and
+  GCC's interleaved source lines: the source cursor highlights the matching
+  instructions, double-clicking an instruction jumps to its source line, debug
+  directives can be hidden, and **Save as GAS file** turns the output into an
+  editable `.s`. View Preprocessed Output; View Object/PE Info (headers,
+  sections, imports, exports, symbols via objdump/nm).
+- New Project (Ctrl+Shift+N): template gallery with parameters; templates
+  name the MSYS2 packages they need and the page installs missing ones through
+  the M2 installer. Templates are plugin contributions rendered by the core.
+- 21 templates. C/C++: console C, console C++23, Win32 GUI C and C++ (windres
+  resources, manifest, per-monitor DPI, dark title bar), Windows service,
+  DLL + test app (`__declspec` or `.def`), static library + GoogleTest/Catch2,
+  COM in-process server, Direct3D 11 starter, SDL2 + Dear ImGui, ASIO echo
+  server/client (Boost.Asio or standalone, C++20 coroutines), CLI11 + fmt +
+  spdlog. Assembly: NASM x64 console, GAS x64 console (Intel/AT&T, `.seh_*`),
+  GAS x86 and NASM x86 consoles, NASM x64 and GAS x64 Win32 GUI apps, mixed
+  C++ + NASM + GAS (Win64 ABI with unit tests, including a C++ exception
+  thrown through hand-written NASM unwind data), inline-assembly playground,
+  SIMD lab (SSE/AVX vs C, benchmark).
+- `toolchains.json` v2: one validated environment per architecture (Q24); the
+  architecture selector picks it for builds, runs, the MSYS2 shell and
+  language servers. x86 probes (GAS and NASM, cdecl) for MINGW32.
+- clangd follows the active configuration (`build/compile_commands.json`) and
+  restarts when it changes.
+
+**Acceptance (this machine)**
+
+| Check                                                                  | Result                                                                                                                                                                                                                                                                       |
+| ---------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Every non-optional template builds and runs, x64 and x86 where offered | **36/36** template × architecture × parameter variants (`cargo test -p opcode-build --test templates -- --ignored`): console output checked, GUI programs open their window(s) and exit cleanly when closed, server + client exchange data, unit tests pass                  |
+| UI path (E2E)                                                          | New Project → build (sections, timings, Build File) → run in terminal → compile error in Problems with click-to-line → Intel/AT&T view and Save as GAS (the saved file assembles and runs) → preprocessed/PE info → x86 build (PE32) → quick NASM project → Makefile project |
+| Cold start < 800 ms                                                    | median **476 ms**, p95 749 ms (release, 10 runs)                                                                                                                                                                                                                             |
+
+**Tests:** 73 Rust (+2 opt-in real-machine tests: toolchain probes, all
+templates), 87 unit, 23 Pester, 33 E2E (M0–M3).
+
+**Found / decided during M3**
+
+- `std::print` needs `libstdc++exp` on MinGW-w64 (GCC 16 still); the C++23
+  template links it.
+- CMake 4 writes `compile_commands.json` `output` as absolute paths; Ninja's
+  targets and `.ninja_log` are relative to the build folder.
+- `winuser.rh` constants carry C suffixes (`0x00C00000L`) that GNU as rejects;
+  the GAS GUI template uses its own preprocessor header.
+- ConPTY delivers a program's last output after the process exit is reported;
+  the terminal now waits for output to settle before printing the exit code.
+- A target with both GAS and NASM sources needs an explicit linker language.
+- Deferred: optional templates (Q26), x86 for package-based templates (Q27),
+  Dear ImGui is fetched at configure time (Q28), service attach profile (Q29).
+
 ## M2 — Toolchains & setup
 
 Detection, the setup wizard, PowerShell installers, validation probes and the

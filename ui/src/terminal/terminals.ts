@@ -79,8 +79,14 @@ async function listen(): Promise<void> {
   });
 }
 
-/** `msys2`: a login shell in the validated MSYS2 environment instead of the user's shell. */
-export async function createTerminal(opts: { msys2?: boolean } = {}): Promise<Session | undefined> {
+export interface TerminalOptions {
+  /** A login shell in the validated MSYS2 environment instead of the user's shell. */
+  msys2?: boolean;
+  /** Start this program instead of a shell (Run), with the toolchain environment. */
+  program?: { path: string; args: string[]; cwd: string; env: Record<string, string>; title: string };
+}
+
+export async function createTerminal(opts: TerminalOptions = {}): Promise<Session | undefined> {
   await listen();
   const element = document.createElement('div');
   element.className = 'terminal-host';
@@ -98,7 +104,13 @@ export async function createTerminal(opts: { msys2?: boolean } = {}): Promise<Se
   const shell = settings.get<string>('terminal.shell')?.trim() || undefined;
   let id: number;
   try {
-    id = await ipc.terminalSpawn(Math.max(term.cols, 20), Math.max(term.rows, 5), shell, undefined, !!opts.msys2);
+    const size = { cols: Math.max(term.cols, 20), rows: Math.max(term.rows, 5) };
+    const p = opts.program;
+    id = await ipc.terminalSpawn(
+      p
+        ? { ...size, shell: p.path, args: p.args, cwd: p.cwd, env: p.env, toolchainEnv: true }
+        : { ...size, shell, msys2: !!opts.msys2 },
+    );
   } catch (e) {
     term.dispose();
     notify({ message: 'Could not start a terminal', detail: String(e), severity: 'error' });
@@ -106,7 +118,7 @@ export async function createTerminal(opts: { msys2?: boolean } = {}): Promise<Se
   }
   term.onData((d) => void ipc.terminalWrite(id, d).catch(() => {}));
   term.onResize(({ cols, rows }) => void ipc.terminalResize(id, cols, rows).catch(() => {}));
-  const title = opts.msys2 ? 'MSYS2' : (shell?.split(/[\\/]/).pop() ?? 'PowerShell');
+  const title = opts.program?.title ?? (opts.msys2 ? 'MSYS2' : (shell?.split(/[\\/]/).pop() ?? 'PowerShell'));
   const s: Session = { id, title, term, fit, element, exited: false };
   sessions.set(id, s);
   setList([...sessions.values()]);

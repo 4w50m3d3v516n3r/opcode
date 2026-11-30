@@ -3,7 +3,11 @@
 A native-feeling Windows IDE for C, C++ and x86/x86-64 assembly (NASM and
 GAS), built on the GNU/MinGW-w64 toolchain. Spec: [`SPEC.md`](SPEC.md).
 
-**Status: Milestone M2 (toolchains & setup) complete.** See [CHANGELOG.md](CHANGELOG.md).
+**Status: Milestone M3 (build & run) complete.** See [CHANGELOG.md](CHANGELOG.md).
+
+**New Project** (Ctrl+Shift+N) creates CMake projects from 21 templates (C,
+C++, NASM and GAS; x64 and x86). Build with Ctrl+Shift+B, run with Ctrl+F5;
+View Assembly Output shows GCC's Intel or AT&T output next to the source.
 
 On first start, **Toolchain Setup** finds or installs MSYS2 with GCC, GDB,
 NASM, CMake, Ninja and clangd, then validates them by building, running and
@@ -26,20 +30,21 @@ npm install
 npm run dev              # app with hot reload (Vite + cargo)
 ```
 
-| Task               | Command                                                                                          |
-| ------------------ | ------------------------------------------------------------------------------------------------ |
-| Lint (Biome + tsc) | `npm run lint`                                                                                   |
-| UI unit tests      | `npm test`                                                                                       |
-| Rust tests         | `npm run test:rust`                                                                              |
-| Release binary     | `npm run build:nobundle` → `target/release/opcode.exe`                                           |
-| Installer (NSIS)   | `npm run build`                                                                                  |
-| E2E                | `cargo install tauri-driver` once, then `npm run test:e2e` (downloads the matching msedgedriver) |
-| Startup benchmark  | `npm run bench:startup` (budget 800 ms)                                                          |
-| License check      | `npm run check:licenses`                                                                         |
-| Bundle plugins     | `npm run build:plugins` (run by dev/build automatically)                                         |
-| Installer tests    | `powershell -NoProfile -Command "Invoke-Pester scripts\setup"`                                   |
-| Real toolchain     | `cargo test -p opcode-toolchain --test real_toolchain -- --ignored --nocapture`                  |
-| Opcode database    | `npm run build:opcode-db` (only when the XED pin changes; output is committed)                   |
+| Task                | Command                                                                                                   |
+| ------------------- | --------------------------------------------------------------------------------------------------------- |
+| Lint (Biome + tsc)  | `npm run lint`                                                                                            |
+| UI unit tests       | `npm test`                                                                                                |
+| Rust tests          | `npm run test:rust`                                                                                       |
+| Release binary      | `npm run build:nobundle` → `target/release/opcode.exe`                                                    |
+| Installer (NSIS)    | `npm run build`                                                                                           |
+| E2E                 | `cargo install tauri-driver` once, then `npm run test:e2e` (downloads the matching msedgedriver)          |
+| Startup benchmark   | `npm run bench:startup` (budget 800 ms)                                                                   |
+| License check       | `npm run check:licenses`                                                                                  |
+| Bundle plugins      | `npm run build:plugins` (run by dev/build automatically)                                                  |
+| Installer tests     | `powershell -NoProfile -Command "Invoke-Pester scripts\setup"`                                            |
+| Real toolchain      | `cargo test -p opcode-toolchain --test real_toolchain -- --ignored --nocapture`                           |
+| Template acceptance | `cargo test -p opcode-build --test templates -- --ignored --nocapture` (every template, arch and variant) |
+| Opcode database     | `npm run build:opcode-db` (only when the XED pin changes; output is committed)                            |
 
 `OPCODE_HOME` points the app at a different profile folder (default
 `%APPDATA%\Opcode`), which tests use to stay isolated.
@@ -50,9 +55,10 @@ npm run dev              # app with hot reload (Vite + cargo)
 core/opcode-core   Rust: command bus, settings, plugin manifests (no Tauri)
 core/opcode-app    Rust: Tauri shell, IPC, opcode-plugin:// scheme
 core/opcode-toolchain  Rust: toolchain detection, probes, toolchains.json
+core/opcode-build  Rust: project model, CMake, build plans, views, templates
 ui/                SolidJS UI: shell, dock, palette, plugin host, setup wizard
 plugin-api/        @opcode/api: typings, manifest schema, worker runtime
-plugins/           bundled plugins (languages, asm-docs, toolchains, themes)
+plugins/           bundled plugins (languages, asm-docs, toolchains, templates, themes)
 scripts/           installers (Install-*.ps1), benchmark, license check
 tests/e2e/         tauri-driver E2E suite
 docs/              architecture, ADRs, open questions

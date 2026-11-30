@@ -2,7 +2,8 @@
 //! Ignored by default (needs an installed toolchain):
 //!   cargo test -p opcode-toolchain --test real_toolchain -- --ignored --nocapture
 //! `OPCODE_TEST_MSYS2_ROOT` restricts detection to one MSYS2 root (used for the
-//! isolated clean-install run).
+//! isolated clean-install run); `OPCODE_TEST_ARCH=x86` validates the MINGW32
+//! environment instead of UCRT64.
 
 use std::path::{Path, PathBuf};
 
@@ -30,7 +31,8 @@ fn bundled_defs() -> Vec<ToolchainDef> {
 #[ignore]
 async fn detects_and_validates_the_installed_toolchain() {
     let defs = bundled_defs();
-    let hints = match std::env::var_os("OPCODE_TEST_MSYS2_ROOT") {
+    let arch = std::env::var("OPCODE_TEST_ARCH").unwrap_or_else(|_| "x64".into());
+    let mut hints = match std::env::var_os("OPCODE_TEST_MSYS2_ROOT") {
         Some(root) => Hints {
             msys2_roots: vec![PathBuf::from(root)],
             search_defaults: false,
@@ -41,7 +43,12 @@ async fn detects_and_validates_the_installed_toolchain() {
             ..Default::default()
         },
     };
-    let reports = detect::detect(&defs, &hints).await;
+    hints.include_x86 = arch == "x86";
+    let reports: Vec<_> = detect::detect(&defs, &hints)
+        .await
+        .into_iter()
+        .filter(|r| r.environment.arch() == arch)
+        .collect();
     assert!(!reports.is_empty(), "no environment found");
     for r in &reports {
         println!(

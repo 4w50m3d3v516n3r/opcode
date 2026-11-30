@@ -13,6 +13,46 @@ pub struct ToolchainDef {
     pub tools: Vec<ToolDef>,
     #[serde(default)]
     pub probes: Vec<ProbeDef>,
+    /// `cmakeToolchainFile()`: CMake variables written into the generated
+    /// toolchain file, e.g. `CMAKE_C_COMPILER: "${tool:gcc}"`. Entries whose
+    /// tools are missing or skipped are left out.
+    #[serde(default)]
+    pub cmake: BTreeMap<String, String>,
+    /// `problemMatchers()`: compiler/assembler/linker output → Problems.
+    #[serde(default)]
+    pub problem_matchers: Vec<ProblemMatcherDef>,
+    /// `defaultFlags(config)`: flags per language (`c`, `cpp`, `gas`, `nasm`,
+    /// `link`) and configuration (`Debug`, `Release`, ...; `*` = all).
+    #[serde(default)]
+    pub default_flags: BTreeMap<String, BTreeMap<String, Vec<String>>>,
+}
+
+/// One line-based problem matcher (spec section 6, "Output & problems").
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ProblemMatcherDef {
+    pub id: String,
+    /// Matched against each output line.
+    pub regex: String,
+    /// Capture group numbers.
+    pub file: usize,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub line: Option<usize>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub column: Option<usize>,
+    /// Group with the severity word (`error`, `warning`, `note`, `fatal error`, ...).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub severity: Option<usize>,
+    /// Used when there is no severity group (or it does not match a known word).
+    #[serde(default = "default_severity")]
+    pub default_severity: String,
+    pub message: usize,
+    /// Shown as the Problems source (`gcc`, `ld`, `nasm`, ...).
+    pub source: String,
+}
+
+fn default_severity() -> String {
+    "error".into()
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -58,6 +98,9 @@ pub struct ProbeDef {
     /// clear reason if one is missing or skipped.
     #[serde(default)]
     pub requires: Vec<String>,
+    /// Architectures (`x64`, `x86`) this probe applies to; empty = all.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub arch: Vec<String>,
     /// Files written into the scratch folder before the steps run.
     #[serde(default)]
     pub files: BTreeMap<String, String>,
@@ -81,6 +124,12 @@ pub struct ProbeStep {
     pub expect_stdout: Option<String>,
     #[serde(default = "default_timeout")]
     pub timeout_secs: u64,
+}
+
+impl ProbeDef {
+    pub fn applies_to(&self, arch: &str) -> bool {
+        self.arch.is_empty() || self.arch.iter().any(|a| a == arch)
+    }
 }
 
 fn default_timeout() -> u64 {

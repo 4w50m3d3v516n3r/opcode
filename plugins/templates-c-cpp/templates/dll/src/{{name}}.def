@@ -1,0 +1,4 @@
+LIBRARY {{name}}
+EXPORTS
+    {{nameIdent}}_add
+    {{nameIdent}}_version

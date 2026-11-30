@@ -40,6 +40,14 @@ const DEFAULT_KEYBINDINGS: Keybinding[] = [
   { key: 'ctrl+k ctrl+m', command: 'editor.changeLanguage', source: 'default' },
   { key: 'shift+alt+f', command: 'editor.action', args: { id: 'editor.action.formatDocument' }, source: 'default' },
   { key: 'ctrl+shift+o', command: 'editor.action', args: { id: 'editor.action.quickOutline' }, source: 'default' },
+  { key: 'ctrl+shift+b', command: 'build.build', source: 'default' },
+  { key: 'f7', command: 'build.build', source: 'default' },
+  { key: 'ctrl+f7', command: 'build.buildFile', source: 'default' },
+  { key: 'ctrl+alt+f7', command: 'build.rebuild', source: 'default' },
+  { key: 'ctrl+break', command: 'build.cancel', source: 'default' },
+  { key: 'ctrl+f5', command: 'build.run', source: 'default' },
+  { key: 'ctrl+shift+f5', command: 'build.runWithoutBuilding', source: 'default' },
+  { key: 'ctrl+shift+n', command: 'project.new', source: 'default' },
 ];
 
 /** Browser shortcuts that must never reach WebView2's default handling. */
@@ -58,6 +66,8 @@ const SWALLOW = new Set([
   'ctrl+j',
   'f3',
   'f7',
+  'ctrl+f5',
+  'ctrl+shift+n',
 ]);
 
 let resolver = new KeybindingResolver(DEFAULT_KEYBINDINGS);

@@ -3,7 +3,7 @@
   "id": "toolchain-nasm",
   "name": "NASM",
   "description": "The Netwide Assembler for win64/win32 objects, linked with GCC. Found in MSYS2, Program Files or the per-user install folder.",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "publisher": "opcode",
   "engine": "^0.2.0",
   "contributes": {
@@ -30,23 +30,74 @@
               "hello.asm": "; Win64: shadow space + 16-byte alignment at the call\ndefault rel\nextern puts\nglobal main\n\nsection .rdata\nmsg: db \"Hello from NASM\", 0\n\nsection .text\nmain:\n    sub rsp, 40\n    lea rcx, [msg]\n    call puts\n    xor eax, eax\n    add rsp, 40\n    ret\n"
             },
             "steps": [
-              { "run": ["${tool:nasm}", "-f", "win64", "hello.asm", "-o", "hello.o"] },
-              { "run": ["${tool:gcc}", "hello.o", "-o", "hello_nasm.exe"] },
-              { "run": ["./hello_nasm.exe"], "expectStdout": "Hello from NASM" }
+              {
+                "run": ["${tool:nasm}", "-f", "win64", "hello.asm", "-o", "hello.o"]
+              },
+              {
+                "run": ["${tool:gcc}", "hello.o", "-o", "hello_nasm.exe"]
+              },
+              {
+                "run": ["./hello_nasm.exe"],
+                "expectStdout": "Hello from NASM"
+              }
             ],
             "hints": [
               {
                 "pattern": "unrecognized output format|unrecognised output format",
                 "message": "This NASM is too old for win64 output. Install NASM 2.15 or newer.",
-                "fix": { "kind": "installTools", "tools": ["nasm"] }
+                "fix": {
+                  "kind": "installTools",
+                  "tools": ["nasm"]
+                }
               },
               {
                 "pattern": "undefined reference to `puts'",
                 "message": "The object did not link against the C runtime; make sure GCC from the same environment is used."
               }
+            ],
+            "arch": ["x64"]
+          },
+          {
+            "id": "nasm-hello-x86",
+            "title": "NASM x86: assemble (win32), link with GCC and run",
+            "arch": ["x86"],
+            "requires": ["nasm", "gcc"],
+            "files": {
+              "hello.asm": "; Win32 cdecl: leading underscores, caller cleans the stack\nextern _puts\nglobal _main\n\nsection .rdata\nmsg: db \"Hello from NASM\", 0\n\nsection .text\n_main:\n    push msg\n    call _puts\n    add esp, 4\n    xor eax, eax\n    ret\n"
+            },
+            "steps": [
+              {
+                "run": ["${tool:nasm}", "-f", "win32", "hello.asm", "-o", "hello.o"]
+              },
+              {
+                "run": ["${tool:gcc}", "hello.o", "-o", "hello_nasm.exe"]
+              },
+              {
+                "run": ["./hello_nasm.exe"],
+                "expectStdout": "Hello from NASM"
+              }
             ]
           }
-        ]
+        ],
+        "cmake": {
+          "CMAKE_ASM_NASM_COMPILER": "${tool:nasm}"
+        },
+        "problemMatchers": [
+          {
+            "id": "nasm",
+            "regex": "^(.+?\\.(?:asm|nasm|inc|mac)):(\\d+): (error|warning|fatal|panic): (.*)$",
+            "file": 1,
+            "line": 2,
+            "severity": 3,
+            "message": 4,
+            "source": "nasm"
+          }
+        ],
+        "defaultFlags": {
+          "nasm": {
+            "*": []
+          }
+        }
       }
     ]
   }

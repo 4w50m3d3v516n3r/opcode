@@ -9,7 +9,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use opcode_toolchain::detect::{self, EnvReport, Hints};
 use opcode_toolchain::model::ToolchainDef;
-use opcode_toolchain::store::{self, ConfigStatus, Preferences, QuickStatus, ToolchainConfig};
+use opcode_toolchain::store::{self, ConfigStatus, Configs, Preferences, ToolchainConfig};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use tauri::{AppHandle, Emitter, Manager, State};
@@ -24,42 +24,74 @@ pub const EVT_STATUS: &str = "toolchains://status";
 pub struct Toolchains {
     pub file: PathBuf,
     pub scripts: PathBuf,
-    config: RwLock<Option<ToolchainConfig>>,
-    quick: RwLock<QuickStatus>,
+    /// One validated configuration per architecture (Q24).
+    configs: RwLock<Configs>,
     reports: Mutex<Vec<EnvReport>>,
     install_pid: Mutex<Option<u32>>,
+}
+
+/// The active target architecture (`build.architecture`, title bar selector).
+pub fn active_arch(state: &AppState) -> String {
+    state
+        .settings
+        .lock()
+        .unwrap()
+        .get("build.architecture")
+        .and_then(|v| v.as_str().map(String::from))
+        .unwrap_or_else(|| "x64".into())
 }
 
 impl Toolchains {
     pub fn load(file: PathBuf, scripts: PathBuf) -> Self {
         let scripts = without_verbatim_prefix(scripts);
-        let config = store::load(&file);
-        let quick = store::quick_check(config.as_ref());
+        let configs = store::load(&file);
         Self {
             file,
             scripts,
-            config: RwLock::new(config),
-            quick: RwLock::new(quick),
+            configs: RwLock::new(configs),
             reports: Mutex::new(Vec::new()),
             install_pid: Mutex::new(None),
         }
     }
 
-    pub fn config(&self) -> Option<ToolchainConfig> {
-        self.config.read().unwrap().clone()
+    pub fn config_for(&self, arch: &str) -> Option<ToolchainConfig> {
+        self.configs.read().unwrap().get(arch).cloned()
+    }
+
+    /// The configuration for `arch`, else any validated one (for services
+    /// such as language servers that work with either).
+    pub fn config_or_any(&self, arch: &str) -> Option<ToolchainConfig> {
+        let c = self.configs.read().unwrap();
+        c.get(arch)
+            .or_else(|| c.get("x64"))
+            .or_else(|| c.values().next())
+            .cloned()
     }
 
     /// Variables for processes that should use the validated toolchain.
-    pub fn variables(&self) -> Option<Vec<(String, Option<String>)>> {
-        let cfg = self.config.read().unwrap();
-        cfg.as_ref()
+    pub fn variables(&self, arch: &str) -> Option<Vec<(String, Option<String>)>> {
+        self.config_or_any(arch)
             .map(|c| c.environment.variables(&c.extra_dirs()))
     }
 
-    fn status_payload(&self) -> Value {
+    pub fn status_payload(&self, arch: &str) -> Value {
+        let configs = self.configs.read().unwrap();
+        let by_arch: serde_json::Map<String, Value> = ["x64", "x86"]
+            .iter()
+            .map(|a| {
+                let c = configs.get(*a);
+                (
+                    (*a).to_string(),
+                    json!({ "quick": store::quick_check(c), "config": c }),
+                )
+            })
+            .collect();
+        let c = configs.get(arch);
         json!({
-            "quick": *self.quick.read().unwrap(),
-            "config": *self.config.read().unwrap(),
+            "arch": arch,
+            "quick": store::quick_check(c),
+            "config": c,
+            "byArch": by_arch,
             "file": self.file,
         })
     }
@@ -87,8 +119,8 @@ fn now_ms() -> u64 {
 }
 
 #[tauri::command]
-pub fn toolchains_status(tc: State<'_, Toolchains>) -> Value {
-    tc.status_payload()
+pub fn toolchains_status(state: State<'_, AppState>, tc: State<'_, Toolchains>) -> Value {
+    tc.status_payload(&active_arch(&state))
 }
 
 /// Definitions (tools and probes) for the wizard's checklist.
@@ -172,8 +204,12 @@ pub async fn toolchains_validate(
         args.preferences.unwrap_or_default(),
         now_ms(),
     );
-    store::save(&tc.file, &cfg)
-        .map_err(|e| format!("could not save {}: {e}", tc.file.display()))?;
+    {
+        let mut configs = tc.configs.write().unwrap();
+        configs.insert(cfg.environment.arch().to_string(), cfg.clone());
+        store::save(&tc.file, &configs)
+            .map_err(|e| format!("could not save {}: {e}", tc.file.display()))?;
+    }
     if cfg.status == ConfigStatus::Ready
         && let Some(root) = cfg.environment.msys2_root()
     {
@@ -184,9 +220,7 @@ pub async fn toolchains_validate(
             .unwrap()
             .set("toolchains.msys2Root", Some(json!(root)));
     }
-    *tc.quick.write().unwrap() = store::quick_check(Some(&cfg));
-    *tc.config.write().unwrap() = Some(cfg.clone());
-    let _ = app.emit(EVT_STATUS, tc.status_payload());
+    let _ = app.emit(EVT_STATUS, tc.status_payload(&active_arch(&state)));
     Ok(json!({ "report": report, "results": results, "config": cfg }))
 }
 

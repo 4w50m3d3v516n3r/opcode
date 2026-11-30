@@ -3,7 +3,7 @@
   "id": "toolchain-gcc",
   "name": "GCC (MinGW-w64)",
   "description": "GCC, G++, GNU binutils (GAS, ld, windres, objdump) and GDB from MSYS2 or a standalone MinGW-w64, with compile/link/run/debug probes for C, C++ and GAS (Intel and AT&T).",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "publisher": "opcode",
   "engine": "^0.2.0",
   "contributes": {
@@ -12,13 +12,63 @@
         "id": "gcc",
         "name": "GCC (MinGW-w64)",
         "tools": [
-          { "id": "gcc", "name": "GCC", "exe": "gcc", "msys2Package": "{prefix}-gcc" },
-          { "id": "g++", "name": "G++", "exe": "g++", "msys2Package": "{prefix}-gcc" },
-          { "id": "as", "name": "GAS (GNU as)", "exe": "as", "msys2Package": "{prefix}-binutils" },
-          { "id": "ld", "name": "GNU ld", "exe": "ld", "msys2Package": "{prefix}-binutils" },
-          { "id": "windres", "name": "windres", "exe": "windres", "msys2Package": "{prefix}-binutils" },
-          { "id": "objdump", "name": "objdump", "exe": "objdump", "msys2Package": "{prefix}-binutils" },
-          { "id": "gdb", "name": "GDB", "exe": "gdb", "minVersion": "14", "msys2Package": "{prefix}-gdb" }
+          {
+            "id": "gcc",
+            "name": "GCC",
+            "exe": "gcc",
+            "msys2Package": "{prefix}-gcc"
+          },
+          {
+            "id": "g++",
+            "name": "G++",
+            "exe": "g++",
+            "msys2Package": "{prefix}-gcc"
+          },
+          {
+            "id": "as",
+            "name": "GAS (GNU as)",
+            "exe": "as",
+            "msys2Package": "{prefix}-binutils"
+          },
+          {
+            "id": "ld",
+            "name": "GNU ld",
+            "exe": "ld",
+            "msys2Package": "{prefix}-binutils"
+          },
+          {
+            "id": "windres",
+            "name": "windres",
+            "exe": "windres",
+            "msys2Package": "{prefix}-binutils"
+          },
+          {
+            "id": "objdump",
+            "name": "objdump",
+            "exe": "objdump",
+            "msys2Package": "{prefix}-binutils"
+          },
+          {
+            "id": "nm",
+            "name": "nm",
+            "exe": "nm",
+            "msys2Package": "{prefix}-binutils",
+            "required": false
+          },
+          {
+            "id": "gdb",
+            "name": "GDB",
+            "exe": "gdb",
+            "minVersion": "14",
+            "msys2Package": "{prefix}-gdb"
+          },
+          {
+            "id": "make",
+            "name": "GNU make",
+            "exe": "mingw32-make",
+            "msys2Package": "{prefix}-make",
+            "required": false
+          }
         ],
         "probes": [
           {
@@ -29,14 +79,22 @@
               "hello.c": "#include <stdio.h>\nint main(void) {\n    puts(\"Hello from C\");\n    return 0;\n}\n"
             },
             "steps": [
-              { "run": ["${tool:gcc}", "-g", "-O0", "hello.c", "-o", "hello_c.exe"] },
-              { "run": ["./hello_c.exe"], "expectStdout": "Hello from C" }
+              {
+                "run": ["${tool:gcc}", "-g", "-O0", "hello.c", "-o", "hello_c.exe"]
+              },
+              {
+                "run": ["./hello_c.exe"],
+                "expectStdout": "Hello from C"
+              }
             ],
             "hints": [
               {
                 "pattern": "cannot find -l|cannot find crt",
                 "message": "GCC is installed but its runtime libraries are missing. Reinstall the GCC package.",
-                "fix": { "kind": "installTools", "tools": ["gcc"] }
+                "fix": {
+                  "kind": "installTools",
+                  "tools": ["gcc"]
+                }
               },
               {
                 "pattern": "Access is denied|Permission denied",
@@ -52,14 +110,22 @@
               "hello.cpp": "#include <iostream>\n#include <string>\n#include <vector>\nint main() {\n    std::vector<std::string> parts{\"Hello\", \"from\", \"C++\"};\n    for (const auto& p : parts) std::cout << p << (&p == &parts.back() ? '\\n' : ' ');\n}\n"
             },
             "steps": [
-              { "run": ["${tool:g++}", "-g", "-O0", "-std=c++20", "hello.cpp", "-o", "hello_cpp.exe"] },
-              { "run": ["./hello_cpp.exe"], "expectStdout": "Hello from C++" }
+              {
+                "run": ["${tool:g++}", "-g", "-O0", "-std=c++20", "hello.cpp", "-o", "hello_cpp.exe"]
+              },
+              {
+                "run": ["./hello_cpp.exe"],
+                "expectStdout": "Hello from C++"
+              }
             ],
             "hints": [
               {
                 "pattern": "libstdc\\+\\+|cannot find -lstdc",
                 "message": "The C++ standard library is missing. Reinstall the GCC package.",
-                "fix": { "kind": "installTools", "tools": ["g++"] }
+                "fix": {
+                  "kind": "installTools",
+                  "tools": ["g++"]
+                }
               }
             ]
           },
@@ -71,9 +137,15 @@
               "hello_intel.S": "#define EXIT_OK 0\n    .intel_syntax noprefix\n    .section .rdata,\"dr\"\nmsg: .asciz \"Hello from GAS (Intel)\"\n    .text\n    .globl main\n    .def main; .scl 2; .type 32; .endef\n    .seh_proc main\nmain:\n    sub rsp, 40\n    .seh_stackalloc 40\n    .seh_endprologue\n    lea rcx, [rip + msg]\n    call puts\n    mov eax, EXIT_OK\n    add rsp, 40\n    ret\n    .seh_endproc\n"
             },
             "steps": [
-              { "run": ["${tool:gcc}", "-g", "hello_intel.S", "-o", "hello_gas_intel.exe"] },
-              { "run": ["./hello_gas_intel.exe"], "expectStdout": "Hello from GAS (Intel)" }
-            ]
+              {
+                "run": ["${tool:gcc}", "-g", "hello_intel.S", "-o", "hello_gas_intel.exe"]
+              },
+              {
+                "run": ["./hello_gas_intel.exe"],
+                "expectStdout": "Hello from GAS (Intel)"
+              }
+            ],
+            "arch": ["x64"]
           },
           {
             "id": "gas-att",
@@ -83,8 +155,50 @@
               "hello_att.s": "    .section .rdata,\"dr\"\nmsg: .asciz \"Hello from GAS (AT&T)\"\n    .text\n    .globl main\n    .def main; .scl 2; .type 32; .endef\n    .seh_proc main\nmain:\n    subq $40, %rsp\n    .seh_stackalloc 40\n    .seh_endprologue\n    leaq msg(%rip), %rcx\n    call puts\n    xorl %eax, %eax\n    addq $40, %rsp\n    ret\n    .seh_endproc\n"
             },
             "steps": [
-              { "run": ["${tool:gcc}", "-g", "hello_att.s", "-o", "hello_gas_att.exe"] },
-              { "run": ["./hello_gas_att.exe"], "expectStdout": "Hello from GAS (AT&T)" }
+              {
+                "run": ["${tool:gcc}", "-g", "hello_att.s", "-o", "hello_gas_att.exe"]
+              },
+              {
+                "run": ["./hello_gas_att.exe"],
+                "expectStdout": "Hello from GAS (AT&T)"
+              }
+            ],
+            "arch": ["x64"]
+          },
+          {
+            "id": "gas-intel-x86",
+            "title": "GAS x86, Intel syntax (.S via the C preprocessor)",
+            "arch": ["x86"],
+            "requires": ["gcc", "as"],
+            "files": {
+              "hello_intel.S": "#define EXIT_OK 0\n    .intel_syntax noprefix\n    .section .rdata,\"dr\"\nmsg: .asciz \"Hello from GAS (Intel)\"\n    .text\n    .globl _main\n    .def _main; .scl 2; .type 32; .endef\n_main:\n    push ebp\n    mov ebp, esp\n    and esp, -16\n    sub esp, 16\n    mov dword ptr [esp], offset msg\n    call _puts\n    mov eax, EXIT_OK\n    leave\n    ret\n"
+            },
+            "steps": [
+              {
+                "run": ["${tool:gcc}", "-g", "hello_intel.S", "-o", "hello_gas_intel.exe"]
+              },
+              {
+                "run": ["./hello_gas_intel.exe"],
+                "expectStdout": "Hello from GAS (Intel)"
+              }
+            ]
+          },
+          {
+            "id": "gas-att-x86",
+            "title": "GAS x86, AT&T syntax (.s)",
+            "arch": ["x86"],
+            "requires": ["gcc", "as"],
+            "files": {
+              "hello_att.s": "    .section .rdata,\"dr\"\nmsg: .asciz \"Hello from GAS (AT&T)\"\n    .text\n    .globl _main\n    .def _main; .scl 2; .type 32; .endef\n_main:\n    pushl %ebp\n    movl %esp, %ebp\n    andl $-16, %esp\n    subl $16, %esp\n    movl $msg, (%esp)\n    call _puts\n    xorl %eax, %eax\n    leave\n    ret\n"
+            },
+            "steps": [
+              {
+                "run": ["${tool:gcc}", "-g", "hello_att.s", "-o", "hello_gas_att.exe"]
+              },
+              {
+                "run": ["./hello_gas_att.exe"],
+                "expectStdout": "Hello from GAS (AT&T)"
+              }
             ]
           },
           {
@@ -95,7 +209,9 @@
               "dbg.c": "#include <stdio.h>\nint main(void) {\n    int answer = 42;\n    printf(\"%d\\n\", answer);\n    return 0;\n}\n"
             },
             "steps": [
-              { "run": ["${tool:gcc}", "-g", "-O0", "dbg.c", "-o", "dbg.exe"] },
+              {
+                "run": ["${tool:gcc}", "-g", "-O0", "dbg.c", "-o", "dbg.exe"]
+              },
               {
                 "run": [
                   "${tool:gdb}",
@@ -118,7 +234,10 @@
               {
                 "pattern": "Python|python",
                 "message": "This GDB cannot load its Python support (needed for DAP). Reinstall the GDB package.",
-                "fix": { "kind": "installTools", "tools": ["gdb"] }
+                "fix": {
+                  "kind": "installTools",
+                  "tools": ["gdb"]
+                }
               }
             ]
           },
@@ -128,7 +247,72 @@
             "requires": ["gdb"],
             "builtin": "dap-handshake"
           }
-        ]
+        ],
+        "cmake": {
+          "CMAKE_C_COMPILER": "${tool:gcc}",
+          "CMAKE_CXX_COMPILER": "${tool:g++}",
+          "CMAKE_ASM_COMPILER": "${tool:gcc}",
+          "CMAKE_RC_COMPILER": "${tool:windres}"
+        },
+        "problemMatchers": [
+          {
+            "id": "gcc",
+            "regex": "^(.+?):(\\d+):(\\d+): (fatal error|error|warning|note): (.*)$",
+            "file": 1,
+            "line": 2,
+            "column": 3,
+            "severity": 4,
+            "message": 5,
+            "source": "gcc"
+          },
+          {
+            "id": "gas",
+            "regex": "^(.+?\\.(?:s|S|sx|asm)):(\\d+): (Error|Warning|Fatal error|Assembler messages): (.*)$",
+            "file": 1,
+            "line": 2,
+            "severity": 3,
+            "message": 4,
+            "source": "as"
+          },
+          {
+            "id": "ld-line",
+            "regex": "^(?:.*?ld(?:\\.exe)?: )?(.+?\\.(?:c|cc|cpp|cxx|h|hpp|s|S|asm)):(\\d+):\\(.*?\\): (.*)$",
+            "file": 1,
+            "line": 2,
+            "message": 3,
+            "source": "ld"
+          },
+          {
+            "id": "ld-object",
+            "regex": "^(?:.*?ld(?:\\.exe)?: )(.+?\\.(?:o|obj)):(?:[^:]*:)?\\(.*?\\): (.*)$",
+            "file": 1,
+            "message": 2,
+            "source": "ld"
+          }
+        ],
+        "defaultFlags": {
+          "c": {
+            "Debug": ["-g3", "-O0"],
+            "Release": ["-O2", "-DNDEBUG"],
+            "RelWithDebInfo": ["-O2", "-g", "-DNDEBUG"],
+            "MinSizeRel": ["-Os", "-DNDEBUG"],
+            "*": ["-Wall", "-Wextra", "-std=c17"]
+          },
+          "cpp": {
+            "Debug": ["-g3", "-O0"],
+            "Release": ["-O2", "-DNDEBUG"],
+            "RelWithDebInfo": ["-O2", "-g", "-DNDEBUG"],
+            "MinSizeRel": ["-Os", "-DNDEBUG"],
+            "*": ["-Wall", "-Wextra", "-std=c++23"]
+          },
+          "gas": {
+            "Debug": ["-g"],
+            "RelWithDebInfo": ["-g"]
+          },
+          "link": {
+            "*": []
+          }
+        }
       }
     ]
   }

@@ -2715,6 +2715,7 @@ name = "opcode-app"
 version = "0.1.0"
 dependencies = [
  "notify",
+ "opcode-build",
  "opcode-core",
  "opcode-lsp-host",
  "opcode-toolchain",
@@ -2726,6 +2727,17 @@ dependencies = [
  "tauri-plugin-dialog",
  "tokio",
  "trash",
+]
+
+[[package]]
+name = "opcode-build"
+version = "0.1.0"
+dependencies = [
+ "opcode-toolchain",
+ "regex",
+ "serde",
+ "serde_json",
+ "tokio",
 ]
 
 [[package]]

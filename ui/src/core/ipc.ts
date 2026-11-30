@@ -77,6 +77,20 @@ export interface SearchSummary {
   cancelled: boolean;
 }
 
+export interface TerminalSpawnOptions {
+  cols: number;
+  rows: number;
+  /** Shell or program; default: the user's shell. */
+  shell?: string;
+  args?: string[];
+  /** Login shell in the validated MSYS2 environment. */
+  msys2?: boolean;
+  /** Run with the active toolchain's variables (run profiles). */
+  toolchainEnv?: boolean;
+  cwd?: string;
+  env?: Record<string, string>;
+}
+
 export const ipc = {
   workspaceOpen: (path: string) => invoke<WorkspaceInfo>('workspace_open', { path }),
   fsList: (path: string) => invoke<FsEntry[]>('fs_list', { path }),
@@ -88,8 +102,10 @@ export const ipc = {
   fsWalk: (limit?: number) => invoke<string[]>('fs_walk', { limit: limit ?? null }),
   searchStart: (query: SearchQuery, max?: number) => invoke<number>('search_start', { query, max: max ?? null }),
   searchCancel: (id: number) => invoke<void>('search_cancel', { id }),
-  terminalSpawn: (cols: number, rows: number, shell?: string, args?: string[], msys2 = false) =>
-    invoke<number>('terminal_spawn', { opts: { cols, rows, shell: shell ?? null, args: args ?? null, msys2 } }),
+  terminalSpawn: (opts: TerminalSpawnOptions) =>
+    invoke<number>('terminal_spawn', {
+      opts: { ...opts, shell: opts.shell ?? null, args: opts.args ?? null, cwd: opts.cwd ?? null },
+    }),
   terminalWrite: (id: number, data: string) => invoke<void>('terminal_write', { id, data }),
   terminalResize: (id: number, cols: number, rows: number) => invoke<void>('terminal_resize', { id, cols, rows }),
   terminalKill: (id: number) => invoke<void>('terminal_kill', { id }),

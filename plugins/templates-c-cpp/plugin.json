@@ -1,0 +1,351 @@
+{
+  "$schema": "../../plugin-api/schema/plugin.schema.json",
+  "id": "templates-c-cpp",
+  "name": "C/C++ Templates",
+  "description": "Project templates for C and C++: console, Win32 GUI, service, DLL, library + tests, COM, Direct3D 11, SDL2 + Dear ImGui, ASIO and a modern CLI starter.",
+  "version": "0.1.0",
+  "publisher": "opcode",
+  "engine": "^0.2.0",
+  "contributes": {
+    "templates": [
+      {
+        "id": "console-c",
+        "name": "Console App (C)",
+        "category": "C/C++",
+        "description": "A C17 console program.",
+        "dir": "templates/console-c",
+        "parameters": [
+          {
+            "id": "staticRuntime",
+            "label": "Link the GCC runtime statically (no MinGW DLLs next to the program)",
+            "type": "boolean",
+            "default": false
+          }
+        ],
+        "run": [
+          {
+            "name": "{{name}}",
+            "target": "{{name}}"
+          }
+        ],
+        "open": ["src/main.c"]
+      },
+      {
+        "id": "console-cpp",
+        "name": "Console App (C++23)",
+        "category": "C/C++",
+        "description": "A C++23 console program with std::print and ranges.",
+        "dir": "templates/console-cpp",
+        "parameters": [
+          {
+            "id": "staticRuntime",
+            "label": "Link the GCC runtime statically (no MinGW DLLs next to the program)",
+            "type": "boolean",
+            "default": false
+          }
+        ],
+        "run": [
+          {
+            "name": "{{name}}",
+            "target": "{{name}}"
+          }
+        ],
+        "open": ["src/main.cpp"]
+      },
+      {
+        "id": "win32-gui-c",
+        "name": "Win32 GUI App (C)",
+        "category": "C/C++",
+        "description": "A window with windres resources, an application manifest, DPI awareness and a dark-mode title bar.",
+        "dir": "templates/win32-gui-c",
+        "parameters": [
+          {
+            "id": "unicode",
+            "label": "Unicode (UTF-16 Windows APIs)",
+            "type": "boolean",
+            "default": true
+          },
+          {
+            "id": "staticRuntime",
+            "label": "Link the GCC runtime statically (no MinGW DLLs next to the program)",
+            "type": "boolean",
+            "default": false
+          }
+        ],
+        "run": [
+          {
+            "name": "{{name}}",
+            "target": "{{name}}"
+          }
+        ],
+        "open": ["src/main.c"]
+      },
+      {
+        "id": "win32-gui-cpp",
+        "name": "Win32 GUI App (C++)",
+        "category": "C/C++",
+        "description": "A C++ window class with windres resources, an application manifest, DPI awareness and a dark-mode title bar.",
+        "dir": "templates/win32-gui-cpp",
+        "parameters": [
+          {
+            "id": "unicode",
+            "label": "Unicode (UTF-16 Windows APIs)",
+            "type": "boolean",
+            "default": true
+          },
+          {
+            "id": "staticRuntime",
+            "label": "Link the GCC runtime statically (no MinGW DLLs next to the program)",
+            "type": "boolean",
+            "default": false
+          }
+        ],
+        "run": [
+          {
+            "name": "{{name}}",
+            "target": "{{name}}"
+          }
+        ],
+        "open": ["src/main.cpp"]
+      },
+      {
+        "id": "windows-service",
+        "name": "Windows Service (C++)",
+        "category": "C/C++",
+        "description": "Install/uninstall/start/stop, a service control handler, event-log logging and a console mode for debugging.",
+        "dir": "templates/windows-service",
+        "parameters": [
+          {
+            "id": "staticRuntime",
+            "label": "Link the GCC runtime statically (no MinGW DLLs next to the program)",
+            "type": "boolean",
+            "default": false
+          }
+        ],
+        "run": [
+          {
+            "name": "Run in console (one tick)",
+            "target": "{{name}}",
+            "args": ["--console", "--once"]
+          },
+          {
+            "name": "Run in console",
+            "target": "{{name}}",
+            "args": ["--console"]
+          }
+        ],
+        "open": ["src/service.cpp"]
+      },
+      {
+        "id": "dll",
+        "name": "DLL + Test App (C)",
+        "category": "C/C++",
+        "description": "A DLL with __declspec(dllexport) or a .def file, plus a consumer test program.",
+        "dir": "templates/dll",
+        "parameters": [
+          {
+            "id": "exports",
+            "label": "Exports",
+            "type": "enum",
+            "default": "declspec",
+            "options": [
+              {
+                "value": "declspec",
+                "label": "__declspec(dllexport) in the source"
+              },
+              {
+                "value": "def",
+                "label": "A .def file"
+              }
+            ]
+          },
+          {
+            "id": "staticRuntime",
+            "label": "Link libgcc statically",
+            "type": "boolean",
+            "default": false
+          }
+        ],
+        "files": [
+          {
+            "path": "src/{{name}}.def",
+            "when": "exports=def"
+          }
+        ],
+        "run": [
+          {
+            "name": "Test program",
+            "target": "{{name}}_test"
+          }
+        ],
+        "open": ["src/{{name}}.c", "include/{{name}}.h"]
+      },
+      {
+        "id": "static-lib-tests",
+        "name": "Static Library + Tests (C++)",
+        "category": "C/C++",
+        "description": "A static library with a GoogleTest or Catch2 test project.",
+        "dir": "templates/static-lib-tests",
+        "architectures": ["x64"],
+        "parameters": [
+          {
+            "id": "framework",
+            "label": "Test framework",
+            "type": "enum",
+            "default": "gtest",
+            "options": [
+              {
+                "value": "gtest",
+                "label": "GoogleTest"
+              },
+              {
+                "value": "catch2",
+                "label": "Catch2 3"
+              }
+            ]
+          }
+        ],
+        "packages": [
+          {
+            "name": "{prefix}-gtest",
+            "when": "framework=gtest"
+          },
+          {
+            "name": "{prefix}-catch",
+            "when": "framework=catch2"
+          }
+        ],
+        "run": [
+          {
+            "name": "Unit tests",
+            "target": "{{name}}_tests"
+          }
+        ],
+        "open": ["src/stats.cpp", "tests/test_stats.cpp"]
+      },
+      {
+        "id": "com-server",
+        "name": "COM In-Process Server (C++)",
+        "category": "C/C++",
+        "description": "A minimal COM DLL with a class factory and per-user registration, plus a client.",
+        "dir": "templates/com-server",
+        "run": [
+          {
+            "name": "Client",
+            "target": "{{name}}_client"
+          }
+        ],
+        "open": ["src/server.cpp", "include/greeter.h"]
+      },
+      {
+        "id": "direct3d11",
+        "name": "Direct3D 11 Starter (C++)",
+        "category": "C/C++",
+        "description": "A Direct3D 11 device, flip-model swap chain and runtime-compiled HLSL drawing a triangle (mingw-w64 headers).",
+        "dir": "templates/direct3d11",
+        "parameters": [
+          {
+            "id": "staticRuntime",
+            "label": "Link the GCC runtime statically (no MinGW DLLs next to the program)",
+            "type": "boolean",
+            "default": false
+          }
+        ],
+        "run": [
+          {
+            "name": "{{name}}",
+            "target": "{{name}}"
+          }
+        ],
+        "open": ["src/main.cpp"]
+      },
+      {
+        "id": "sdl2-imgui",
+        "name": "SDL2 + Dear ImGui Tool App (C++)",
+        "category": "C/C++",
+        "description": "An immediate-mode tool UI on SDL2 (MSYS2) and Dear ImGui (fetched by CMake, pinned).",
+        "dir": "templates/sdl2-imgui",
+        "architectures": ["x64"],
+        "packages": ["{prefix}-SDL2"],
+        "run": [
+          {
+            "name": "{{name}}",
+            "target": "{{name}}"
+          }
+        ],
+        "open": ["src/main.cpp"]
+      },
+      {
+        "id": "asio-echo",
+        "name": "ASIO Echo Server + Client (C++)",
+        "category": "C/C++",
+        "description": "An async TCP echo server and client with C++20 coroutines, on Boost.Asio or standalone ASIO.",
+        "dir": "templates/asio-echo",
+        "architectures": ["x64"],
+        "parameters": [
+          {
+            "id": "asio",
+            "label": "ASIO flavour",
+            "type": "enum",
+            "default": "standalone",
+            "options": [
+              {
+                "value": "standalone",
+                "label": "Standalone ASIO"
+              },
+              {
+                "value": "boost",
+                "label": "Boost.Asio"
+              }
+            ]
+          },
+          {
+            "id": "port",
+            "label": "Port",
+            "type": "string",
+            "default": "55555"
+          }
+        ],
+        "packages": [
+          {
+            "name": "{prefix}-asio",
+            "when": "asio=standalone"
+          },
+          {
+            "name": "{prefix}-boost",
+            "when": "asio=boost"
+          }
+        ],
+        "run": [
+          {
+            "name": "Server",
+            "target": "{{name}}_server"
+          },
+          {
+            "name": "Client",
+            "target": "{{name}}_client",
+            "before": "Server"
+          }
+        ],
+        "open": ["src/server.cpp", "src/client.cpp"]
+      },
+      {
+        "id": "modern-cli",
+        "name": "Modern CLI Tool: CLI11 + fmt + spdlog (C++)",
+        "category": "C/C++",
+        "description": "A console tool with CLI11 argument parsing, fmt formatting and spdlog logging.",
+        "dir": "templates/modern-cli",
+        "architectures": ["x64"],
+        "packages": ["{prefix}-cli11", "{prefix}-fmt", "{prefix}-spdlog"],
+        "run": [
+          {
+            "name": "{{name}}",
+            "target": "{{name}}",
+            "args": ["--name", "Opcode", "--repeat", "2"]
+          }
+        ],
+        "open": ["src/main.cpp"]
+      }
+    ]
+  }
+}
