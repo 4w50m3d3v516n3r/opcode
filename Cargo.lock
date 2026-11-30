@@ -2718,6 +2718,7 @@ dependencies = [
  "opcode-build",
  "opcode-core",
  "opcode-lsp-host",
+ "opcode-nasm-dwarf",
  "opcode-toolchain",
  "portable-pty",
  "serde",
@@ -2764,6 +2765,10 @@ dependencies = [
  "serde_json",
  "tokio",
 ]
+
+[[package]]
+name = "opcode-nasm-dwarf"
+version = "0.1.0"
 
 [[package]]
 name = "opcode-toolchain"

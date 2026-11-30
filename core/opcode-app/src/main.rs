@@ -157,7 +157,27 @@ fn register_core_commands(app: &AppHandle, state: &AppState) {
     .expect("core command ids are unique");
 }
 
+/// `opcode.exe --nasm-dwarf <object>...`: the build step that adds DWARF
+/// line tables to NASM objects (ADR-010). Runs before any UI starts.
+fn nasm_dwarf_cli() -> Option<i32> {
+    let mut args = std::env::args().skip(1);
+    if args.next().as_deref() != Some("--nasm-dwarf") {
+        return None;
+    }
+    let mut code = 0;
+    for obj in args {
+        if let Err(e) = opcode_nasm_dwarf::convert_file(std::path::Path::new(&obj), None) {
+            eprintln!("{obj}: error: {e}");
+            code = 1;
+        }
+    }
+    Some(code)
+}
+
 fn main() {
+    if let Some(code) = nasm_dwarf_cli() {
+        std::process::exit(code);
+    }
     let started = Instant::now();
     let bench = bench_arg(started);
 

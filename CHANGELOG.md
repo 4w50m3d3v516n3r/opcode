@@ -1,5 +1,28 @@
 # Changelog
 
+## Unreleased — NASM source-level debug info (M4 groundwork, ADR-010)
+
+Decision on Q23: Opcode generates the DWARF that NASM cannot emit for Windows.
+
+**Added**
+
+- `opcode-nasm-dwarf`: reads NASM's CodeView line tables (`-g -F cv8`, exact
+  for `%include` files and macro expansions) and writes DWARF 4 into the same
+  COFF object (x64 and x86): line program, a compile unit, and a function per
+  code label (NASM's local labels stay in their function). The CodeView
+  sections are dropped at link time; running it twice changes nothing.
+- Builds use it automatically: CMake projects in Debug and RelWithDebInfo
+  (through the generated toolchain file) and quick NASM builds run
+  `opcode.exe --nasm-dwarf` after NASM. Release builds and builds outside
+  Opcode are unchanged.
+- NASM `%include` now resolves next to the source in quick builds and NASM
+  templates (NASM itself searches the build folder).
+
+**Verified:** GDB stops on NASM lines, steps into NASM functions, through
+`%include`d macros and back, and shows correct backtraces, on x64 and x86;
+in the mixed C++/NASM/GAS template GDB steps from C++ into NASM and `finish`
+returns to C++. Every NASM template built in Debug carries the debug info.
+
 ## M3 — Build & run
 
 CMake/Ninja project model with presets, problem matchers, a structured build

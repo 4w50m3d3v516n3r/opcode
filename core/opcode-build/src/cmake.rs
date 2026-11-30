@@ -65,7 +65,11 @@ pub fn preset_names(root: &Path) -> Vec<String> {
 /// The toolchain file for one validated environment (`cmakeToolchainFile()`):
 /// every plugin `cmake` variable whose tools are available. CMake wants
 /// forward slashes.
-pub fn toolchain_file(defs: &[ToolchainDef], cfg: &ToolchainConfig) -> String {
+pub fn toolchain_file(
+    defs: &[ToolchainDef],
+    cfg: &ToolchainConfig,
+    dwarf: Option<&DwarfTool>,
+) -> String {
     let tools = cfg.tool_paths();
     let mut vars: BTreeMap<&str, String> = BTreeMap::new();
     for def in defs {
@@ -93,7 +97,34 @@ pub fn toolchain_file(defs: &[ToolchainDef], cfg: &ToolchainConfig) -> String {
     for (k, v) in vars {
         out.push_str(&format!("set({k} \"{v}\" CACHE FILEPATH \"\" FORCE)\n"));
     }
+    // NASM source-level debugging (ADR-010): CodeView line info, converted to
+    // DWARF right after assembling, in the configurations with debug info.
+    if let Some(tool) = dwarf.filter(|_| tools.contains_key("nasm")) {
+        let format = if cfg.environment.arch() == "x86" {
+            "win32"
+        } else {
+            "win64"
+        };
+        let program = tool.program.display().to_string().replace('\\', "/");
+        let mut convert = format!("\\\"{program}\\\"");
+        for a in &tool.args {
+            convert.push(' ');
+            convert.push_str(a);
+        }
+        convert.push_str(" <OBJECT>");
+        out.push_str(&format!(
+            "if(CMAKE_BUILD_TYPE MATCHES \"^(Debug|RelWithDebInfo)$\")\n  set(CMAKE_ASM_NASM_COMPILE_OBJECT\n    \"<CMAKE_ASM_NASM_COMPILER> <DEFINES> <INCLUDES> <FLAGS> -f {format} -g -F cv8 -o <OBJECT> <SOURCE>\"\n    \"{convert}\")\nendif()\n"
+        ));
+    }
     out
+}
+
+/// The program that adds DWARF to NASM objects (`opcode.exe --nasm-dwarf`
+/// inside the IDE, `opcode-nasm-dwarf.exe` in tests).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DwarfTool {
+    pub program: PathBuf,
+    pub args: Vec<String>,
 }
 
 #[derive(Debug, Clone)]
@@ -364,7 +395,7 @@ mod tests {
             }
         }))
         .unwrap();
-        let f = toolchain_file(&[def], &cfg());
+        let f = toolchain_file(std::slice::from_ref(&def), &cfg(), None);
         assert!(
             f.contains(
                 r#"set(CMAKE_C_COMPILER "C:/msys64/ucrt64/bin/gcc.exe" CACHE FILEPATH "" FORCE)"#
@@ -373,6 +404,34 @@ mod tests {
         );
         assert!(f.contains("CMAKE_MAKE_PROGRAM"));
         assert!(!f.contains("NASM"), "nasm is not available");
+
+        // With NASM: CodeView in debug configurations, then the DWARF step.
+        let mut with_nasm = cfg();
+        with_nasm.tools.insert(
+            "nasm".into(),
+            ToolEntry {
+                path: PathBuf::from(r"C:\msys64\ucrt64\bin\nasm.exe"),
+                version: None,
+                fingerprint: None,
+            },
+        );
+        let tool = DwarfTool {
+            program: PathBuf::from(r"C:\Program Files\Opcode\opcode.exe"),
+            args: vec!["--nasm-dwarf".into()],
+        };
+        let f = toolchain_file(std::slice::from_ref(&def), &with_nasm, Some(&tool));
+        assert!(
+            f.contains("CMAKE_ASM_NASM_COMPILER \"C:/msys64/ucrt64/bin/nasm.exe\""),
+            "{f}"
+        );
+        assert!(f.contains("-f win64 -g -F cv8 -o <OBJECT> <SOURCE>"), "{f}");
+        assert!(
+            f.contains(r#""\"C:/Program Files/Opcode/opcode.exe\" --nasm-dwarf <OBJECT>""#),
+            "{f}"
+        );
+        assert!(f.contains("^(Debug|RelWithDebInfo)$"));
+        // Without NASM there is no rule.
+        assert!(!toolchain_file(&[def], &cfg(), Some(&tool)).contains("COMPILE_OBJECT"));
     }
 
     #[test]

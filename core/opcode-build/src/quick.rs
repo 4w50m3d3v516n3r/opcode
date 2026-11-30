@@ -89,6 +89,7 @@ pub fn plan(
     config: &str,
     defs: &[ToolchainDef],
     cfg: &ToolchainConfig,
+    dwarf: Option<&crate::cmake::DwarfTool>,
 ) -> Result<QuickPlan, String> {
     let lang = Lang::of(file).ok_or_else(|| {
         format!(
@@ -140,6 +141,15 @@ pub fn plan(
                 if arch == "x86" { "win32" } else { "win64" }.into(),
             ];
             args.extend(default_flags(defs, "nasm", config));
+            // %include resolves next to the source, as users expect.
+            if let Some(parent) = file.parent() {
+                args.push(format!("-I{}\\", parent.display()));
+            }
+            let debug = matches!(config, "Debug" | "RelWithDebInfo");
+            let dwarf = dwarf.filter(|_| debug);
+            if dwarf.is_some() {
+                args.extend(["-g".into(), "-F".into(), "cv8".into()]);
+            }
             args.extend([src, "-o".into(), obj.clone()]);
             compile = vec![];
             steps.push(Step {
@@ -148,6 +158,15 @@ pub fn plan(
                 args,
                 cwd: dir.clone(),
             });
+            if let Some(t) = dwarf {
+                // NASM source-level debug info for GDB (ADR-010).
+                steps.push(Step {
+                    title: format!("Debug info for {stem}"),
+                    program: t.program.clone(),
+                    args: t.args.iter().cloned().chain([obj.clone()]).collect(),
+                    cwd: dir.clone(),
+                });
+            }
             let mut largs = vec![obj, "-o".into(), out];
             largs.extend(link);
             steps.push(Step {
@@ -219,6 +238,7 @@ mod tests {
             "Debug",
             &defs(),
             &cfg(Subsystem::Ucrt64),
+            None,
         )
         .unwrap();
         assert_eq!(p.steps.len(), 1);
@@ -233,6 +253,7 @@ mod tests {
             "Release",
             &defs(),
             &cfg(Subsystem::Ucrt64),
+            None,
         )
         .unwrap();
         assert_eq!(p.steps[0].program, PathBuf::from(r"C:\m\g++.exe"));
@@ -245,10 +266,48 @@ mod tests {
             "Debug",
             &defs(),
             &cfg(Subsystem::Mingw32),
+            None,
         )
         .unwrap();
         assert_eq!(p.steps.len(), 2);
         assert_eq!(p.steps[0].args[..2], ["-f", "win32"]);
+        assert!(
+            p.steps[0].args.contains(&r"-IC:\w\".to_string()),
+            "%include next to the source"
+        );
+
+        // Debug + converter: CodeView, then the DWARF step, then the link.
+        let tool = crate::cmake::DwarfTool {
+            program: PathBuf::from(r"C:\o\opcode.exe"),
+            args: vec!["--nasm-dwarf".into()],
+        };
+        let asm = Path::new(r"C:\w\boot.asm");
+        let p = plan(
+            asm,
+            base,
+            "x64",
+            "Debug",
+            &defs(),
+            &cfg(Subsystem::Ucrt64),
+            Some(&tool),
+        )
+        .unwrap();
+        assert_eq!(p.steps.len(), 3);
+        assert!(p.steps[0].args.windows(3).any(|w| w == ["-g", "-F", "cv8"]));
+        assert_eq!(p.steps[1].program, PathBuf::from(r"C:\o\opcode.exe"));
+        assert_eq!(p.steps[1].args[0], "--nasm-dwarf");
+        // Release: no debug info.
+        let p = plan(
+            asm,
+            base,
+            "x64",
+            "Release",
+            &defs(),
+            &cfg(Subsystem::Ucrt64),
+            Some(&tool),
+        )
+        .unwrap();
+        assert_eq!(p.steps.len(), 2);
 
         assert!(
             plan(
@@ -257,7 +316,8 @@ mod tests {
                 "x64",
                 "Debug",
                 &defs(),
-                &cfg(Subsystem::Ucrt64)
+                &cfg(Subsystem::Ucrt64),
+                None
             )
             .is_err()
         );

@@ -1,6 +1,7 @@
 # ADR-010: NASM source-level debug info on Win64
 
-Status: Proposed (found at M2; decision due at M4 kickoff)
+Status: Accepted (decided before M4: option 1, generate the DWARF ourselves;
+implemented in `core/opcode-nasm-dwarf`)
 
 ## Context
 
@@ -17,26 +18,58 @@ source-line stepping of NASM code in GDB. Verified at M2 with NASM 3.01:
 
 So the requirement cannot be met as written.
 
-## Options
+## Options considered
 
-1. **Generate the DWARF ourselves (recommended).** Build NASM objects with
-   `-f win64 -l <listing>`; inject one global marker label per section via
-   NASM's pre-include (`-p`), so every section has a linkable start symbol;
-   from the listing (source line → section offset) generate a companion
-   object holding `.debug_info` (one compile unit per `.asm` file) and
-   `.debug_line`, with relocations against the marker labels; link both.
-   GDB then has full line tables for the real NASM output. Cost: a small DWARF
-   line-program emitter in the build service, plus tests against GDB.
-2. **YASM for debug builds** (`yasm -f win64 -g dwarf2`, MSYS2 package
-   `mingw-w64-ucrt-x86_64-yasm`). Works with GDB, but YASM's last release is
-   1.3.0 (2014), and its NASM compatibility is incomplete for newer
-   instructions and preprocessor features: the debug build would assemble
-   different code than release.
-3. **Instruction-level only for NASM.** Disassembly view, instruction stepping,
-   breakpoints on addresses/labels, no source lines. Honest but below the spec.
+1. **Generate the DWARF ourselves.** (chosen)
+2. **YASM for debug builds** (`yasm -f win64 -g dwarf2`). Works with GDB, but
+   YASM's last release is 1.3.0 (2014) and its NASM compatibility is
+   incomplete: the debug build would assemble different code than release.
+3. **Instruction-level only for NASM.** Below the spec.
 
-## Proposal
+## Decision
 
-Option 1, implemented in M4 (debugging) with option 3 as the fallback if the
-emitter slips. Until then, NASM debugging is instruction-level. The M2 NASM
-probe validates assemble → link → run with `-f win64`.
+Option 1, refined during implementation: the line information comes from
+NASM itself rather than from a listing file.
+
+- NASM assembles with `-g -F cv8`. Its CodeView output (`.debug$S`) already
+  holds exact (section offset → file, line) rows, with `%include` files and
+  macro expansions attributed to the right file and line, plus full paths.
+  (A listing names no files and is ambiguous with includes and macros.)
+- `opcode-nasm-dwarf` reads those rows and writes DWARF 4 into the same COFF
+  object: `.debug_abbrev`, `.debug_info` (one compile unit; one
+  `DW_TAG_subprogram` per code label, spanning to the next label; NASM's
+  `parent.local` labels stay inside their function), `.debug_line` (one
+  sequence per code section, absolute file names) and `.debug_ranges` for
+  several code sections. Addresses use `ADDR64`/`DIR32` relocations against
+  the object's own symbols, section offsets use `SECREL`, exactly as GNU as
+  does. The CodeView sections are marked `IMAGE_SCN_LNK_REMOVE`, so `ld`
+  drops them. Running the converter twice is a no-op.
+- The same code runs as `opcode.exe --nasm-dwarf <object>` (no extra program
+  to ship) and as `opcode-nasm-dwarf.exe` (tests, CI).
+- **CMake projects:** the generated toolchain file (ADR-011) sets
+  `CMAKE_ASM_NASM_COMPILE_OBJECT` for Debug and RelWithDebInfo to assemble
+  with `-g -F cv8` and then run the converter. Outside Opcode the project
+  builds unchanged (without NASM debug info). **Quick projects** add the same
+  step. Release builds are untouched.
+
+## Verification
+
+- GDB 17/18 with the converted objects, x64 (UCRT64) and x86 (MINGW32): a
+  breakpoint on a NASM line, `step` into a NASM function, through an
+  `%include`d macro and back, `bt` through NASM frames, a local label inside a
+  function (`cargo test -p opcode-nasm-dwarf --test gdb -- --ignored`).
+- Mixed C++/NASM/GAS template: break on the NASM function, step by line, `bt`
+  shows the C++ caller, `finish` returns to C++; the C++ exception test
+  through the NASM function with hand-written unwind data still passes.
+- Every NASM template built in Debug carries the DWARF (template acceptance
+  test); the IDE's quick NASM build does too (E2E).
+
+## Consequences
+
+- NASM source-level debugging is available on x64 and x86 with the M4
+  debugger work building on GDB's normal DWARF support.
+- Call stacks through NASM functions need unwind data (`.pdata`) like any
+  Win64 code; the templates show how to write it by hand. GDB's prologue
+  analysis handles simple frames without it.
+- NASM includes resolve relative to the build folder, not the source file;
+  NASM templates and quick builds add the source folder to the include path.

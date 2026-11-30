@@ -8,7 +8,7 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set_source_files_properties(src/sum.asm PROPERTIES LANGUAGE ASM_NASM)
 set_source_files_properties(src/dot.S PROPERTIES LANGUAGE ASM)
 add_library(asmfuncs STATIC src/sum.asm src/dot.S)
-target_include_directories(asmfuncs PUBLIC include)
+target_include_directories(asmfuncs PUBLIC include PRIVATE src)
 # Two assembly languages in one target: name the linker language explicitly.
 set_target_properties(asmfuncs PROPERTIES LINKER_LANGUAGE CXX)
 

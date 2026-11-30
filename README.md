@@ -43,6 +43,7 @@ npm run dev              # app with hot reload (Vite + cargo)
 | Bundle plugins      | `npm run build:plugins` (run by dev/build automatically)                                                  |
 | Installer tests     | `powershell -NoProfile -Command "Invoke-Pester scripts\setup"`                                            |
 | Real toolchain      | `cargo test -p opcode-toolchain --test real_toolchain -- --ignored --nocapture`                           |
+| NASM debug info     | `cargo test -p opcode-nasm-dwarf --test gdb -- --ignored --nocapture` (GDB steps through NASM, x64 + x86) |
 | Template acceptance | `cargo test -p opcode-build --test templates -- --ignored --nocapture` (every template, arch and variant) |
 | Opcode database     | `npm run build:opcode-db` (only when the XED pin changes; output is committed)                            |
 
@@ -56,6 +57,7 @@ core/opcode-core   Rust: command bus, settings, plugin manifests (no Tauri)
 core/opcode-app    Rust: Tauri shell, IPC, opcode-plugin:// scheme
 core/opcode-toolchain  Rust: toolchain detection, probes, toolchains.json
 core/opcode-build  Rust: project model, CMake, build plans, views, templates
+core/opcode-nasm-dwarf  Rust: DWARF line tables for NASM objects (ADR-010)
 ui/                SolidJS UI: shell, dock, palette, plugin host, setup wizard
 plugin-api/        @opcode/api: typings, manifest schema, worker runtime
 plugins/           bundled plugins (languages, asm-docs, toolchains, templates, themes)

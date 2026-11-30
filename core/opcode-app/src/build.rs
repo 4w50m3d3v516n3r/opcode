@@ -114,6 +114,17 @@ impl Ctx {
     }
 }
 
+/// `opcode.exe --nasm-dwarf`: adds DWARF line tables to NASM objects (ADR-010).
+fn dwarf_tool() -> Option<cmake::DwarfTool> {
+    let exe = std::env::current_exe().ok()?;
+    let s = exe.display().to_string();
+    let program = PathBuf::from(s.strip_prefix(r"\\?\").unwrap_or(&s));
+    Some(cmake::DwarfTool {
+        program,
+        args: vec!["--nasm-dwarf".into()],
+    })
+}
+
 fn tool(cfg: &ToolchainConfig, id: &str) -> Result<PathBuf, String> {
     cfg.tools.get(id).map(|t| t.path.clone()).ok_or_else(|| {
         format!(
@@ -393,7 +404,7 @@ pub async fn build_run(
                     .as_deref()
                     .map(PathBuf::from)
                     .ok_or("No project: open a C, C++, NASM or GAS file to build it as a quick project, or open a CMake folder.")?;
-                let plan = quick::plan(&file, &Ctx::quick_base(&state), &ctx.arch, &ctx.config, &ctx.defs, &cfg)?;
+                let plan = quick::plan(&file, &Ctx::quick_base(&state), &ctx.arch, &ctx.config, &ctx.defs, &cfg, dwarf_tool().as_ref())?;
                 program = Some(plan.exe.clone());
                 match args.action {
                     Action::Clean => {
@@ -519,8 +530,11 @@ async fn run_cmake(
             .join(format!("toolchain-{}.cmake", ctx.arch));
         std::fs::create_dir_all(tc_file.parent().expect("has parent"))
             .map_err(|e| e.to_string())?;
-        std::fs::write(&tc_file, cmake::toolchain_file(&ctx.defs, cfg))
-            .map_err(|e| format!("{}: {e}", tc_file.display()))?;
+        std::fs::write(
+            &tc_file,
+            cmake::toolchain_file(&ctx.defs, cfg, dwarf_tool().as_ref()),
+        )
+        .map_err(|e| format!("{}: {e}", tc_file.display()))?;
         cmake::write_file_api_query(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
         let preset = project::preset_name(&ctx.arch, &ctx.config);
         let has_preset = cmake::preset_names(root).contains(&preset);
@@ -712,6 +726,7 @@ pub fn build_run_spec(
                 &ctx.config,
                 &ctx.defs,
                 cfg,
+                dwarf_tool().as_ref(),
             )?;
             if !plan.exe.is_file() {
                 return Err(format!(
@@ -829,6 +844,7 @@ pub async fn build_view(
                 &ctx.config,
                 &ctx.defs,
                 cfg,
+                dwarf_tool().as_ref(),
             )?;
             (
                 plan.compile,

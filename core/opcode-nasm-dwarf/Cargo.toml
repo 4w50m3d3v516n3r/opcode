@@ -1,0 +1,11 @@
+[package]
+name = "opcode-nasm-dwarf"
+description = "DWARF line tables for NASM win64/win32 objects, from NASM's CodeView output (ADR-010)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+
+[lints]
+workspace = true
