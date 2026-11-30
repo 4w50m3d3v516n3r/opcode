@@ -5,7 +5,7 @@
   "description": "GNU assembler (.s, .S): highlighting for AT&T and Intel syntax, switching on .intel_syntax/.att_syntax mid-file, and C preprocessor lines in .S files.",
   "version": "0.1.0",
   "publisher": "opcode",
-  "engine": "^0.2.0",
+  "engine": "^1.0.0",
   "contributes": {
     "languages": [
       {

@@ -28,15 +28,28 @@ pub fn handle<R: Runtime>(
         return error(StatusCode::FORBIDDEN, "path escapes the plugin folder");
     };
     match std::fs::read(&file) {
-        Ok(bytes) => Response::builder()
-            .status(StatusCode::OK)
-            .header(header::CONTENT_TYPE, content_type(rel))
-            .header(header::ACCESS_CONTROL_ALLOW_ORIGIN, "*")
-            .header(header::CACHE_CONTROL, "no-store")
-            .body(bytes)
-            .unwrap(),
+        Ok(bytes) => {
+            let mut r = Response::builder()
+                .status(StatusCode::OK)
+                .header(header::CONTENT_TYPE, content_type(rel))
+                .header(header::ACCESS_CONTROL_ALLOW_ORIGIN, "*")
+                .header(header::CACHE_CONTROL, "no-store");
+            if content_type(rel) == "text/html" {
+                // Webview panels (sandboxed iframes): only the plugin's own
+                // files, inline code allowed, no network (ADR-013).
+                r = r.header("Content-Security-Policy", webview_csp(id));
+            }
+            r.body(bytes).unwrap()
+        }
         Err(_) => error(StatusCode::NOT_FOUND, "file not found"),
     }
+}
+
+pub fn webview_csp(plugin: &str) -> String {
+    let own = format!("http://opcode-plugin.localhost/{plugin}/");
+    format!(
+        "default-src 'none'; script-src {own} 'unsafe-inline'; style-src {own} 'unsafe-inline';          img-src {own} data: blob:; font-src {own} data:; connect-src 'none'; frame-src 'none';          form-action 'none'; base-uri 'none'"
+    )
 }
 
 fn error(status: StatusCode, msg: &str) -> Response<Vec<u8>> {

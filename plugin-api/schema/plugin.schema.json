@@ -497,7 +497,7 @@
           }
         },
         "panels": {
-          "description": "Panels whose content the plugin sets as Markdown via api.ui.setPanelContent.",
+          "description": "Panels: Markdown set via api.ui.setPanelContent, or an HTML page (webview) shown in a sandboxed iframe.",
           "type": "array",
           "items": {
             "type": "object",
@@ -515,6 +515,10 @@
               },
               "zone": {
                 "enum": ["left", "right", "bottom", "center"]
+              },
+              "webview": {
+                "type": "string",
+                "description": "HTML page in the plugin folder, shown in a sandboxed iframe (scripts only, no network). Talk to it with api.ui.postMessage / onDidReceiveMessage."
               }
             }
           }

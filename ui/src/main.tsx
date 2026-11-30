@@ -40,9 +40,15 @@ import { DebugConsole } from './debug/DebugConsole.tsx';
 import { initDebugEditor } from './debug/editor.ts';
 import { RunDebugPanel } from './debug/RunDebugPanel.tsx';
 import './packages/packages.css';
+import './claude/claude.css';
+import { claudeApi } from './claude/api.ts';
+import { claudeCommands } from './claude/flows.ts';
+import { initMcpTools } from './claude/mcpTools.ts';
+import { onEvent as onClaudeEvent } from './claude/session.ts';
 import { initDebug } from './debug/session.ts';
 import { packageCommands } from './packages/commands.ts';
 import { reviewClosed } from './packages/packages.ts';
+import { pluginManagerCommands } from './plugins/manager.ts';
 
 // Heavy panels load on first show (xterm.js is ~300 KB), keeping cold start lean.
 const TerminalPanel = lazy(() => import('./terminal/TerminalPanel.tsx').then((m) => ({ default: m.TerminalPanel })));
@@ -56,6 +62,8 @@ const StackView = lazy(() => import('./debug/StackView.tsx').then((m) => ({ defa
 const PackagesPanel = lazy(() => import('./packages/PackagesPanel.tsx').then((m) => ({ default: m.PackagesPanel })));
 const ReviewChanges = lazy(() => import('./packages/ReviewChanges.tsx').then((m) => ({ default: m.ReviewChanges })));
 const IncludePaths = lazy(() => import('./packages/IncludePaths.tsx').then((m) => ({ default: m.IncludePaths })));
+const ClaudePanel = lazy(() => import('./claude/ClaudePanel.tsx').then((m) => ({ default: m.ClaudePanel })));
+const NewPlugin = lazy(() => import('./claude/NewPlugin.tsx').then((m) => ({ default: m.NewPlugin })));
 const PeInfoView = lazy(() => import('./build/PeInfoView.tsx').then((m) => ({ default: m.PeInfoView })));
 
 function registerPanels(): void {
@@ -194,6 +202,24 @@ function registerPanels(): void {
     component: () => IncludePaths(),
   });
   registerPanel({
+    id: 'claude',
+    title: 'Claude',
+    icon: 'command',
+    defaultZone: 'right',
+    activity: true,
+    openByDefault: false,
+    component: () => ClaudePanel(),
+  });
+  registerPanel({
+    id: 'new-plugin',
+    title: 'New Plugin with Claude',
+    icon: 'plugins',
+    defaultZone: 'center',
+    closable: true,
+    openByDefault: false,
+    component: () => NewPlugin(),
+  });
+  registerPanel({
     id: 'plugins',
     title: 'Plugins',
     icon: 'plugins',
@@ -253,8 +279,12 @@ async function boot(): Promise<void> {
       ...buildCommands,
       ...debugCommands,
       ...packageCommands,
+      ...pluginManagerCommands,
+      ...claudeCommands,
     ]),
     initWorkspace(b.workspace),
+    initMcpTools(),
+    claudeApi.onEvent(onClaudeEvent),
     initLsp(),
     ipc.onSettingsChanged((changes) => {
       settings.applyChanges(changes);

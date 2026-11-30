@@ -5,7 +5,7 @@
   "description": "Offline x86/x86-64 instruction reference (1,900+ mnemonics from Intel XED data, incl. SSE/AVX/AVX-512/APX): hover and completion docs, a docs pane that follows the cursor, Intel ↔ AT&T translation, register/directive/Win64 ABI help.",
   "version": "0.1.0",
   "publisher": "opcode",
-  "engine": "^0.2.0",
+  "engine": "^1.0.0",
   "main": "dist/main.js",
   "activationEvents": [
     "onLanguage:nasm",

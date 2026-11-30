@@ -5,7 +5,7 @@
   "description": "Project templates for C and C++: console, Win32 GUI, service, DLL, library + tests, COM, Direct3D 11, SDL2 + Dear ImGui, ASIO and a modern CLI starter.",
   "version": "0.1.0",
   "publisher": "opcode",
-  "engine": "^0.2.0",
+  "engine": "^1.0.0",
   "contributes": {
     "templates": [
       {

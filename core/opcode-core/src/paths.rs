@@ -7,6 +7,8 @@ pub struct AppPaths {
     pub home: PathBuf,
     pub settings_file: PathBuf,
     pub user_plugins: PathBuf,
+    /// Plugin development workspaces ("New Plugin with Claude", ADR-013).
+    pub dev_plugins: PathBuf,
     pub logs: PathBuf,
 }
 
@@ -29,6 +31,7 @@ impl AppPaths {
         Self {
             settings_file: home.join("settings.json"),
             user_plugins: home.join("plugins"),
+            dev_plugins: home.join("plugins-dev"),
             home,
             logs,
         }

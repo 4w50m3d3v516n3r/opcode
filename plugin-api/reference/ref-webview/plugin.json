@@ -1,0 +1,15 @@
+{
+  "id": "ref-webview",
+  "name": "Reference: Webview Panel",
+  "description": "A webview panel that follows the theme and lists the build's executables and their DLL imports.",
+  "version": "1.0.0",
+  "publisher": "opcode",
+  "engine": "^1.0.0",
+  "main": "extension.js",
+  "activationEvents": ["onStartupFinished"],
+  "permissions": [],
+  "contributes": {
+    "commands": [{ "id": "ref-webview.show", "title": "Show Build Outputs", "category": "Reference" }],
+    "panels": [{ "id": "outputs", "title": "Build Outputs", "zone": "right", "webview": "panel.html" }]
+  }
+}

@@ -1,0 +1,32 @@
+// @ts-check
+/**
+ * {{title}} — an Opcode plugin (API {{apiVersion}}).
+ * One ES module without imports. Typings: ./types/index.ts. Guide: docs/PLUGIN_GUIDE.md.
+ */
+
+/** @typedef {import('./types/index').OpcodeApi} OpcodeApi */
+/** @typedef {import('./types/index').PluginContext} PluginContext */
+
+/**
+ * @param {OpcodeApi} api
+ * @param {PluginContext} ctx
+ */
+export function activate(api, ctx) {
+  ctx.subscriptions.push(
+    api.commands.registerCommand('{{name}}.hello', () => {
+      api.ui.showNotification({ message: 'Hello from {{title}}' });
+    }),
+  );
+  api.log.info('{{name}} activated');
+}
+
+export function deactivate() {}
+
+/** Self-tests: run with "Plugins: Run Plugin Tests" or the run_plugin_tests MCP tool. */
+export const tests = {
+  /** @param {OpcodeApi} api */
+  async 'registers its command'(api) {
+    const commands = await api.commands.getCommands();
+    if (!commands.some((c) => c.id === '{{name}}.hello')) throw new Error('{{name}}.hello is not registered');
+  },
+};

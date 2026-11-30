@@ -139,6 +139,26 @@ pub fn core_schema() -> Map<String, Value> {
             "enum": ["dynamic", "static"], "default": "dynamic",
             "description": "Build vcpkg ports as DLLs (x64-mingw-dynamic) or static libraries (x64-mingw-static)."
         },
+        "claude.path": {
+            "type": "string", "default": "",
+            "description": "Path to Claude Code (claude.exe). Empty: PATH, then %USERPROFILE%\\.local\\bin."
+        },
+        "claude.model": {
+            "type": "string", "default": "",
+            "description": "Model for Claude sessions (claude --model). Empty: Claude Code's default."
+        },
+        "claude.launcher": {
+            "type": "array", "default": [], "x-hidden": true,
+            "description": "Program and leading arguments that start Claude Code instead of claude.path (tests)."
+        },
+        "plugins.trustedPublishers": {
+            "type": "array", "default": [],
+            "description": "Ed25519 public keys (hex) of plugin publishers you trust. Packages they signed install as verified."
+        },
+        "plugins.disabled": {
+            "type": "array", "default": [],
+            "description": "Ids of plugins that are not loaded."
+        },
         "packages.asmRegistries": {
             "type": "array", "default": [],
             "description": "More assembly package index URLs (https) or files, after Opcode's bundled registry."

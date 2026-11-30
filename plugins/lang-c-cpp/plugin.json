@@ -5,7 +5,7 @@
   "description": "C and C++ editing: syntax highlighting and clangd (completion, hover, go-to, rename, diagnostics, formatting) for the MinGW-w64 GCC target.",
   "version": "0.1.0",
   "publisher": "opcode",
-  "engine": "^0.2.0",
+  "engine": "^1.0.0",
   "contributes": {
     "languages": [
       {

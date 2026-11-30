@@ -102,6 +102,21 @@ export class WebDriver {
     return this.$(css);
   }
 
+  /** Switch into an iframe (an Element), or back to the page with `null`. */
+  /** Switch into the iframe matching `css`, or back to the page with `null`. */
+  async switchToFrame(css) {
+    if (css === null) return this.cmd('POST', '/frame', { id: null });
+    // By index: works across origins (sandboxed frames) on every driver.
+    const index = await this.execute((sel) => {
+      const el = document.querySelector(sel);
+      if (!el) return -1;
+      for (let i = 0; i < window.frames.length; i++) if (window.frames[i] === el.contentWindow) return i;
+      return -1;
+    }, css);
+    if (index < 0) throw new Error(`no frame '${css}'`);
+    return this.cmd('POST', '/frame', { id: index });
+  }
+
   close() {
     return this.cmd('DELETE', '').catch(() => {});
   }

@@ -1,0 +1,23 @@
+{
+  "defaultToken": "",
+  "ignoreCase": true,
+  "tokenPostfix": ".refasm",
+  "mnemonics": ["mov", "add", "sub", "cmp", "jmp", "beq", "bne", "call", "ret", "push", "pop"],
+  "directives": [".org", ".byte", ".word", ".text", ".data"],
+  "tokenizer": {
+    "root": [
+      [";.*$", "comment"],
+      ["\"", "string", "@string"],
+      ["\\b[rR](?:1[0-5]|[0-9])\\b|\\bsp\\b|\\bpc\\b", "register.gp"],
+      ["\\$[0-9a-fA-F]+|0x[0-9a-fA-F]+|\\b[0-9]+\\b", "immediate"],
+      ["#", "sigil"],
+      ["[A-Za-z_][\\w]*(?=:)", "label"],
+      ["\\.[a-z]+", { "cases": { "@directives": "directive", "@default": "identifier" } }],
+      ["[A-Za-z_][\\w]*", { "cases": { "@mnemonics": "mnemonic.arith", "@default": "identifier" } }],
+      ["[\\[\\]]", "memory"],
+      ["[,:+\\-]", "delimiter"],
+      ["\\s+", ""]
+    ],
+    "string": [["[^\"]+", "string"], ["\"", "string", "@pop"]]
+  }
+}

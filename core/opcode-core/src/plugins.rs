@@ -150,6 +150,20 @@ pub struct DiscoveredPlugin {
     pub manifest: PluginManifest,
     pub dir: PathBuf,
     pub bundled: bool,
+    /// Where it was found: bundled, installed by the user, or a development
+    /// workspace (`plugins-dev`, ADR-013).
+    pub source: PluginSource,
+    /// Non-fatal problems (deprecated API range, ...).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub warnings: Vec<String>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum PluginSource {
+    Bundled,
+    User,
+    Dev,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -174,6 +188,15 @@ impl PluginSet {
 
 /// Parse and validate one plugin folder.
 pub fn load_manifest(dir: &Path, api_version: &semver::Version) -> Result<PluginManifest, String> {
+    load_manifest_with_warnings(dir, api_version).map(|(m, _)| m)
+}
+
+/// Like [`load_manifest`], also returning non-fatal warnings.
+pub fn load_manifest_with_warnings(
+    dir: &Path,
+    api_version: &semver::Version,
+) -> Result<(PluginManifest, Vec<String>), String> {
+    let mut warnings = vec![];
     let path = dir.join("plugin.json");
     let text = crate::read_json_text(&path).map_err(|e| format!("cannot read plugin.json: {e}"))?;
     let raw: Value =
@@ -188,7 +211,13 @@ pub fn load_manifest(dir: &Path, api_version: &semver::Version) -> Result<Plugin
         .map_err(|e| format!("version '{}' is not semver: {e}", manifest.version))?;
     let range = semver::VersionReq::parse(&manifest.engine)
         .map_err(|e| format!("engine '{}' is not a semver range: {e}", manifest.engine))?;
-    if !range.matches(api_version) {
+    let compat = semver::Version::parse(crate::COMPAT_API_VERSION).expect("semver");
+    if !range.matches(api_version) && range.matches(&compat) && api_version.major == 1 {
+        warnings.push(format!(
+            "engine '{}' targets the deprecated plugin API {compat}; it still works, but update it to \"^{}.0.0\"",
+            manifest.engine, api_version.major
+        ));
+    } else if !range.matches(api_version) {
         return Err(format!(
             "requires plugin API {} but this Opcode provides {api_version}",
             manifest.engine
@@ -229,15 +258,15 @@ pub fn load_manifest(dir: &Path, api_version: &semver::Version) -> Result<Plugin
             ));
         }
     }
-    Ok(manifest)
+    Ok((manifest, warnings))
 }
 
 /// Discover plugins in `roots` (`(dir, bundled)`), in order. The first plugin
 /// with a given id wins; later duplicates are reported.
-pub fn discover(roots: &[(PathBuf, bool)], api_version: &str) -> PluginSet {
+pub fn discover(roots: &[(PathBuf, PluginSource)], api_version: &str) -> PluginSet {
     let api = semver::Version::parse(api_version).expect("API_VERSION is semver");
     let mut set = PluginSet::default();
-    for (root, bundled) in roots {
+    for (root, source) in roots {
         let Ok(read) = std::fs::read_dir(root) else {
             continue;
         };
@@ -251,8 +280,8 @@ pub fn discover(roots: &[(PathBuf, bool)], api_version: &str) -> PluginSet {
             if !dir.join("plugin.json").is_file() {
                 continue;
             }
-            match load_manifest(&dir, &api) {
-                Ok(manifest) => {
+            match load_manifest_with_warnings(&dir, &api) {
+                Ok((manifest, warnings)) => {
                     if set.get(&manifest.id).is_some() {
                         set.problems.push(PluginProblem {
                             plugin: Some(manifest.id.clone()),
@@ -263,7 +292,9 @@ pub fn discover(roots: &[(PathBuf, bool)], api_version: &str) -> PluginSet {
                         set.plugins.push(DiscoveredPlugin {
                             manifest,
                             dir,
-                            bundled: *bundled,
+                            bundled: *source == PluginSource::Bundled,
+                            source: *source,
+                            warnings,
                         });
                     }
                 }
@@ -352,7 +383,7 @@ mod tests {
             &[],
         );
 
-        let set = discover(&[(root, true)], "0.1.0");
+        let set = discover(&[(root, PluginSource::Bundled)], "0.1.0");
         assert_eq!(set.plugins.len(), 1);
         assert_eq!(set.plugins[0].manifest.id, "good");
         let cmds = set.plugins[0].manifest.command_descriptors();
@@ -374,7 +405,7 @@ mod tests {
             "\u{feff}{\"id\":\"bom\",\"name\":\"x\",\"version\":\"1.0.0\",\"engine\":\"^0.1.0\"}",
             &[],
         );
-        let set = discover(&[(root, false)], "0.1.0");
+        let set = discover(&[(root, PluginSource::User)], "0.1.0");
         assert!(set.problems.is_empty(), "{:#?}", set.problems);
         assert!(set.get("bom").is_some());
     }
@@ -386,7 +417,10 @@ mod tests {
         let m = r#"{"id":"same","name":"x","version":"1.0.0","engine":"^0.1.0"}"#;
         write_plugin(&a, "same", m, &[]);
         write_plugin(&b, "same", m, &[]);
-        let set = discover(&[(a, true), (b, false)], "0.1.0");
+        let set = discover(
+            &[(a, PluginSource::Bundled), (b, PluginSource::User)],
+            "0.1.0",
+        );
         assert_eq!(set.plugins.len(), 1);
         assert!(set.plugins[0].bundled);
         assert_eq!(set.problems.len(), 1);
@@ -406,9 +440,42 @@ mod tests {
     #[test]
     fn repo_plugins_are_valid() {
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../plugins");
-        let set = discover(&[(root, true)], crate::API_VERSION);
+        let set = discover(&[(root, PluginSource::Bundled)], crate::API_VERSION);
         assert!(set.problems.is_empty(), "{:#?}", set.problems);
         assert!(set.get("hello").is_some());
         assert!(set.get("themes-core").is_some());
+        for p in &set.plugins {
+            assert!(p.warnings.is_empty(), "{}: {:?}", p.manifest.id, p.warnings);
+        }
+    }
+
+    #[test]
+    fn deprecated_api_still_loads_with_a_warning() {
+        let root = tmp_root("compat");
+        write_plugin(
+            &root,
+            "old",
+            r#"{"id":"old","name":"x","version":"1.0.0","engine":"^0.2.0"}"#,
+            &[],
+        );
+        write_plugin(
+            &root,
+            "new",
+            r#"{"id":"new","name":"x","version":"1.0.0","engine":"^1.0.0"}"#,
+            &[],
+        );
+        write_plugin(
+            &root,
+            "future",
+            r#"{"id":"future","name":"x","version":"1.0.0","engine":"^2.0.0"}"#,
+            &[],
+        );
+        let set = discover(&[(root, PluginSource::Dev)], "1.0.0");
+        assert!(set.get("old").unwrap().warnings[0].contains("deprecated"));
+        assert!(set.get("new").unwrap().warnings.is_empty());
+        assert_eq!(set.get("new").unwrap().source, PluginSource::Dev);
+        assert!(!set.get("new").unwrap().bundled);
+        assert!(set.get("future").is_none());
+        assert_eq!(set.problems.len(), 1);
     }
 }

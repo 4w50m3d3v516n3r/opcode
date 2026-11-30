@@ -9,7 +9,8 @@
       "!**/node_modules",
       "!core/opcode-app/gen",
       "!tests/e2e/.drivers",
-      "!registry/index.json"
+      "!registry/index.json",
+      "!docs/api/README.md"
     ]
   },
   "formatter": {

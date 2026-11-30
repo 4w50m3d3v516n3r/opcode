@@ -5,7 +5,7 @@
   "description": "Project templates for NASM and GAS: x64 and x86 console apps, Win32 GUI apps, mixed C++/assembly with Win64 ABI tests, an inline-assembly playground and a SIMD lab.",
   "version": "0.1.0",
   "publisher": "opcode",
-  "engine": "^0.2.0",
+  "engine": "^1.0.0",
   "contributes": {
     "templates": [
       {

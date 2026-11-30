@@ -16,6 +16,9 @@ ignore.workspace = true
 grep-searcher.workspace = true
 grep-regex.workspace = true
 grep-matcher.workspace = true
+ed25519-dalek = "2"
+sha2 = "0.10"
+getrandom = "0.3"
 
 [dev-dependencies]
 tokio.workspace = true

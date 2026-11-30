@@ -5,7 +5,7 @@
   "description": "Opcode's flagship dark and light themes.",
   "version": "0.1.0",
   "publisher": "opcode",
-  "engine": "^0.2.0",
+  "engine": "^1.0.0",
   "contributes": {
     "themes": [
       { "id": "opcode-dark", "label": "Opcode Dark", "kind": "dark", "path": "themes/opcode-dark.json" },

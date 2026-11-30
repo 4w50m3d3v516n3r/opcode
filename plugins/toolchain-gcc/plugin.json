@@ -5,7 +5,7 @@
   "description": "GCC, G++, GNU binutils (GAS, ld, windres, objdump) and GDB from MSYS2 or a standalone MinGW-w64, with compile/link/run/debug probes for C, C++ and GAS (Intel and AT&T).",
   "version": "0.2.0",
   "publisher": "opcode",
-  "engine": "^0.2.0",
+  "engine": "^1.0.0",
   "contributes": {
     "toolchains": [
       {

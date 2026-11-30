@@ -5,7 +5,7 @@
   "description": "The build system used for every project type (M3): CMake with the Ninja generator, configured for the MinGW-w64 GCC of the selected environment.",
   "version": "0.2.0",
   "publisher": "opcode",
-  "engine": "^0.2.0",
+  "engine": "^1.0.0",
   "contributes": {
     "toolchains": [
       {

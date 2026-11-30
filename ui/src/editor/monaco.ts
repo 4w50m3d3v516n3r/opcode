@@ -189,7 +189,8 @@ function applyLanguages(m: MonacoApi): void {
     });
   }
   for (const { plugin, g } of pendingGrammars) {
-    m.languages.onLanguage(g.language, async () => {
+    const load = async () => {
+      grammarLoaded.add(g.language);
       try {
         if (g.builtin && BUILTIN[g.builtin]) {
           const mod = await (BUILTIN[g.builtin] as () => Promise<{ conf: unknown; language: unknown }>)();
@@ -202,6 +203,12 @@ function applyLanguages(m: MonacoApi): void {
       } catch (e) {
         log.error(`grammar for '${g.language}' (${plugin}) failed: ${e instanceof Error ? e.message : e}`);
       }
-    });
+    };
+    // Already in use (a plugin changed its grammar and was reloaded): apply now.
+    if (grammarLoaded.has(g.language)) void load();
+    else m.languages.onLanguage(g.language, () => void load());
   }
 }
+
+/** Languages whose grammar was loaded at least once. */
+const grammarLoaded = new Set<string>();

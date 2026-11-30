@@ -7,6 +7,7 @@ import { setLanguageContributions } from '../editor/monaco.ts';
 import { setLanguageServers } from '../lsp/manager.ts';
 import { panelId } from '../plugins/bridge.ts';
 import { pluginHost } from '../plugins/host.ts';
+import { WebviewPanel } from '../plugins/WebviewPanel.tsx';
 import type { IconName } from '../ui/Icon.tsx';
 import { setPluginKeybindings } from './keys.ts';
 import { registerPanel, unregisterPanel } from './panels.ts';
@@ -47,7 +48,15 @@ function registerPluginPanels(list: DiscoveredPlugin[]): void {
         icon: ICONS.includes(panel.icon as IconName) ? (panel.icon as IconName) : 'plugins',
         defaultZone: panel.zone ?? 'right',
         openByDefault: false,
-        component: () => MarkdownPanel({ id, empty: `${p.manifest.name} has nothing to show yet.` }),
+        component: panel.webview
+          ? () =>
+              WebviewPanel({
+                plugin: p.manifest.id,
+                panel: panel.id,
+                page: panel.webview as string,
+                title: panel.title,
+              })
+          : () => MarkdownPanel({ id, empty: `${p.manifest.name} has nothing to show yet.` }),
       });
     }
   }

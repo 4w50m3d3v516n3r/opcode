@@ -1,0 +1,78 @@
+{
+  "defaultToken": "",
+  "ignoreCase": true,
+  "tokenPostfix": ".ca65",
+  "mn_data": [
+    "lda",
+    "ldx",
+    "ldy",
+    "sta",
+    "stx",
+    "sty",
+    "tax",
+    "tay",
+    "txa",
+    "tya",
+    "tsx",
+    "txs",
+    "pha",
+    "pla",
+    "php",
+    "plp"
+  ],
+  "mn_arith": [
+    "adc",
+    "sbc",
+    "and",
+    "ora",
+    "eor",
+    "cmp",
+    "cpx",
+    "cpy",
+    "inc",
+    "inx",
+    "iny",
+    "dec",
+    "dex",
+    "dey",
+    "asl",
+    "lsr",
+    "rol",
+    "ror",
+    "bit",
+    "clc",
+    "sec",
+    "cld",
+    "sed",
+    "cli",
+    "sei",
+    "clv"
+  ],
+  "mn_control": ["jmp", "jsr", "rts", "rti", "brk", "bcc", "bcs", "beq", "bne", "bmi", "bpl", "bvc", "bvs", "nop"],
+  "tokenizer": {
+    "root": [
+      [";.*$", "comment"],
+      ["\"", "string", "@string"],
+      ["\\.[a-z_]+", "directive"],
+      ["\\$[0-9a-fA-F]+|%[01]+|\\b[0-9]+\\b", "immediate"],
+      ["#", "sigil"],
+      ["@?[A-Za-z_][\\w]*(?=:)", "label"],
+      ["\\b[axy]\\b", "register.gp"],
+      [
+        "[A-Za-z_][\\w]*",
+        {
+          "cases": {
+            "@mn_data": "mnemonic.data",
+            "@mn_arith": "mnemonic.arith",
+            "@mn_control": "mnemonic.control",
+            "@default": "identifier"
+          }
+        }
+      ],
+      ["[()]", "memory"],
+      ["[,:+\\-<>=*]", "delimiter"],
+      ["\\s+", ""]
+    ],
+    "string": [["[^\"]+", "string"], ["\"", "string", "@pop"]]
+  }
+}

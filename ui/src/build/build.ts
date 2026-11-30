@@ -143,6 +143,14 @@ const TITLES: Record<BuildAction, string> = {
 };
 
 /** Run a build action; resolves with the summary (or null if it could not start). */
+const finishedListeners = new Set<(s: BuildSummary) => void>();
+
+/** Every finished build (plugins' `build.onDidFinish`). */
+export function onBuildFinished(l: (s: BuildSummary) => void): () => void {
+  finishedListeners.add(l);
+  return () => finishedListeners.delete(l);
+}
+
 export async function runBuild(action: BuildAction, opts: { fresh?: boolean } = {}): Promise<BuildSummary | null> {
   if (state.running) {
     notify({ message: 'A build is already running.', severity: 'info' });
@@ -180,6 +188,7 @@ export async function runBuild(action: BuildAction, opts: { fresh?: boolean } = 
       else if (summary.errors) layoutActions.reveal('problems');
     }
     void refreshInfo();
+    for (const l of finishedListeners) l(summary);
     return summary;
   } catch (e) {
     task.finish('failed', String(e));

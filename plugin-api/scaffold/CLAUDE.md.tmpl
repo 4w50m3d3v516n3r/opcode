@@ -1,0 +1,71 @@
+# Building the Opcode plugin `{{name}}`
+
+You are working in an Opcode plugin workspace. Opcode is a Windows IDE for
+C, C++, NASM and GAS. Build the plugin the user asked for, in this folder.
+
+## The request
+
+{{request}}
+
+Contribution types the user picked: {{kinds}}
+
+## What is here
+
+| Path                  | What                                                                  |
+| --------------------- | --------------------------------------------------------------------- |
+| `plugin.json`         | the manifest — edit it (keep `"id": "{{name}}"` and `"engine": "^{{apiVersion}}"`) |
+| `extension.js`        | the code: one ES module exporting `activate(api, ctx)` (and `tests`)  |
+| `types/index.ts`      | **the complete API (v{{apiVersion}}) with doc comments — read it**    |
+| `types/theme-tokens.ts` | theme token names (for webview panels)                              |
+| `types/plugin.schema.json` | the manifest JSON schema                                         |
+| `docs/PLUGIN_GUIDE.md`| the plugin guide: manifest, contribution points, permissions, webviews, grammars |
+| `reference/`          | three working plugins to copy patterns from                           |
+| `.opcode-scaffold/`   | the files as generated (for the user's diff); do not edit             |
+
+The reference plugins:
+
+- `reference/ref-commands` — commands, a status bar item, settings, storage, quick pick, tests
+- `reference/ref-webview` — a webview panel (HTML page) that follows the theme and shows build outputs and PE imports
+- `reference/ref-language` — a language with a Monarch grammar, hover docs, and a build command that runs a tool and reports problems
+
+## Rules of the platform
+
+- `extension.js` is a single ES module **without imports** (no npm packages,
+  no Node APIs, no DOM): it runs in a Web Worker and gets everything through
+  the `api` object. Write plain modern JavaScript with JSDoc types.
+- Push every disposable into `ctx.subscriptions`.
+- Declare every command in `contributes.commands` (ids start with `{{name}}.`).
+- Ask only for the permissions you need (`fs:project`, `fs:any`,
+  `process:spawn`, `network`, `debug`, `editor`). The user approves them
+  before the plugin first runs. Workers cannot reach the network or the file
+  system except through the API.
+- Webview panels are HTML pages in this folder (`contributes.panels[].webview`)
+  with inline scripts; they talk to the plugin only through
+  `api.ui.postMessage` / `window.parent.postMessage`. Apply the theme from the
+  `opcode:theme` message.
+- Grammars are Monarch JSON (`contributes.grammars`), see the guide for the
+  token names Opcode's themes colour.
+- External tools (assemblers, compilers) run through `api.tasks.run` with
+  `process:spawn`; make their path a setting (`contributes.configuration`)
+  and report a clear message when the tool is missing.
+- Add `export const tests = { ... }` with self-tests that exercise the real
+  API (they run inside Opcode).
+
+## Workflow — repeat until clean
+
+You have Opcode's MCP tools (server `opcode`):
+
+1. `plugin_validate` with `{ "id": "{{name}}" }` — manifest, files, module syntax.
+2. `plugin_load` — loads the plugin into the running IDE and activates it;
+   returns its status and log. (The user may have to approve permissions.)
+3. `plugin_logs` — errors and `api.log` output.
+4. `run_plugin_tests` — your `tests` export.
+
+Fix every error and warning, then `plugin_reload` and check again. The task is
+done when `plugin_validate` is clean, `plugin_load` reports `active` (or
+`static` for contributions-only plugins), the log has no errors and the tests
+pass. Then summarise for the user what the plugin does and how to try it
+(which command, panel or file type).
+
+Stay inside this folder. Do not edit `types/`, `docs/`, `reference/` or
+`.opcode-scaffold/`.

@@ -1,0 +1,16 @@
+{
+  "$schema": "./types/plugin.schema.json",
+  "id": "{{id}}",
+  "name": "PE Imports",
+  "description": "A panel that shows the PE imports of the current build output.",
+  "version": "0.1.0",
+  "publisher": "you",
+  "engine": "^1.0.0",
+  "main": "extension.js",
+  "activationEvents": ["onStartupFinished"],
+  "permissions": [],
+  "contributes": {
+    "commands": [{ "id": "{{id}}.refresh", "title": "Refresh PE Imports", "category": "PE Imports" }],
+    "panels": [{ "id": "imports", "title": "PE Imports", "zone": "right", "webview": "panel.html" }]
+  }
+}

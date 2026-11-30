@@ -5,7 +5,7 @@
   "description": "Runs asm-lsp for NASM and GAS: go to definition, references and document symbols for labels and macros. Instruction docs come from the asm-docs plugin.",
   "version": "0.1.0",
   "publisher": "opcode",
-  "engine": "^0.2.0",
+  "engine": "^1.0.0",
   "contributes": {
     "languageServers": [
       {

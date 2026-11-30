@@ -5,7 +5,7 @@
   "description": "Smoke-test plugin: proves lazy activation, commands, settings and notifications work through the public API.",
   "version": "0.1.0",
   "publisher": "opcode",
-  "engine": "^0.2.0",
+  "engine": "^1.0.0",
   "main": "main.js",
   "activationEvents": ["onCommand:hello.sayHello", "onCommand:hello.countCommands"],
   "permissions": [],

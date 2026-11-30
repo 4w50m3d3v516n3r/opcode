@@ -1,10 +1,13 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod build;
+mod claude;
 mod debug;
 mod ipc;
 mod lsp;
+mod mcp;
 mod packages;
+mod plugin_admin;
 mod plugin_scheme;
 mod state;
 mod terminal;
@@ -177,7 +180,10 @@ fn nasm_dwarf_cli() -> Option<i32> {
 }
 
 fn main() {
-    if let Some(code) = nasm_dwarf_cli() {
+    if let Some(code) = nasm_dwarf_cli()
+        .or_else(mcp::relay_cli)
+        .or_else(plugin_admin::pack_cli)
+    {
         std::process::exit(code);
     }
     let started = Instant::now();
@@ -227,6 +233,8 @@ fn main() {
             app.manage(debug::Debugger::default());
             app.manage(lsp::LspServers::default());
             app.manage(packages::Packages::default());
+            app.manage(claude::Claude::default());
+            app.manage(mcp::Mcp::default());
 
             // Safety net: never leave the user with an invisible window if
             // the UI fails before it reports ready.
@@ -300,6 +308,27 @@ fn main() {
             packages::packages_github_install,
             packages::packages_vcpkg_setup,
             packages::packages_target_usage,
+            claude::claude_status,
+            claude::claude_start,
+            claude::claude_send,
+            claude::claude_stop,
+            mcp::mcp_reply,
+            mcp::mcp_tools,
+            plugin_admin::plugins_grants,
+            plugin_admin::plugins_grant,
+            plugin_admin::plugins_revoke,
+            plugin_admin::plugin_storage_get,
+            plugin_admin::plugin_storage_set,
+            plugin_admin::plugin_process_run,
+            plugin_admin::plugin_fetch,
+            plugin_admin::plugins_install,
+            plugin_admin::plugins_uninstall,
+            plugin_admin::plugins_pack,
+            plugin_admin::plugin_dev_scaffold,
+            plugin_admin::plugin_dev_validate,
+            plugin_admin::plugin_dev_files,
+            plugin_admin::plugin_dev_keep,
+            plugin_admin::plugin_dev_discard,
         ])
         .run(tauri::generate_context!())
         .expect("error while running Opcode");

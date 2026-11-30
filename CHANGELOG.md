@@ -1,5 +1,86 @@
 # Changelog
 
+## M6 — Plugins & Claude
+
+Plugin API v1 with the Plugin Manager, the IDE's MCP server, the Claude
+panel, and the "build me a plugin" flow (ADR-013, ADR-004).
+
+**Added**
+
+- Plugin API **v1** (`@opcode/api`): `workspace` (files with `fs:project` /
+  `fs:any`, open, save events), `build` (targets, run, finished events, PE
+  info), `debug` (stack, registers, disassembly, stop events), `tasks`
+  (`run` a program with `process:spawn`, `withProgress`), `network`
+  (`fetch` over HTTPS through the IDE), `storage`, `toolchains`, `themes`,
+  `templates`, `packages`; `ui` gained webview panels (sandboxed iframes),
+  quick pick, input box and status bar items; `languages` gained
+  diagnostics. Plugins can export `tests` that run inside the IDE. Plugins
+  written for API 0.2 still load and are marked as deprecated.
+- API reference generated from the typings (`docs/api/README.md`, checked
+  by `npm run lint`) and the plugin guide (`docs/PLUGIN_GUIDE.md`).
+- Plugin Manager: plugins grouped as needing approval / in development /
+  installed / bundled; permission approval before first activation (grants
+  per plugin and major version); enable, disable, uninstall, reload, log,
+  run tests; activation and busy-time statistics; **Bisect Plugins**.
+- `.opx` packages: zip of the plugin folder with an Ed25519 signature;
+  install from a file, an https URL or a git repository; trusted publishers
+  (`plugins.trustedPublishers`) show as verified, unsigned packages ask
+  first, packages changed after signing are refused.
+  `opcode.exe --new-plugin-key` and `opcode.exe --pack-plugin` create keys
+  and packages.
+- The IDE's MCP server (`opcode.exe --mcp`, a per-session named pipe, only
+  while Claude runs): `list_commands`, `run_command`, `get_diagnostics`,
+  `get_build_log`, `read_open_editors`, `get_selection`, `get_debug_state`,
+  `plugin_scaffold`, `plugin_validate`, `plugin_load`, `plugin_reload`,
+  `plugin_unload`, `plugin_logs`, `run_plugin_tests`, and `approve` (Claude
+  Code's permission prompts). Tools that change something ask first: Allow
+  / Allow for this session / Deny.
+- Claude panel: the user's own Claude Code in headless streaming mode
+  (never its credentials), live transcript with tool calls and approvals,
+  follow-up messages, stop; install and sign-in through a terminal;
+  context actions: Ask Claude about this selection / compiler error /
+  crash (registers + disassembly), Explain this instruction sequence,
+  Convert NASM ⇄ GAS.
+- **New Plugin with Claude:** a prompt dialog with examples and
+  contribution types; a workspace in `plugins-dev` with the scaffold,
+  typings, guide, three reference plugins and `CLAUDE.md`; Claude builds,
+  validates, hot-loads and tests the plugin through MCP; the Files tab
+  shows the diff against the scaffold; Keep / Revise / Discard.
+- Settings `claude.path`, `claude.model`, `plugins.trustedPublishers`,
+  `plugins.disabled`.
+
+**Acceptance: "build me a plugin" for the three test plugins of spec §10**
+
+Covered end to end with the scripted Claude Code (E2E below). **Not yet
+verified with the real Claude Code:** the first run of
+`tests/e2e/m6-real.test.mjs` failed in the test script itself (its dialog
+fill raced the lazily loaded panel, and later cases read the previous
+session's transcript), so the acceptance run is still open.
+
+**Tests:** 9 new E2E tests (M6) driven by a scripted Claude Code
+(`tests/e2e/fake-claude.mjs`, same stream-json protocol, real MCP tools)
+that builds working versions of all three test plugins — the PE imports
+panel shows the imports of a real build, the cheat sheet follows the
+cursor, the 6502 plugin asks for `process:spawn` mid-session and builds
+with cc65 — plus failure paths: a package changed after signing, a broken
+plugin fixed after `plugin_validate`, a denied tool, Claude Code missing.
+The real Claude Code run is `tests/e2e/m6-real.test.mjs`
+(`OPCODE_E2E_REAL_CLAUDE=1`). Unit tests for signatures and packaging, MCP
+tools, manifest compatibility and the reference plugins.
+
+**Found during M6**
+
+- A webview page can post before its iframe's load event: the host now
+  identifies the sender from the DOM at message time.
+- Claude Code's working folder is the plugin workspace; Keep and Discard end
+  the session before moving the folder (Windows keeps a process's current
+  folder open).
+- cc65's `cl65` picks tools by file extension and rejects `.s65`; the 6502
+  test plugin runs `ca65` and `ld65` directly.
+- Decided (rule 7, ADR-013): per-plugin memory is not measurable in WebView2;
+  the Plugin Manager shows busy time instead. Native sidecar plugins are
+  deferred until a plugin needs one (`tasks.run` covers native tools).
+
 ## M5 — Packages
 
 One package panel for MSYS2 (primary) and vcpkg (secondary), the essentials

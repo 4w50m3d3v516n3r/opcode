@@ -55,8 +55,9 @@ impl AppState {
     /// No plugin code runs here.
     pub fn load_plugins(&self) {
         let roots = [
-            (self.bundled_plugins.clone(), true),
-            (self.paths.user_plugins.clone(), false),
+            (self.bundled_plugins.clone(), plugins::PluginSource::Bundled),
+            (self.paths.user_plugins.clone(), plugins::PluginSource::User),
+            (self.paths.dev_plugins.clone(), plugins::PluginSource::Dev),
         ];
         let mut set = plugins::discover(&roots, API_VERSION);
 

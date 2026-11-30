@@ -58,3 +58,35 @@ claude -p --input-format stream-json --output-format stream-json
 - If the CLI's headless protocol changes, only the parser and flag set change;
   the MCP side is unaffected.
 - Re-verify this choice against the then-current docs at M6 kickoff.
+
+## Re-verified at M6 (Claude Code 2.1.332)
+
+All flags above exist except `--append-system-prompt-file`; Opcode passes a
+short `--append-system-prompt` and puts the detailed instructions in the
+plugin workspace's `CLAUDE.md`, which Claude Code reads by itself. The
+panel checks the flags with `claude --help` and names any that are missing.
+
+Implementation changes against the plan:
+
+- **No separate `opcode-mcp.exe`.** The stdio side is `opcode.exe --mcp
+<pipe> <session>` (like `--nasm-dwarf`): one binary to ship and sign. It
+  only relays bytes; the MCP protocol (initialize, tools/list, tools/call)
+  is served in the IDE on the pipe. The relay's first line names the Claude
+  session, so tool calls and approvals reach the right panel session.
+- **Tools are answered by the UI** (editors, diagnostics, debugger state
+  and the plugin host live there): the core forwards each call as an event
+  and waits for `mcp_reply`.
+- **Approvals:** Claude Code's own permission prompts arrive through
+  `--permission-prompt-tool mcp__opcode__approve`; Opcode's mutating tools
+  (`run_command`, `plugin_scaffold`, `plugin_load`, `plugin_reload`,
+  `plugin_unload`, `run_plugin_tests`) ask the same way. Each prompt shows
+  Allow / Allow for this session / Deny in the transcript. New Plugin with
+  Claude pre-grants the plugin tools for that session when the user ticks
+  the box in the dialog; plugin sessions run with `--permission-mode
+acceptEdits` in the workspace folder.
+- **Sessions** keep stdin open (`--input-format stream-json`), so Revise and
+  follow-up questions continue the same Claude session; Stop ends the
+  process tree.
+- **Install and sign-in** open a terminal running Anthropic's installer
+  (`irm https://claude.ai/install.ps1 | iex`) or `claude` itself; Opcode
+  never handles credentials.

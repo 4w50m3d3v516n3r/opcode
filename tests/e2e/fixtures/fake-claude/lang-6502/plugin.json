@@ -1,0 +1,38 @@
+{
+  "$schema": "./types/plugin.schema.json",
+  "id": "{{id}}",
+  "name": "6502 Assembly",
+  "description": "6502 assembler language modes (ca65 and ACME syntax) with a build task that runs cc65's cl65.",
+  "version": "0.1.0",
+  "publisher": "you",
+  "engine": "^1.0.0",
+  "main": "extension.js",
+  "activationEvents": ["onLanguage:ca65", "onLanguage:acme", "onCommand:{{id}}.build"],
+  "permissions": ["process:spawn"],
+  "contributes": {
+    "languages": [
+      { "id": "ca65", "aliases": ["6502 (ca65)", "ca65"], "extensions": [".s65", ".ca65"], "lineComment": ";" },
+      { "id": "acme", "aliases": ["6502 (ACME)", "acme"], "extensions": [".a65", ".acme"], "lineComment": ";" }
+    ],
+    "grammars": [
+      { "language": "ca65", "path": "grammars/ca65.json" },
+      { "language": "acme", "path": "grammars/acme.json" }
+    ],
+    "commands": [{ "id": "{{id}}.build", "title": "Build with cc65", "category": "6502" }],
+    "configuration": {
+      "title": "6502",
+      "properties": {
+        "lang6502.cl65Path": {
+          "type": "string",
+          "default": "cl65",
+          "description": "cc65's cl65 (path, or a name on PATH)."
+        },
+        "lang6502.target": {
+          "type": "string",
+          "default": "c64",
+          "description": "cc65 target system (c64, apple2, nes, atari, ...)."
+        }
+      }
+    }
+  }
+}

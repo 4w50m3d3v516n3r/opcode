@@ -4,19 +4,28 @@
  * the plugin and calls `activate`.
  */
 import type {
+  BuildResult,
   CommandHandler,
   CompletionProvider,
   CursorEvent,
+  DebugState,
+  Diagnostic,
   Disposable,
   HoverProvider,
   Notification,
   OpcodeApi,
   PluginContext,
   PluginModule,
+  QuickPickItem,
+  StatusBarItem,
+  StatusBarItemOptions,
+  TaskOptions,
+  TestResult,
   TextDocument,
+  ThemeInfo,
 } from './index.ts';
 import { API_VERSION } from './index.ts';
-import type { DocRef, HostToWorker, LogLevel, RpcMethod, RpcMethods, WorkerToHost } from './protocol.ts';
+import type { DocRef, HostToWorker, LogLevel, PluginEvent, RpcMethod, RpcMethods, WorkerToHost } from './protocol.ts';
 
 export interface WorkerScope {
   postMessage(message: WorkerToHost): void;
@@ -25,6 +34,8 @@ export interface WorkerScope {
 }
 
 const DEACTIVATE_DEADLINE_MS = 200;
+const STATS_INTERVAL_MS = 2000;
+const TEST_TIMEOUT_MS = 30_000;
 
 function format(args: unknown[]): string {
   return args
@@ -70,10 +81,6 @@ class DocCache {
     });
   }
 
-  version(uri: string): number | undefined {
-    return this.docs.get(uri)?.version;
-  }
-
   drop(uri: string): void {
     this.docs.delete(uri);
   }
@@ -82,6 +89,7 @@ class DocCache {
 export function startWorkerRuntime(scope: WorkerScope): void {
   let nextReq = 1;
   let nextProvider = 1;
+  let nextProgress = 1;
   const pending = new Map<number, { resolve(v: unknown): void; reject(e: Error): void }>();
   const handlers = new Map<string, CommandHandler>();
   const providers = new Map<
@@ -89,11 +97,37 @@ export function startWorkerRuntime(scope: WorkerScope): void {
     { kind: 'hover'; p: HoverProvider } | { kind: 'completion'; p: CompletionProvider }
   >();
   const settingsListeners = new Set<(keys: string[]) => void>();
-  const cursorListeners = new Set<(e: CursorEvent) => void>();
+  const listeners: { [E in PluginEvent]: Set<(data: never) => void> } = {
+    cursor: new Set(),
+    fileSaved: new Set(),
+    buildFinished: new Set(),
+    debugStopped: new Set(),
+    themeChanged: new Set(),
+    webviewMessage: new Set(),
+  };
+  const subscribed = new Set<PluginEvent>();
   const docs = new DocCache();
-  let cursorSubscribed = false;
   let mod: PluginModule | undefined;
   let context: PluginContext | undefined;
+
+  // Busy time in plugin code, reported to the Plugin Manager.
+  let busyMs = 0;
+  let calls = 0;
+  async function timed<T>(work: () => T | Promise<T>): Promise<T> {
+    const t0 = performance.now();
+    calls++;
+    try {
+      return await work();
+    } finally {
+      busyMs += performance.now() - t0;
+    }
+  }
+  setInterval(() => {
+    if (calls === 0) return;
+    post({ type: 'stats', busyMs, calls });
+    busyMs = 0;
+    calls = 0;
+  }, STATS_INTERVAL_MS);
 
   const post = (m: WorkerToHost) => scope.postMessage(m);
   const log = (level: LogLevel, args: unknown[]) => post({ type: 'log', level, message: format(args) });
@@ -104,6 +138,17 @@ export function startWorkerRuntime(scope: WorkerScope): void {
       pending.set(reqId, { resolve: resolve as (v: unknown) => void, reject });
       post({ type: 'rpc', reqId, method, params } as WorkerToHost);
     });
+  }
+
+  function on<E extends PluginEvent>(event: E, listener: (data: never) => void): Disposable {
+    listeners[event].add(listener);
+    if (!subscribed.has(event)) {
+      subscribed.add(event);
+      const call =
+        event === 'cursor' ? rpc('editor.subscribe', { event: 'cursor' }) : rpc('events.subscribe', { event });
+      call.catch((e) => log('error', [`subscribing to ${event} failed: ${errorMessage(e)}`]));
+    }
+    return { dispose: () => listeners[event].delete(listener) };
   }
 
   function registerProvider(
@@ -158,6 +203,35 @@ export function startWorkerRuntime(scope: WorkerScope): void {
       revealPanel(panelId: string) {
         rpc('ui.revealPanel', { panelId }).catch((e) => log('error', [errorMessage(e)]));
       },
+      postMessage(panelId: string, message: unknown) {
+        rpc('ui.postMessage', { panelId, message }).catch((e) => log('error', [errorMessage(e)]));
+      },
+      onDidReceiveMessage(panelId: string, listener: (message: unknown) => void): Disposable {
+        return on('webviewMessage', ((d: { panelId: string; message: unknown }) => {
+          if (d.panelId === panelId) listener(d.message);
+        }) as never);
+      },
+      async showQuickPick(items: (string | QuickPickItem)[], options?: { placeholder?: string }) {
+        return (await rpc('ui.quickPick', { items, placeholder: options?.placeholder })) ?? undefined;
+      },
+      async showInputBox(options: { prompt: string; value?: string }) {
+        return (await rpc('ui.inputBox', options)) ?? undefined;
+      },
+      createStatusBarItem(options: StatusBarItemOptions): StatusBarItem {
+        let current = { ...options };
+        const send = () =>
+          rpc('ui.statusItem', current).catch((e) => log('error', [`status bar item: ${errorMessage(e)}`]));
+        void send();
+        return {
+          update(patch) {
+            current = { ...current, ...patch };
+            void send();
+          },
+          dispose() {
+            rpc('ui.statusItem', { ...current, remove: true }).catch(() => {});
+          },
+        };
+      },
     }),
     settings: Object.freeze({
       get<T>(key: string) {
@@ -181,16 +255,15 @@ export function startWorkerRuntime(scope: WorkerScope): void {
         registerProvider('hover', languageId, p),
       registerCompletionProvider: (languageId: string | string[], p: CompletionProvider) =>
         registerProvider('completion', languageId, p),
+      setDiagnostics(path: string, diagnostics: Diagnostic[]) {
+        rpc('languages.setDiagnostics', { path, diagnostics }).catch((e) => log('error', [errorMessage(e)]));
+      },
+      clearDiagnostics() {
+        rpc('languages.clearDiagnostics', {}).catch(() => {});
+      },
     }),
     editor: Object.freeze({
-      onDidChangeCursor(listener: (e: CursorEvent) => void): Disposable {
-        cursorListeners.add(listener);
-        if (!cursorSubscribed) {
-          cursorSubscribed = true;
-          rpc('editor.subscribe', { event: 'cursor' }).catch((e) => log('error', [errorMessage(e)]));
-        }
-        return { dispose: () => cursorListeners.delete(listener) };
-      },
+      onDidChangeCursor: (listener: (e: CursorEvent) => void): Disposable => on('cursor', listener as never),
       getActiveDocument: () => rpc('editor.getActive', {}),
       async replaceSelection(text: string) {
         await rpc('editor.replaceSelection', { text });
@@ -199,6 +272,64 @@ export function startWorkerRuntime(scope: WorkerScope): void {
         await rpc('editor.setText', { text });
       },
     }),
+    workspace: Object.freeze({
+      getRootPath: () => rpc('workspace.root', {}),
+      readFile: (path: string) => rpc('workspace.read', { path }),
+      async writeFile(path: string, text: string) {
+        await rpc('workspace.write', { path, text });
+      },
+      listFiles: (options?: { glob?: string; max?: number }) => rpc('workspace.list', options ?? {}),
+      async openFile(path: string, line?: number) {
+        await rpc('workspace.open', { path, line });
+      },
+      onDidSaveFile: (listener: (path: string) => void): Disposable =>
+        on('fileSaved', ((d: { path: string }) => listener(d.path)) as never),
+    }),
+    build: Object.freeze({
+      getInfo: () => rpc('build.info', {}),
+      run: (action: 'build' | 'rebuild' | 'clean' | 'configure' = 'build') => rpc('build.run', { action }),
+      onDidFinish: (listener: (r: BuildResult) => void): Disposable => on('buildFinished', listener as never),
+      getPeInfo: (file: string) => rpc('build.peInfo', { file }),
+    }),
+    debug: Object.freeze({
+      getState: () => rpc('debug.state', {}),
+      onDidStop: (listener: (s: DebugState) => void): Disposable => on('debugStopped', listener as never),
+    }),
+    tasks: Object.freeze({
+      run: (task: TaskOptions) => rpc('tasks.run', task),
+      async withProgress<T>(title: string, work: (report: (message: string) => void) => Promise<T>): Promise<T> {
+        const id = nextProgress++;
+        await rpc('tasks.progress', { id, title });
+        try {
+          return await work((message) => void rpc('tasks.progress', { id, message }).catch(() => {}));
+        } finally {
+          rpc('tasks.progress', { id, done: true }).catch(() => {});
+        }
+      },
+    }),
+    network: Object.freeze({
+      fetch: (url: string, init?: { method?: string; headers?: Record<string, string>; body?: string }) =>
+        rpc('network.fetch', { url, ...init }),
+    }),
+    storage: Object.freeze({
+      async get<T>(key: string) {
+        const v = await rpc('storage.get', { key });
+        return (v ?? undefined) as T | undefined;
+      },
+      async set(key: string, value: unknown) {
+        await rpc('storage.set', { key, value: value === undefined ? null : value });
+      },
+      async delete(key: string) {
+        await rpc('storage.set', { key, value: null });
+      },
+    }),
+    toolchains: Object.freeze({ getActive: () => rpc('toolchains.active', {}) }),
+    themes: Object.freeze({
+      getActive: () => rpc('themes.active', {}),
+      onDidChange: (listener: (t: ThemeInfo) => void): Disposable => on('themeChanged', listener as never),
+    }),
+    templates: Object.freeze({ list: () => rpc('templates.list', {}) }),
+    packages: Object.freeze({ search: (query: string) => rpc('packages.search', { query }) }),
   });
 
   async function activate(msg: Extract<HostToWorker, { type: 'activate' }>) {
@@ -213,7 +344,9 @@ export function startWorkerRuntime(scope: WorkerScope): void {
         baseUrl: msg.plugin.baseUrl,
         subscriptions: [],
       });
-      await mod.activate(api, context);
+      const m = mod;
+      const ctx = context;
+      await timed(() => m.activate(api, ctx));
       post({ type: 'activated' });
     } catch (e) {
       post({ type: 'activateFailed', error: e instanceof Error ? (e.stack ?? e.message) : String(e) });
@@ -245,7 +378,7 @@ export function startWorkerRuntime(scope: WorkerScope): void {
       return;
     }
     try {
-      const value = await handler(args);
+      const value = await timed(() => handler(args));
       post({ type: 'invokeResult', callId, ok: true, value: value === undefined ? null : value });
     } catch (e) {
       log('error', [`command '${command}' failed:`, e]);
@@ -258,13 +391,42 @@ export function startWorkerRuntime(scope: WorkerScope): void {
     try {
       if (!entry) throw new Error('provider was disposed');
       const doc = docs.resolve(msg.doc);
-      const value =
+      const value = await timed(() =>
         entry.kind === 'hover'
-          ? await entry.p.provideHover(doc, msg.position)
-          : await entry.p.provideCompletionItems(doc, msg.position);
+          ? entry.p.provideHover(doc, msg.position)
+          : entry.p.provideCompletionItems(doc, msg.position),
+      );
       post({ type: 'provideResult', reqId: msg.reqId, ok: true, value: value ?? null });
     } catch (e) {
       post({ type: 'provideResult', reqId: msg.reqId, ok: false, error: errorMessage(e) });
+    }
+  }
+
+  async function runTests(reqId: number) {
+    const results: TestResult[] = [];
+    const tests = mod?.tests ?? {};
+    for (const [name, test] of Object.entries(tests)) {
+      const t0 = performance.now();
+      try {
+        if (!context) throw new Error('the plugin is not active');
+        const ctx = context;
+        await Promise.race([
+          timed(() => test(api, ctx)),
+          new Promise((_, reject) => setTimeout(() => reject(new Error('timed out after 30 s')), TEST_TIMEOUT_MS)),
+        ]);
+        results.push({ name, ok: true, durationMs: performance.now() - t0 });
+      } catch (e) {
+        results.push({ name, ok: false, error: errorMessage(e), durationMs: performance.now() - t0 });
+      }
+    }
+    post({ type: 'testResults', reqId, results });
+  }
+
+  function emit(name: PluginEvent, data: unknown) {
+    for (const l of listeners[name]) {
+      void timed(() => (l as (d: unknown) => void)(data)).catch((err) =>
+        log('error', [`${name} listener failed:`, err]),
+      );
     }
   }
 
@@ -283,13 +445,10 @@ export function startWorkerRuntime(scope: WorkerScope): void {
         void provide(msg);
         break;
       case 'event':
-        for (const l of cursorListeners) {
-          try {
-            l(msg.data);
-          } catch (err) {
-            log('error', ['cursor listener failed:', err]);
-          }
-        }
+        emit(msg.name, msg.data);
+        break;
+      case 'runTests':
+        void runTests(msg.reqId);
         break;
       case 'docClosed':
         docs.drop(msg.uri);

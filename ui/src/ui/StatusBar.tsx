@@ -5,6 +5,7 @@ import { cancelTask, tasks } from '../core/tasks.ts';
 import { currentTheme } from '../core/theme.ts';
 import { cursor } from '../editor/editorHost.ts';
 import { lspServers } from '../lsp/manager.ts';
+import { statusItems } from '../plugins/extras.ts';
 import { pluginViews } from '../plugins/host.ts';
 import { problemCounts } from '../problems/problems.ts';
 import { setup } from '../toolchains/setup.ts';
@@ -135,7 +136,33 @@ export function StatusBar(props: { version: string }): JSX.Element {
       <Show when={pendingChord()}>
         <span class="sb-item sb-chord">({pendingChord()}) waiting for second key…</span>
       </Show>
+      <For each={statusItems.filter((i) => (i.alignment ?? 'right') === 'left')}>
+        {(i) => (
+          <button
+            type="button"
+            class="sb-item sb-plugin"
+            title={i.tooltip ?? i.text}
+            data-status-item={`${i.plugin}:${i.id}`}
+            onClick={() => i.command && void run(i.command)}
+          >
+            {i.text}
+          </button>
+        )}
+      </For>
       <div class="sb-spacer" />
+      <For each={statusItems.filter((i) => (i.alignment ?? 'right') === 'right')}>
+        {(i) => (
+          <button
+            type="button"
+            class="sb-item sb-plugin"
+            title={i.tooltip ?? i.text}
+            data-status-item={`${i.plugin}:${i.id}`}
+            onClick={() => i.command && void run(i.command)}
+          >
+            {i.text}
+          </button>
+        )}
+      </For>
       <Show when={cursor()}>
         {(c) => (
           <>

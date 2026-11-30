@@ -1,0 +1,24 @@
+{
+  "id": "ref-commands",
+  "name": "Reference: Commands",
+  "description": "Commands, a status bar item, settings, storage and a quick pick.",
+  "version": "1.0.0",
+  "publisher": "opcode",
+  "engine": "^1.0.0",
+  "main": "extension.js",
+  "activationEvents": ["onStartupFinished"],
+  "permissions": [],
+  "contributes": {
+    "commands": [
+      { "id": "ref-commands.count", "title": "Count", "category": "Reference" },
+      { "id": "ref-commands.pick", "title": "Pick a Register", "category": "Reference" }
+    ],
+    "keybindings": [{ "command": "ref-commands.count", "key": "ctrl+alt+shift+c" }],
+    "configuration": {
+      "title": "Reference: Commands",
+      "properties": {
+        "refCommands.step": { "type": "integer", "default": 1, "minimum": 1, "description": "How much Count adds." }
+      }
+    }
+  }
+}

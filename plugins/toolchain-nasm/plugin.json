@@ -5,7 +5,7 @@
   "description": "The Netwide Assembler for win64/win32 objects, linked with GCC. Found in MSYS2, Program Files or the per-user install folder.",
   "version": "0.2.0",
   "publisher": "opcode",
-  "engine": "^0.2.0",
+  "engine": "^1.0.0",
   "contributes": {
     "toolchains": [
       {

@@ -1,0 +1,34 @@
+{
+  "id": "ref-language",
+  "name": "Reference: Language",
+  "description": "A toy assembly language (.rasm): grammar, hover docs, and a build command that runs an assembler and reports problems.",
+  "version": "1.0.0",
+  "publisher": "opcode",
+  "engine": "^1.0.0",
+  "main": "extension.js",
+  "activationEvents": ["onLanguage:refasm", "onCommand:ref-language.build"],
+  "permissions": ["process:spawn"],
+  "contributes": {
+    "languages": [
+      {
+        "id": "refasm",
+        "aliases": ["RefAsm"],
+        "extensions": [".rasm"],
+        "lineComment": ";",
+        "brackets": [["[", "]"]]
+      }
+    ],
+    "grammars": [{ "language": "refasm", "path": "grammars/refasm.json" }],
+    "commands": [{ "id": "ref-language.build", "title": "Assemble Current File", "category": "RefAsm" }],
+    "configuration": {
+      "title": "RefAsm",
+      "properties": {
+        "refLanguage.assembler": {
+          "type": "string",
+          "default": "",
+          "description": "Path of the assembler. It is called as: <assembler> <file>, and reports errors as file:line: message."
+        }
+      }
+    }
+  }
+}

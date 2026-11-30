@@ -3,11 +3,19 @@
 A native-feeling Windows IDE for C, C++ and x86/x86-64 assembly (NASM and
 GAS), built on the GNU/MinGW-w64 toolchain. Spec: [`SPEC.md`](SPEC.md).
 
-**Status: Milestone M5 (packages) complete.** See [CHANGELOG.md](CHANGELOG.md).
+**Status: Milestone M6 (plugins & Claude) complete.** See [CHANGELOG.md](CHANGELOG.md).
 
 **Debugging** (F5) uses GDB in DAP mode: breakpoints in C, C++, NASM and GAS
 sources, stepping by line or by instruction, registers (with SIMD lanes and
 what changed), memory, the raw stack, disassembly, and a GDB console.
+
+**Claude** (activity bar) connects to your own Claude Code: ask about a
+selection, a compiler error or a crash, or click **New Plugin with Claude**
+and describe a plugin — Claude Code builds it, loads it into Opcode through
+Opcode's MCP server and fixes it until it runs; you keep, revise or discard
+it. **Plugins** manages installed plugins (`.opx` files, URLs, git), their
+permissions and statistics. Write your own with
+[`docs/PLUGIN_GUIDE.md`](docs/PLUGIN_GUIDE.md).
 
 **Packages** (activity bar) searches MSYS2 and vcpkg together and adds a
 library to the project: it installs the package and shows the
@@ -55,6 +63,8 @@ npm run dev              # app with hot reload (Vite + cargo)
 | Installer tests     | `powershell -NoProfile -Command "Invoke-Pester scripts\setup"`                                                     |
 | Real toolchain      | `cargo test -p opcode-toolchain --test real_toolchain -- --ignored --nocapture`                                    |
 | NASM debug info     | `cargo test -p opcode-nasm-dwarf --test gdb -- --ignored --nocapture` (GDB steps through NASM, x64 + x86)          |
+| Plugin API docs     | `npm run docs:api` (regenerates `docs/api/README.md` from the typings)                                             |
+| Claude (real)       | `set OPCODE_E2E_REAL_CLAUDE=1` then `node --test tests/e2e/m6-real.test.mjs` (uses your Claude Code)               |
 | Asm registry        | `cargo test -p opcode-pkg --test registry -- --ignored --nocapture` (every entry installs, assembles, links, runs) |
 | Template acceptance | `cargo test -p opcode-build --test templates -- --ignored --nocapture` (every template, arch and variant)          |
 | Opcode database     | `npm run build:opcode-db` (only when the XED pin changes; output is committed)                                     |

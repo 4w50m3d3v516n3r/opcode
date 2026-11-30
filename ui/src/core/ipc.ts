@@ -7,6 +7,29 @@ export interface DiscoveredPlugin {
   manifest: PluginManifest;
   dir: string;
   bundled: boolean;
+  /** `bundled`, `user` (installed) or `dev` (a plugins-dev workspace). */
+  source: 'bundled' | 'user' | 'dev';
+  warnings?: string[];
+}
+
+export interface Grant {
+  version: string;
+  permissions: string[];
+}
+
+export type SignatureStatus =
+  | { status: 'trusted'; publisher: string; key: string }
+  | { status: 'untrusted'; publisher: string; key: string }
+  | { status: 'unsigned' };
+
+export interface InstallResult {
+  needsConfirmation?: 'unsigned';
+  id: string;
+  name: string;
+  version: string;
+  permissions: string[];
+  signature: SignatureStatus;
+  warnings: string[];
 }
 
 export interface PluginProblem {
@@ -152,6 +175,34 @@ export const ipc = {
     invoke<{ plugins: PluginsPayload; settings: SettingsPayload; commands: CommandInfo[] }>('plugins_rescan'),
   windowSetThemeKind: (kind: string) => invoke<void>('window_set_theme_kind', { kind }),
   appReady: () => invoke<void>('app_ready'),
+
+  pluginsGrants: () => invoke<Record<string, Grant>>('plugins_grants'),
+  pluginsGrant: (id: string, version: string, permissions: string[]) =>
+    invoke<void>('plugins_grant', { id, version, permissions }),
+  pluginsRevoke: (id: string) => invoke<void>('plugins_revoke', { id }),
+  pluginStorageGet: (plugin: string) => invoke<Record<string, unknown>>('plugin_storage_get', { plugin }),
+  pluginStorageSet: (plugin: string, key: string, value: unknown) =>
+    invoke<void>('plugin_storage_set', { plugin, key, value: value === undefined ? null : value }),
+  pluginProcessRun: (args: { program: string; args?: string[]; cwd?: string; timeoutMs?: number }) =>
+    invoke<{ code: number | null; stdout: string; stderr: string; durationMs: number }>('plugin_process_run', {
+      args,
+    }),
+  pluginFetch: (args: { url: string; method?: string; headers?: Record<string, string>; body?: string }) =>
+    invoke<{ status: number; body: string }>('plugin_fetch', { args }),
+  pluginsInstall: (args: { path?: string; url?: string; git?: string; allowUnsigned?: boolean }) =>
+    invoke<InstallResult>('plugins_install', { args }),
+  pluginsUninstall: (id: string) => invoke<void>('plugins_uninstall', { id }),
+  pluginsPack: (id: string, out: string) => invoke<{ out: string; signed: boolean }>('plugins_pack', { id, out }),
+  pluginDevScaffold: (args: { name: string; description?: string; request?: string; kinds?: string[] }) =>
+    invoke<{ id: string; dir: string }>('plugin_dev_scaffold', { args }),
+  pluginDevValidate: (id: string) =>
+    invoke<{ ok: boolean; errors: string[]; warnings: string[] }>('plugin_dev_validate', { id }),
+  pluginDevFiles: (id: string) =>
+    invoke<{ dir: string; files: { path: string; text: string; original: string | null }[] }>('plugin_dev_files', {
+      id,
+    }),
+  pluginDevKeep: (id: string) => invoke<{ dir: string }>('plugin_dev_keep', { id }),
+  pluginDevDiscard: (id: string) => invoke<void>('plugin_dev_discard', { id }),
 
   onCommandInvoke: (cb: (e: CommandInvokeEvent) => void): Promise<UnlistenFn> =>
     listen<CommandInvokeEvent>('command://invoke', (e) => cb(e.payload)),

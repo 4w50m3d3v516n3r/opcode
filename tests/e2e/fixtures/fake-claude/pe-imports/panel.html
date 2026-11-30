@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <style>
+      body { margin: 0; padding: 8px 12px; font: 13px "Segoe UI", sans-serif; background: var(--bg); color: var(--fg); }
+      .dll { margin-top: 8px; font-weight: 600; }
+      .fn { color: var(--muted); font-family: Consolas, monospace; font-size: 12px; padding-left: 12px; }
+      .muted { color: var(--muted); }
+    </style>
+  </head>
+  <body>
+    <div id="file" class="muted">Build something to see its imports.</div>
+    <div id="list"></div>
+    <script>
+      const esc = (t) => String(t).replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[c]);
+      window.addEventListener('message', (e) => {
+        const m = e.data || {};
+        if (m.type === 'opcode:theme') {
+          document.body.style.setProperty('--bg', m.colors['surface.1']);
+          document.body.style.setProperty('--fg', m.colors['text.primary']);
+          document.body.style.setProperty('--muted', m.colors['text.muted']);
+        }
+        if (m.type === 'imports') {
+          document.getElementById('file').textContent = m.file || 'Build something to see its imports.';
+          document.getElementById('list').innerHTML = m.imports
+            .map((i) => `<div class="dll" data-dll="${esc(i.dll)}">${esc(i.dll)} (${i.functions.length})</div>` +
+              i.functions.map((f) => `<div class="fn">${esc(f)}</div>`).join(''))
+            .join('');
+        }
+        if (m.type === 'error') document.getElementById('file').textContent = m.message;
+      });
+      window.parent.postMessage({ type: 'ready' }, '*');
+    </script>
+  </body>
+</html>

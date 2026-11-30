@@ -1,0 +1,16 @@
+{
+  "$schema": "./types/plugin.schema.json",
+  "id": "{{id}}",
+  "name": "Calling Convention",
+  "description": "A live x64 calling-convention cheat sheet that highlights the current function's register usage.",
+  "version": "0.1.0",
+  "publisher": "you",
+  "engine": "^1.0.0",
+  "main": "extension.js",
+  "activationEvents": ["onStartupFinished"],
+  "permissions": [],
+  "contributes": {
+    "commands": [{ "id": "{{id}}.show", "title": "Show Calling Convention", "category": "Calling Convention" }],
+    "panels": [{ "id": "sheet", "title": "Calling Convention", "zone": "right" }]
+  }
+}

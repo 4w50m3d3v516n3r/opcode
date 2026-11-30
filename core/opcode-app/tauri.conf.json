@@ -34,6 +34,7 @@
         "worker-src": "'self' blob:",
         "style-src": "'self' 'unsafe-inline'",
         "img-src": "'self' data: blob: http://opcode-plugin.localhost",
+        "frame-src": "http://opcode-plugin.localhost",
         "font-src": "'self' data:",
         "connect-src": "'self' ipc: http://ipc.localhost http://opcode-plugin.localhost"
       }
@@ -47,6 +48,12 @@
       "../../plugins/": "plugins/",
       "../../registry/index.json": "registry/index.json",
       "../../registry/packages/": "registry/packages/",
+      "../../plugin-api/scaffold/": "plugin-api/scaffold/",
+      "../../plugin-api/reference/": "plugin-api/reference/",
+      "../../plugin-api/src/index.ts": "plugin-api/src/index.ts",
+      "../../plugin-api/src/theme-tokens.ts": "plugin-api/src/theme-tokens.ts",
+      "../../plugin-api/schema/plugin.schema.json": "plugin-api/schema/plugin.schema.json",
+      "../../docs/PLUGIN_GUIDE.md": "docs/PLUGIN_GUIDE.md",
       "../../scripts/Install-*.ps1": "scripts/",
       "../../scripts/setup/OpcodeSetup.psm1": "scripts/setup/OpcodeSetup.psm1"
     },

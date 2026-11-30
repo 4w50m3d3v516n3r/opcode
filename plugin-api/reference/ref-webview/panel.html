@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <style>
+      body { margin: 0; padding: 10px 12px; font: 13px var(--font, "Segoe UI", sans-serif);
+             background: var(--bg); color: var(--fg); }
+      h3 { margin: 12px 0 4px; font-size: 13px; }
+      .muted { color: var(--muted); }
+      ul { margin: 0; padding-left: 16px; }
+      code { color: var(--accent); }
+    </style>
+  </head>
+  <body>
+    <div id="out" class="muted">Build the project to see its outputs.</div>
+    <script>
+      // Theme tokens arrive as { type: 'opcode:theme', kind, colors }.
+      function applyTheme(c) {
+        const s = document.body.style;
+        s.setProperty('--bg', c['surface.1']);
+        s.setProperty('--fg', c['text.primary']);
+        s.setProperty('--muted', c['text.muted']);
+        s.setProperty('--accent', c['accent.text']);
+      }
+      function esc(t) {
+        return String(t).replace(/[&<>]/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[ch]);
+      }
+      function render(m) {
+        const out = document.getElementById('out');
+        if (!m.rows.length) {
+          out.className = 'muted';
+          out.textContent = m.configured ? 'No executables or DLLs built yet.' : 'Configure or build the project first.';
+          return;
+        }
+        out.className = '';
+        out.innerHTML = m.rows
+          .map((r) =>
+            `<h3>${esc(r.target)}</h3><div class="muted">${esc(r.file)}</div>` +
+            (r.error
+              ? `<div>${esc(r.error)}</div>`
+              : `<ul>${r.imports.map((i) => `<li><code>${esc(i.dll)}</code> (${i.count})</li>`).join('')}</ul>`),
+          )
+          .join('');
+      }
+      window.addEventListener('message', (e) => {
+        if (e.data?.type === 'opcode:theme') applyTheme(e.data.colors);
+        if (e.data?.type === 'data') render(e.data);
+      });
+      window.parent.postMessage({ type: 'ready' }, '*');
+    </script>
+  </body>
+</html>
