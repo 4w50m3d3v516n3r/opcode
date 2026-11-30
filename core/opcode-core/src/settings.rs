@@ -130,6 +130,18 @@ pub fn core_schema() -> Map<String, Value> {
         "build.architecture": {
             "enum": ["x64", "x86"], "default": "x64",
             "description": "Active target architecture."
+        },
+        "packages.vcpkgRoot": {
+            "type": "string", "default": "",
+            "description": "vcpkg folder. Empty: %LOCALAPPDATA%\\Opcode\\vcpkg (installed on demand)."
+        },
+        "packages.vcpkgLinkage": {
+            "enum": ["dynamic", "static"], "default": "dynamic",
+            "description": "Build vcpkg ports as DLLs (x64-mingw-dynamic) or static libraries (x64-mingw-static)."
+        },
+        "packages.asmRegistries": {
+            "type": "array", "default": [],
+            "description": "More assembly package index URLs (https) or files, after Opcode's bundled registry."
         }
     });
     match v {

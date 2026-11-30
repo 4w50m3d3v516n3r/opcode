@@ -5,6 +5,6 @@
   "type": "module",
   "scripts": {
     "pretest": "powershell -NoProfile -ExecutionPolicy Bypass -File Get-EdgeDriver.ps1",
-    "test": "node --test --test-concurrency=1 --test-reporter=spec m0.test.mjs m1.test.mjs m2.test.mjs m3.test.mjs m4.test.mjs"
+    "test": "node --test --test-concurrency=1 --test-reporter=spec m0.test.mjs m1.test.mjs m2.test.mjs m3.test.mjs m4.test.mjs m5.test.mjs"
   }
 }

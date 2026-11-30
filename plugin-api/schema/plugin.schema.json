@@ -683,6 +683,87 @@
               }
             }
           }
+        },
+        "packages": {
+          "description": "Curated C/C++ packages (the essentials list): MSYS2 package pattern, vcpkg port and CMake usage (ADR-012).",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["id", "title", "description"],
+            "additionalProperties": false,
+            "properties": {
+              "id": {
+                "type": "string",
+                "pattern": "^[a-z0-9-]+$"
+              },
+              "title": {
+                "type": "string"
+              },
+              "description": {
+                "type": "string"
+              },
+              "msys2": {
+                "type": "string"
+              },
+              "vcpkg": {
+                "type": "string"
+              },
+              "cmake": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "findPackage": {
+                    "type": "string"
+                  },
+                  "setup": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "targets": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "alternatives": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "targetLines": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "definitions": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "note": {
+                    "type": "string"
+                  }
+                }
+              },
+              "license": {
+                "type": "string"
+              },
+              "heavy": {
+                "type": "boolean"
+              },
+              "tags": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            }
+          }
         }
       }
     }

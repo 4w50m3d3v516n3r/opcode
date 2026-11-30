@@ -49,6 +49,25 @@ are never linked into Opcode (spec §14). Toolchain Setup installs them from
 MSYS2's package repositories (or winget), and the MSYS2 base installer from
 its GitHub release, verified against the published SHA-256 digest.
 
+## Packages (M5)
+
+Opcode installs packages the user asks for; none is bundled. C/C++ packages
+come from MSYS2's repositories (pacman) or are built by vcpkg
+(<https://github.com/microsoft/vcpkg>, MIT), cloned on request into
+`%LOCALAPPDATA%\Opcode\vcpkg`. Their licenses are shown before they are added
+(the essentials list in `plugins/packages-essentials` names each one).
+
+The assembly package registry (`registry/`):
+
+| Package             | License                      | Where                                                                                                                                      |
+| ------------------- | ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| `opcode-gas-win64`  | MIT (this project)           | `registry/packages/opcode-gas-win64/` (bundled)                                                                                            |
+| `opcode-nasm-win64` | MIT (this project)           | `registry/packages/opcode-nasm-win64/` (bundled)                                                                                           |
+| NASMX               | BSD-2-Clause (NASMX authors) | not bundled: downloaded on request from <https://github.com/thlorenz/nasmx> at `35f709b4088a3a7c0222e6b28e5453c6e95e4a26`, SHA-256 checked |
+
+The registry's sample programs (`registry/tests/`) are written for Opcode
+(MIT), except `tests/nasmx/main.asm`, which uses NASMX's macros.
+
 ## Project templates
 
 The template sources in `plugins/templates-c-cpp` and `plugins/templates-asm`

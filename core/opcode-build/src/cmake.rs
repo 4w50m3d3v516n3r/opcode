@@ -137,6 +137,54 @@ pub struct ConfigureOptions<'a> {
     pub preset: Option<&'a str>,
     /// `--fresh`: drop the cache (another compiler, broken cache).
     pub fresh: bool,
+    /// vcpkg manifest mode: vcpkg's toolchain, chained to ours.
+    pub vcpkg: Option<&'a Vcpkg>,
+}
+
+/// A vcpkg installation and the MinGW triplet to build ports with.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Vcpkg {
+    pub root: PathBuf,
+    pub triplet: String,
+}
+
+impl Vcpkg {
+    pub fn toolchain(&self) -> PathBuf {
+        self.root
+            .join("scripts")
+            .join("buildsystems")
+            .join("vcpkg.cmake")
+    }
+}
+
+/// The toolchain file the build folder should be configured with.
+pub fn expected_toolchain(o: &ConfigureOptions) -> PathBuf {
+    match o.vcpkg {
+        Some(v) => v.toolchain(),
+        None => o.toolchain_file.to_path_buf(),
+    }
+}
+
+/// The build folder was configured with another toolchain file (vcpkg added
+/// or removed): CMake only reads it on a fresh configure.
+pub fn toolchain_changed(build_dir: &Path, expected: &Path) -> bool {
+    let Some(cached) = cache_value(build_dir, "CMAKE_TOOLCHAIN_FILE") else {
+        return false;
+    };
+    let norm = |s: &str| s.replace('\\', "/").to_ascii_lowercase();
+    norm(&cached) != norm(&expected.display().to_string())
+}
+
+/// `vcpkg.json` changed after the last configure: vcpkg installs during configure.
+pub fn manifest_newer(root: &Path, build_dir: &Path) -> bool {
+    let m = |p: &Path| std::fs::metadata(p).and_then(|m| m.modified()).ok();
+    match (
+        m(&root.join("vcpkg.json")),
+        m(&build_dir.join("CMakeCache.txt")),
+    ) {
+        (Some(a), Some(b)) => a > b,
+        _ => false,
+    }
 }
 
 pub fn configure_args(o: &ConfigureOptions) -> Vec<String> {
@@ -162,10 +210,22 @@ pub fn configure_args(o: &ConfigureOptions) -> Vec<String> {
             ]);
         }
     }
-    a.push(format!(
-        "-DCMAKE_TOOLCHAIN_FILE={}",
-        o.toolchain_file.display().to_string().replace('\\', "/")
-    ));
+    let slash = |p: &Path| p.display().to_string().replace('\\', "/");
+    match o.vcpkg {
+        Some(v) => {
+            a.push(format!("-DCMAKE_TOOLCHAIN_FILE={}", slash(&v.toolchain())));
+            a.push(format!(
+                "-DVCPKG_CHAINLOAD_TOOLCHAIN_FILE={}",
+                slash(o.toolchain_file)
+            ));
+            a.push(format!("-DVCPKG_TARGET_TRIPLET={}", v.triplet));
+            a.push(format!("-DVCPKG_HOST_TRIPLET={}", v.triplet));
+        }
+        None => a.push(format!(
+            "-DCMAKE_TOOLCHAIN_FILE={}",
+            slash(o.toolchain_file)
+        )),
+    }
     if o.fresh {
         a.push("--fresh".into());
     }
@@ -321,6 +381,91 @@ pub fn read_codemodel(build_dir: &Path, source_dir: &Path) -> Result<Vec<Target>
     Ok(out)
 }
 
+/// What a target compiles and links with (spec section 8, "Include Paths &
+/// Libraries"), from the File API's target reply.
+#[derive(Debug, Clone, Default, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TargetUsage {
+    pub name: String,
+    /// (folder, is a system include)
+    pub includes: Vec<(PathBuf, bool)>,
+    pub defines: Vec<String>,
+    /// Link items in order (`-lws2_32`, `C:/msys64/ucrt64/lib/libfmt.dll.a`).
+    pub libraries: Vec<String>,
+    pub languages: Vec<String>,
+}
+
+pub fn target_usage(build_dir: &Path, target: &str) -> Result<TargetUsage, String> {
+    let reply = build_dir.join(".cmake/api/v1/reply");
+    let mut indexes: Vec<PathBuf> = std::fs::read_dir(&reply)
+        .map_err(|_| "Configure the project first.".to_string())?
+        .flatten()
+        .map(|e| e.path())
+        .filter(|p| {
+            p.file_name()
+                .and_then(|n| n.to_str())
+                .is_some_and(|n| n.starts_with("index-"))
+        })
+        .collect();
+    indexes.sort();
+    let read = |p: &Path| -> Result<Value, String> {
+        serde_json::from_str(&std::fs::read_to_string(p).map_err(|e| e.to_string())?)
+            .map_err(|e| e.to_string())
+    };
+    let idx = read(&indexes.pop().ok_or("Configure the project first.")?)?;
+    let cm_file = idx["objects"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .find(|o| o["kind"] == "codemodel")
+        .and_then(|o| o["jsonFile"].as_str())
+        .ok_or("no code model")?;
+    let cm = read(&reply.join(cm_file))?;
+    let t = cm["configurations"][0]["targets"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .find(|t| t["name"] == target)
+        .ok_or_else(|| format!("no target {target}"))?;
+    let tv = read(&reply.join(t["jsonFile"].as_str().unwrap_or_default()))?;
+    let mut u = TargetUsage {
+        name: target.to_string(),
+        ..Default::default()
+    };
+    for g in tv["compileGroups"].as_array().into_iter().flatten() {
+        if let Some(l) = g["language"].as_str()
+            && !u.languages.iter().any(|x| x == l)
+        {
+            u.languages.push(l.to_string());
+        }
+        for i in g["includes"].as_array().into_iter().flatten() {
+            let p = PathBuf::from(i["path"].as_str().unwrap_or_default());
+            if !u.includes.iter().any(|(x, _)| *x == p) {
+                u.includes.push((p, i["isSystem"] == true));
+            }
+        }
+        for d in g["defines"].as_array().into_iter().flatten() {
+            if let Some(d) = d["define"].as_str()
+                && !u.defines.iter().any(|x| x == d)
+            {
+                u.defines.push(d.to_string());
+            }
+        }
+    }
+    for f in tv["link"]["commandFragments"]
+        .as_array()
+        .into_iter()
+        .flatten()
+    {
+        if f["role"] == "libraries"
+            && let Some(s) = f["fragment"].as_str()
+        {
+            u.libraries.push(s.trim().to_string());
+        }
+    }
+    Ok(u)
+}
+
 /// clangd finds `build/compile_commands.json` without configuration
 /// (ADR-011 §7).
 /// Returns whether the published file changed (language servers must reload).
@@ -443,11 +588,35 @@ mod tests {
             toolchain_file: Path::new(r"C:\h\cmake\toolchain-x64.cmake"),
             preset: None,
             fresh: true,
+            vcpkg: None,
         };
         let a = configure_args(&o);
         assert!(a.contains(&"-DCMAKE_BUILD_TYPE=Debug".to_string()));
         assert!(a.contains(&"-DCMAKE_TOOLCHAIN_FILE=C:/h/cmake/toolchain-x64.cmake".to_string()));
         assert_eq!(a.last().unwrap(), "--fresh");
+        // vcpkg: its toolchain first, ours chained, a MinGW triplet.
+        let v = Vcpkg {
+            root: PathBuf::from(r"C:\v"),
+            triplet: "x64-mingw-dynamic".into(),
+        };
+        let a = configure_args(&ConfigureOptions {
+            vcpkg: Some(&v),
+            ..o.clone()
+        });
+        assert!(
+            a.contains(&"-DCMAKE_TOOLCHAIN_FILE=C:/v/scripts/buildsystems/vcpkg.cmake".to_string())
+        );
+        assert!(a.contains(
+            &"-DVCPKG_CHAINLOAD_TOOLCHAIN_FILE=C:/h/cmake/toolchain-x64.cmake".to_string()
+        ));
+        assert!(a.contains(&"-DVCPKG_TARGET_TRIPLET=x64-mingw-dynamic".to_string()));
+        assert_eq!(
+            expected_toolchain(&ConfigureOptions {
+                vcpkg: Some(&v),
+                ..o.clone()
+            }),
+            v.toolchain()
+        );
         let a = configure_args(&ConfigureOptions {
             preset: Some("x64-debug"),
             fresh: false,

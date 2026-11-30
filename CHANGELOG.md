@@ -1,5 +1,79 @@
 # Changelog
 
+## M5 — Packages
+
+One package panel for MSYS2 (primary) and vcpkg (secondary), the essentials
+on project creation, and an assembly package registry (ADR-012).
+
+**Added**
+
+- `opcode-pkg`: pacman search/info/file lists, CMake usage from a package's
+  installed files (config packages and their imported targets, pkg-config,
+  header-only), the vcpkg port index and `usage` files, `vcpkg.json` edits,
+  a CMakeLists editor (`find_package` after `project()`/the last
+  `find_package`, a `# <name> (added by Opcode)` block after the target) with
+  unified diffs, and the asm registry (SHA-256-checked installs, GitHub
+  search).
+- Packages panel (activity bar): one search over MSYS2 and vcpkg with
+  version, source, license, dependencies and install size; **Add** installs
+  the MSYS2 package (M2 installer) and shows the `CMakeLists.txt` and
+  `vcpkg.json` changes in **Review Changes** before anything is written.
+  Apply refuses when a file changed since the preview.
+- Dependencies recorded in `opcode.project.json` (`dependencies`, MSYS2
+  packages as `{prefix}-…` patterns so x64 and x86 restore alike;
+  `asmPackages`); **Restore Project Packages** installs what is missing.
+- vcpkg on demand (**Install vcpkg**: clone + bootstrap into
+  `%LOCALAPPDATA%\Opcode\vcpkg`); projects with a `vcpkg.json` configure in
+  manifest mode with vcpkg's toolchain chain-loading Opcode's and the
+  `x64-mingw-dynamic`/`x86-mingw-dynamic` triplet (`packages.vcpkgLinkage`
+  for static). Adding or removing vcpkg reconfigures from scratch.
+- Essentials (`plugins/packages-essentials`, `contributes.packages`): Boost,
+  ASIO, fmt, spdlog, nlohmann/json, Catch2, GoogleTest, CLI11, range-v3,
+  Abseil, OpenSSL, zlib, SQLite, libcurl, Dear ImGui, SDL2, GLFW, GLM, stb,
+  Eigen, magic_enum, cpp-httplib, protobuf and gRPC (marked large). New
+  Project suggests them by project kind (opt-in checkboxes); the chosen ones
+  are installed and wired in with one review.
+- Include Paths & Libraries view: per target, the include folders, defines
+  and link items from CMake's File API, each labelled CMake, MSYS2, vcpkg,
+  toolchain, asm package or manual; "Add include folder…" and "Add
+  library…" write CMake through the same review.
+- Assembly registry (`registry/`): `opcode-nasm-win64` (NASM `FUNC`/
+  `PUSH_NONVOL`/`ALLOC_STACK`/`EPILOGUE`/`ENDFUNC` that emit `.pdata`/
+  `.xdata` unwind data), `opcode-gas-win64` (the same for GNU as with
+  `.seh_*` directives, Intel and AT&T, plus Win32 constants usable in `.S`
+  files), and NASMX (BSD-2-Clause, pinned commit and SHA-256). Installed
+  into `%LOCALAPPDATA%\Opcode\asm-packages`, wired into CMake through a
+  checked-in `cmake/OpcodeAsmPackages.cmake`. More registries via
+  `packages.asmRegistries`.
+- Search GitHub (Assembly tab): repositories with stars, license and last
+  push, marked unvetted; repositories without a license cannot be added.
+- Settings `packages.vcpkgRoot`, `packages.vcpkgLinkage`,
+  `packages.asmRegistries`; commands Show Packages, Restore Project
+  Packages, Show Include Paths & Libraries, Install vcpkg.
+
+**Acceptance**
+
+| Check                                                   | Result                                                                                                                                                              |
+| ------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| One-click Boost + ASIO in a new project builds and runs | New Project with Boost and ASIO ticked → one review → an `asio::steady_timer` + `boost::algorithm` program builds and prints `asio+boost HELLO`                     |
+| MSYS2 search → install → CMake → build                  | `nlohmann json` found, details (MIT), installed with pacman, `find_package(nlohmann_json CONFIG REQUIRED)` + `nlohmann_json::nlohmann_json` reviewed, built and run |
+| vcpkg port                                              | magic_enum (not in MSYS2) added to `vcpkg.json`, built by vcpkg during configure (`x64-mingw-dynamic`), program runs                                                |
+| Installing a macro package wires includes automatically | `opcode-nasm-win64`, NASMX and `opcode-gas-win64` added to NASM/GAS projects; the programs build and run without touching include paths                             |
+| Every registry entry assembles and links with GCC/ld    | `cargo test -p opcode-pkg --test registry -- --ignored`: 3/3 install, assemble, link, run; a C++ exception unwinds through both macro packages' functions           |
+| Failure paths                                           | a CMakeLists.txt edited after the preview is not overwritten; a registry download with a wrong SHA-256 installs nothing                                             |
+
+**Tests:** 11 new E2E tests (M5), the registry acceptance test (opt-in) and
+an always-on check that the bundled index's hashes match the repository,
+unit tests for parsing, CMake edits, diffs and vcpkg arguments.
+
+**Notes**
+
+- `.gitattributes` keeps `registry/packages/**` byte-exact (their SHA-256s
+  are in the index; regenerate with `python registry/build-index.py`).
+- Decided: Q33 (MSYS2 primary, vcpkg for what it lacks and for pinned
+  versions), Q34 (anonymous GitHub search, unvetted results), Q35 (essentials
+  ticked in New Project, one review after Create).
+
 ## M4 — Debugging
 
 GDB in DAP mode behind a proxy that fills its gaps (ADR-002), for C, C++,

@@ -34,6 +34,70 @@ pub struct ProjectFile {
     pub architectures: Vec<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub run: Vec<RunProfile>,
+    /// C/C++ packages the project uses (spec section 8), restored with one
+    /// command on a fresh clone. vcpkg ports are also in `vcpkg.json`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub dependencies: Vec<Dependency>,
+    /// Assembly packages from the asm registry (`asmPackages`).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub asm_packages: Vec<AsmPackageRef>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Dependency {
+    /// Display name (catalog id or package name).
+    pub name: String,
+    /// `msys2` or `vcpkg`.
+    pub source: String,
+    /// MSYS2 package pattern (`{prefix}-boost`) or vcpkg port name.
+    pub package: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AsmPackageRef {
+    pub name: String,
+    pub version: String,
+}
+
+/// Read, change and write `opcode.project.json`, keeping unknown fields.
+pub fn update_project_file(
+    root: &Path,
+    change: impl FnOnce(&mut ProjectFile),
+) -> Result<(), String> {
+    let path = root.join(PROJECT_FILE);
+    let mut raw: serde_json::Value = match std::fs::read_to_string(&path) {
+        Ok(t) => serde_json::from_str(t.trim_start_matches('\u{feff}'))
+            .map_err(|e| format!("{PROJECT_FILE}: {e}"))?,
+        Err(_) => serde_json::json!({}),
+    };
+    let mut pf: ProjectFile =
+        serde_json::from_value(raw.clone()).map_err(|e| format!("{PROJECT_FILE}: {e}"))?;
+    change(&mut pf);
+    let new = serde_json::to_value(&pf).map_err(|e| e.to_string())?;
+    // Known fields from the struct, everything else as it was.
+    if let (Some(obj), Some(n)) = (raw.as_object_mut(), new.as_object()) {
+        for k in [
+            "template",
+            "gasSyntax",
+            "architectures",
+            "run",
+            "dependencies",
+            "asmPackages",
+        ] {
+            match n.get(k) {
+                Some(v) => {
+                    obj.insert(k.to_string(), v.clone());
+                }
+                None => {
+                    obj.remove(k);
+                }
+            }
+        }
+    }
+    let text = serde_json::to_string_pretty(&raw).map_err(|e| e.to_string())? + "\n";
+    std::fs::write(&path, text).map_err(|e| format!("{}: {e}", path.display()))
 }
 
 /// How to start the program (spec section 6 "run/debug profiles").

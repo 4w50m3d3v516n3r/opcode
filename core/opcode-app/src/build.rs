@@ -505,8 +505,30 @@ async fn run_cmake(
         args: a,
         cwd: root.to_path_buf(),
     };
-    let fresh = args.fresh || (cmake::is_configured(dir) && cmake::compiler_changed(dir, cfg));
-    let must_configure = args.action == Action::Configure || fresh || !cmake::is_configured(dir);
+    let tc_file = state
+        .paths
+        .home
+        .join("cmake")
+        .join(format!("toolchain-{}.cmake", ctx.arch));
+    // vcpkg manifest mode when the project has a vcpkg.json (ADR-012).
+    let vcpkg = if root.join("vcpkg.json").is_file() {
+        Some(crate::packages::vcpkg_for(state, &ctx.arch).ok_or(
+            "This project uses vcpkg (vcpkg.json), but vcpkg is not installed. Install it from the Packages panel.",
+        )?)
+    } else {
+        None
+    };
+    let expected_tc = match &vcpkg {
+        Some(v) => v.toolchain(),
+        None => tc_file.clone(),
+    };
+    let fresh = args.fresh
+        || (cmake::is_configured(dir)
+            && (cmake::compiler_changed(dir, cfg) || cmake::toolchain_changed(dir, &expected_tc)));
+    let must_configure = args.action == Action::Configure
+        || fresh
+        || !cmake::is_configured(dir)
+        || (vcpkg.is_some() && cmake::manifest_newer(root, dir));
     if args.action == Action::Clean && !cmake::is_configured(dir) {
         s.info(
             "Clean",
@@ -523,18 +545,18 @@ async fn run_cmake(
                 "info",
             );
         }
-        let tc_file = state
-            .paths
-            .home
-            .join("cmake")
-            .join(format!("toolchain-{}.cmake", ctx.arch));
         std::fs::create_dir_all(tc_file.parent().expect("has parent"))
             .map_err(|e| e.to_string())?;
-        std::fs::write(
-            &tc_file,
-            cmake::toolchain_file(&ctx.defs, cfg, dwarf_tool().as_ref()),
-        )
-        .map_err(|e| format!("{}: {e}", tc_file.display()))?;
+        let mut tc_text = cmake::toolchain_file(&ctx.defs, cfg, dwarf_tool().as_ref());
+        // Where Opcode keeps assembly packages (cmake/OpcodeAsmPackages.cmake).
+        tc_text.push_str(&format!(
+            "set(OPCODE_ASM_PACKAGES \"{}\" CACHE PATH \"\")\n",
+            crate::packages::asm_store(state)
+                .display()
+                .to_string()
+                .replace('\\', "/")
+        ));
+        std::fs::write(&tc_file, tc_text).map_err(|e| format!("{}: {e}", tc_file.display()))?;
         cmake::write_file_api_query(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
         let preset = project::preset_name(&ctx.arch, &ctx.config);
         let has_preset = cmake::preset_names(root).contains(&preset);
@@ -545,6 +567,7 @@ async fn run_cmake(
             toolchain_file: &tc_file,
             preset: has_preset.then_some(preset.as_str()),
             fresh,
+            vcpkg: vcpkg.as_ref(),
         });
         if !s.step(&step("Configure", a), "Configure").await {
             return Ok(false);

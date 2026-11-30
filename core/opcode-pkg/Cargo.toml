@@ -1,0 +1,16 @@
+[package]
+name = "opcode-pkg"
+description = "Packages: MSYS2 and vcpkg for C/C++ with CMake wiring, the essentials catalog, and the asm package registry"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+tokio.workspace = true
+regex = "1"
+sha2 = "0.10"
+
+[lints]
+workspace = true

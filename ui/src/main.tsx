@@ -10,7 +10,6 @@ import { ipc } from './core/ipc.ts';
 import { log } from './core/log.ts';
 import { settings } from './core/settings.ts';
 import { OutputPanel } from './panels/OutputPanel.tsx';
-import { placeholder } from './panels/Placeholder.tsx';
 import './editor/editor.css';
 import { initLsp } from './lsp/manager.ts';
 import { PluginsPanel } from './panels/PluginsPanel.tsx';
@@ -40,7 +39,10 @@ import { debugCommands } from './debug/commands.ts';
 import { DebugConsole } from './debug/DebugConsole.tsx';
 import { initDebugEditor } from './debug/editor.ts';
 import { RunDebugPanel } from './debug/RunDebugPanel.tsx';
+import './packages/packages.css';
 import { initDebug } from './debug/session.ts';
+import { packageCommands } from './packages/commands.ts';
+import { reviewClosed } from './packages/packages.ts';
 
 // Heavy panels load on first show (xterm.js is ~300 KB), keeping cold start lean.
 const TerminalPanel = lazy(() => import('./terminal/TerminalPanel.tsx').then((m) => ({ default: m.TerminalPanel })));
@@ -51,6 +53,9 @@ const RegistersView = lazy(() => import('./debug/RegistersView.tsx').then((m) =>
 const DisassemblyView = lazy(() => import('./debug/DisassemblyView.tsx').then((m) => ({ default: m.DisassemblyView })));
 const MemoryView = lazy(() => import('./debug/MemoryView.tsx').then((m) => ({ default: m.MemoryView })));
 const StackView = lazy(() => import('./debug/StackView.tsx').then((m) => ({ default: m.StackView })));
+const PackagesPanel = lazy(() => import('./packages/PackagesPanel.tsx').then((m) => ({ default: m.PackagesPanel })));
+const ReviewChanges = lazy(() => import('./packages/ReviewChanges.tsx').then((m) => ({ default: m.ReviewChanges })));
+const IncludePaths = lazy(() => import('./packages/IncludePaths.tsx').then((m) => ({ default: m.IncludePaths })));
 const PeInfoView = lazy(() => import('./build/PeInfoView.tsx').then((m) => ({ default: m.PeInfoView })));
 
 function registerPanels(): void {
@@ -167,7 +172,26 @@ function registerPanels(): void {
     icon: 'packages',
     defaultZone: 'left',
     activity: true,
-    component: placeholder('packages', 'Packages', 'MSYS2, vcpkg and the asm package registry.', 'M5'),
+    component: () => PackagesPanel(),
+  });
+  registerPanel({
+    id: 'package-review',
+    title: 'Review Changes',
+    icon: 'packages',
+    defaultZone: 'center',
+    closable: true,
+    openByDefault: false,
+    onClosed: reviewClosed,
+    component: () => ReviewChanges(),
+  });
+  registerPanel({
+    id: 'include-paths',
+    title: 'Include Paths & Libraries',
+    icon: 'folder',
+    defaultZone: 'center',
+    closable: true,
+    openByDefault: false,
+    component: () => IncludePaths(),
   });
   registerPanel({
     id: 'plugins',
@@ -223,7 +247,13 @@ async function boot(): Promise<void> {
 
   await Promise.all([
     startCommandListener(),
-    registerUiCommands([...workbenchCommands, ...editorCommands, ...buildCommands, ...debugCommands]),
+    registerUiCommands([
+      ...workbenchCommands,
+      ...editorCommands,
+      ...buildCommands,
+      ...debugCommands,
+      ...packageCommands,
+    ]),
     initWorkspace(b.workspace),
     initLsp(),
     ipc.onSettingsChanged((changes) => {

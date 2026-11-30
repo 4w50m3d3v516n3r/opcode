@@ -4,6 +4,7 @@ mod build;
 mod debug;
 mod ipc;
 mod lsp;
+mod packages;
 mod plugin_scheme;
 mod state;
 mod terminal;
@@ -225,6 +226,7 @@ fn main() {
             app.manage(build::Build::default());
             app.manage(debug::Debugger::default());
             app.manage(lsp::LspServers::default());
+            app.manage(packages::Packages::default());
 
             // Safety net: never leave the user with an invisible window if
             // the UI fails before it reports ready.
@@ -286,6 +288,18 @@ fn main() {
             debug::debug_request,
             debug::debug_stop,
             debug::debug_processes,
+            packages::packages_search,
+            packages::packages_info,
+            packages::packages_catalog,
+            packages::packages_plan,
+            packages::packages_apply,
+            packages::packages_restore,
+            packages::packages_asm_search,
+            packages::packages_asm_install,
+            packages::packages_github_search,
+            packages::packages_github_install,
+            packages::packages_vcpkg_setup,
+            packages::packages_target_usage,
         ])
         .run(tauri::generate_context!())
         .expect("error while running Opcode");

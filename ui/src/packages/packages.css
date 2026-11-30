@@ -1,0 +1,132 @@
+/* Packages panel, Review Changes, Include Paths & Libraries (M5). */
+.packages-panel .bl-tabs {
+  margin: 0;
+}
+.pkg-search {
+  display: flex;
+  gap: 6px;
+  padding: 6px 10px;
+}
+.pkg-search .input {
+  flex: 1;
+  min-width: 0;
+}
+.pkg-hint {
+  padding: 2px 12px 6px;
+  margin: 0;
+}
+.pkg-busy {
+  color: var(--op-text-secondary);
+}
+.pkg-row .plugin-head {
+  flex-wrap: wrap;
+}
+.pkg-row .plugin-head .btn-ghost {
+  height: 22px;
+  padding: 0 8px;
+}
+.link-btn {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  text-align: left;
+}
+.link-btn:hover {
+  color: var(--op-accent-text);
+  text-decoration: underline;
+}
+.pill.ok {
+  color: var(--op-diag-success);
+  background: color-mix(in srgb, var(--op-diag-success) 16%, transparent);
+}
+.pill.warn {
+  color: var(--op-diag-warning);
+  background: color-mix(in srgb, var(--op-diag-warning) 16%, transparent);
+}
+.pkg-info {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 2px 10px;
+  margin: 6px 0 0;
+  font-size: 12px;
+}
+.pkg-info dt {
+  color: var(--op-text-muted);
+}
+.pkg-info dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.pkg-notes {
+  margin: 0 0 12px;
+  padding: 0;
+  list-style: none;
+  color: var(--op-text-secondary);
+}
+.pkg-notes li {
+  margin: 4px 0;
+}
+.pkg-empty {
+  padding: 24px;
+}
+.pkg-file h2 {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  font-family: var(--op-font-code);
+}
+.diff {
+  margin: 0;
+  padding: 8px 0;
+  overflow-x: auto;
+  font-family: var(--op-font-code);
+  font-size: 12px;
+  line-height: 1.5;
+  background: var(--op-surface-0);
+  border-radius: var(--op-radius-s);
+}
+.diff > div {
+  padding: 0 10px;
+  white-space: pre;
+}
+.diff-add {
+  color: var(--op-diag-success);
+  background: color-mix(in srgb, var(--op-diag-success) 10%, transparent);
+}
+.diff-del {
+  color: var(--op-diag-error);
+  background: color-mix(in srgb, var(--op-diag-error) 10%, transparent);
+}
+.diff-hunk {
+  color: var(--op-diag-info);
+}
+.diff-file {
+  color: var(--op-text-muted);
+}
+.pkg-table td:first-child {
+  overflow-wrap: anywhere;
+}
+.pkg-table td:last-child {
+  width: 1%;
+  white-space: nowrap;
+}
+.pkg-define {
+  display: inline-block;
+  margin: 0 6px 4px 0;
+}
+.np-essentials {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+  gap: 4px 12px;
+  margin: 4px 0 8px;
+}
+.np-essentials .check {
+  align-items: flex-start;
+}
+.np-essentials small {
+  display: block;
+  color: var(--op-text-muted);
+}

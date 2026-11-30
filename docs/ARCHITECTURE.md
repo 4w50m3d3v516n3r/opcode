@@ -61,7 +61,7 @@ Rules:
 | `core/opcode-nasm-dwarf` | Rust lib + bin  | M4        | NASM source-level debug info (ADR-010): converts NASM's CodeView line tables (`-g -F cv8`) into DWARF 4 inside the COFF object (x64/x86). Runs as `opcode.exe --nasm-dwarf` in builds.                                                                                                                                                                                                            |
 | `core/opcode-dap`        | Rust lib        | M4        | Debug sessions (ADR-002): `gdb -i dap` behind a proxy; `opcode/*` requests (registers with lanes and change history, raw stack, unwind check, set PC, run to line, data breakpoints, Just My Code) through `evaluate` and a GDB Python helper.                                                                                                                                                    |
 | `core/opcode-lsp-host`   | Rust lib        | M1        | Spawn language servers (no console window, foreign compiler include variables removed), frame JSON-RPC over stdio, report exits, resolve commands from search paths. Protocol semantics live in the UI client (ADR-007).                                                                                                                                                                          |
-| `core/opcode-pkg`        | Rust lib        | M5        | pacman, vcpkg, asm registry.                                                                                                                                                                                                                                                                                                                                                                      |
+| `core/opcode-pkg`        | Rust lib        | M5        | Packages (ADR-012): pacman output and CMake usage from installed files, the vcpkg port index, `vcpkg.json` and `usage`, the CMakeLists editor with unified diffs, the essentials catalog type, and the asm registry (SHA-256-checked installs into the per-user store, CMake helper, GitHub search). The app runs the plans; vcpkg manifest mode is wired into configure by `opcode-build`.       |
 | `core/opcode-mcp`        | Rust bin        | M6        | stdio MCP server that bridges to the running IDE over a named pipe (ADR-004).                                                                                                                                                                                                                                                                                                                     |
 | `ui/`                    | SolidJS         | M0, M1    | Shell, dock layout, palette, theming, PluginHost; M1: Monaco editor host and documents, LSP client + Monaco providers, Explorer, quick open, search, terminal, Problems, Markdown panels for plugins.                                                                                                                                                                                             |
 | `plugin-api/`            | TS package      | M0        | `@opcode/api` typings + the worker-side runtime shim.                                                                                                                                                                                                                                                                                                                                             |
@@ -194,14 +194,17 @@ the core (validation) and by editors (completion).
 
 ## 6. Paths
 
-| What                  | Where                                       |
-| --------------------- | ------------------------------------------- |
-| User settings         | `%APPDATA%\Opcode\settings.json`            |
-| Toolchains            | `%APPDATA%\Opcode\toolchains.json` (M2)     |
-| User plugins          | `%APPDATA%\Opcode\plugins\<id>\`            |
-| Plugin dev workspaces | `%APPDATA%\Opcode\plugins-dev\<name>\` (M6) |
-| Logs                  | `%LOCALAPPDATA%\Opcode\logs\`               |
-| Bundled plugins       | `<install>\plugins\` (dev: repo `plugins/`) |
+| What                  | Where                                                       |
+| --------------------- | ----------------------------------------------------------- |
+| User settings         | `%APPDATA%\Opcode\settings.json`                            |
+| Toolchains            | `%APPDATA%\Opcode\toolchains.json` (M2)                     |
+| User plugins          | `%APPDATA%\Opcode\plugins\<id>\`                            |
+| Plugin dev workspaces | `%APPDATA%\Opcode\plugins-dev\<name>\` (M6)                 |
+| Logs                  | `%LOCALAPPDATA%\Opcode\logs\`                               |
+| Bundled plugins       | `<install>\plugins\` (dev: repo `plugins/`)                 |
+| Asm package registry  | `<install>\registry\` (dev: repo `registry/`) (M5)          |
+| Asm package store     | `%LOCALAPPDATA%\Opcode\asm-packages\<name>\<version>\` (M5) |
+| vcpkg (on demand)     | `%LOCALAPPDATA%\Opcode\vcpkg\` (`packages.vcpkgRoot`) (M5)  |
 
 `OPCODE_HOME` overrides the `%APPDATA%\Opcode` root (used by tests so they never
 touch the real profile).

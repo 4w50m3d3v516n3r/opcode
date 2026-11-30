@@ -1,0 +1,3 @@
+# Assembly registry packages are installed by SHA-256: keep their bytes exactly
+# as committed (no line-ending conversion on checkout).
+registry/packages/** -text

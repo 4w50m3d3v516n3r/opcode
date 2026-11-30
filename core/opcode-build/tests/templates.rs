@@ -255,6 +255,7 @@ async fn check(
             toolchain_file: &tc_file,
             preset: Some(&preset),
             fresh: false,
+            vcpkg: None,
         }),
         cwd: dest.clone(),
     };

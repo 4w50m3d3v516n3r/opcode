@@ -1,0 +1,110 @@
+{
+  "version": 1,
+  "packages": [
+    {
+      "name": "opcode-gas-win64",
+      "version": "1.0.0",
+      "description": "Win64 function helpers for GNU as: FUNC/PROLOGUE/EPILOGUE/ENDFUNC with SEH unwind directives (Intel and AT&T), plus Win32 constants for .S files.",
+      "assembler": "gas",
+      "syntax": "both",
+      "arch": [
+        "x64"
+      ],
+      "license": "MIT",
+      "homepage": "",
+      "source": {
+        "files": [
+          {
+            "path": "include/opcode/win32.h",
+            "url": "packages/opcode-gas-win64/1.0.0/include/opcode/win32.h",
+            "sha256": "78186a50935cd509415163d721473f288ab43ebabf9054bc0347246a07cb4e04"
+          },
+          {
+            "path": "include/opcode/win64-att.inc",
+            "url": "packages/opcode-gas-win64/1.0.0/include/opcode/win64-att.inc",
+            "sha256": "d962044a68ab1ec82fa241f51f153291b7b3f44912e3521afbaf7e565d321d93"
+          },
+          {
+            "path": "include/opcode/win64-intel.inc",
+            "url": "packages/opcode-gas-win64/1.0.0/include/opcode/win64-intel.inc",
+            "sha256": "5d9410271efcc99a4a9a272169bceccb93f280c7684e066210440c0c0a7293b0"
+          }
+        ]
+      },
+      "include": [
+        "include"
+      ],
+      "usage": "#include \"opcode/win64-intel.inc\" (or win64-att.inc) and \"opcode/win32.h\" in a .S file.",
+      "verified": {
+        "assembler": "GNU as 2.46",
+        "linker": "GCC 16.1 / GNU ld 2.46 (MSYS2 UCRT64)",
+        "date": "2026-11-30"
+      }
+    },
+    {
+      "name": "opcode-nasm-win64",
+      "version": "1.0.0",
+      "description": "Win64 function helpers for NASM: FUNC/PUSH_NONVOL/ALLOC_STACK/EPILOGUE/ENDFUNC emit .pdata/.xdata unwind data automatically, plus common Win32 constants.",
+      "assembler": "nasm",
+      "arch": [
+        "x64"
+      ],
+      "license": "MIT",
+      "homepage": "",
+      "source": {
+        "files": [
+          {
+            "path": "include/opcode/win32.inc",
+            "url": "packages/opcode-nasm-win64/1.0.0/include/opcode/win32.inc",
+            "sha256": "d72817a6d77e0a3c2d29e757dc040531a5949e830ee23a28a80a90a143bfac86"
+          },
+          {
+            "path": "include/opcode/win64.inc",
+            "url": "packages/opcode-nasm-win64/1.0.0/include/opcode/win64.inc",
+            "sha256": "1dcd6e1ef39897b6563543b206f6455e89051e69c6732a9bce3fbb0776f422a7"
+          }
+        ]
+      },
+      "include": [
+        "include"
+      ],
+      "usage": "%include \"opcode/win64.inc\" and \"opcode/win32.inc\".",
+      "verified": {
+        "assembler": "NASM 3.01",
+        "linker": "GCC 16.1 / GNU ld 2.46 (MSYS2 UCRT64)",
+        "date": "2026-11-30"
+      }
+    },
+    {
+      "name": "nasmx",
+      "version": "1.4-35f709b",
+      "description": "The NASMX macro library: PROC/INVOKE/IMPORT, structures, typedefs, and Win32/Win64 API include files (win32/*.inc).",
+      "assembler": "nasm",
+      "arch": [
+        "x64",
+        "x86"
+      ],
+      "license": "BSD-2-Clause",
+      "homepage": "https://github.com/thlorenz/nasmx",
+      "source": {
+        "archive": {
+          "url": "https://codeload.github.com/thlorenz/nasmx/tar.gz/35f709b4088a3a7c0222e6b28e5453c6e95e4a26",
+          "sha256": "00c4124779adcfdcd8d9d6b52972d5c0fad4b48eb33a73a6aac1786a45c300dc",
+          "root": "nasmx-35f709b4088a3a7c0222e6b28e5453c6e95e4a26/"
+        }
+      },
+      "include": [
+        "inc"
+      ],
+      "cmake": [
+        "target_compile_options({target} PRIVATE $<$<COMPILE_LANGUAGE:ASM_NASM>:-w-pp-macro-def-case-single>)"
+      ],
+      "usage": "%include 'nasmx.inc' and %include 'win32/windows.inc'; declare functions with IMPORT, call them with INVOKE.",
+      "verified": {
+        "assembler": "NASM 3.01 (old macro-case warnings silenced)",
+        "linker": "GCC 16.1 / GNU ld 2.46 (MSYS2 UCRT64)",
+        "date": "2026-11-30"
+      }
+    }
+  ]
+}

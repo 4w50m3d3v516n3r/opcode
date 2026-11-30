@@ -2,7 +2,15 @@
   "$schema": "./node_modules/@biomejs/biome/configuration_schema.json",
   "vcs": { "enabled": true, "clientKind": "git", "useIgnoreFile": true },
   "files": {
-    "includes": ["**", "!**/dist", "!**/target", "!**/node_modules", "!core/opcode-app/gen", "!tests/e2e/.drivers"]
+    "includes": [
+      "**",
+      "!**/dist",
+      "!**/target",
+      "!**/node_modules",
+      "!core/opcode-app/gen",
+      "!tests/e2e/.drivers",
+      "!registry/index.json"
+    ]
   },
   "formatter": {
     "enabled": true,

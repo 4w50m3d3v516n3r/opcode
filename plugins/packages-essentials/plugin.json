@@ -1,0 +1,241 @@
+{
+  "$schema": "../../plugin-api/schema/plugin.schema.json",
+  "id": "packages-essentials",
+  "name": "C/C++ Essentials",
+  "description": "Curated C/C++ libraries offered on project creation and in the Packages panel (MSYS2 first, vcpkg where MSYS2 has no package).",
+  "version": "0.1.0",
+  "publisher": "opcode",
+  "engine": "^0.2.0",
+  "contributes": {
+    "packages": [
+      {
+        "id": "boost",
+        "title": "Boost",
+        "description": "Peer-reviewed C++ libraries (Asio, Beast, Filesystem, Program Options, ...). Header-only parts link as Boost::headers.",
+        "msys2": "{prefix}-boost",
+        "vcpkg": "boost",
+        "license": "BSL-1.0",
+        "cmake": { "findPackage": "Boost CONFIG", "targets": ["Boost::headers"] },
+        "tags": ["console", "network", "gui", "library"]
+      },
+      {
+        "id": "asio",
+        "title": "ASIO (standalone)",
+        "description": "Asynchronous networking and timers without Boost (header-only).",
+        "msys2": "{prefix}-asio",
+        "vcpkg": "asio",
+        "license": "BSL-1.0",
+        "cmake": {
+          "definitions": ["ASIO_STANDALONE", "_WIN32_WINNT=0x0A00"],
+          "targets": ["ws2_32", "mswsock"],
+          "note": "Header-only; Windows sockets (ws2_32, mswsock) are linked."
+        },
+        "tags": ["network"]
+      },
+      {
+        "id": "fmt",
+        "title": "fmt",
+        "description": "Fast, safe text formatting.",
+        "msys2": "{prefix}-fmt",
+        "vcpkg": "fmt",
+        "license": "MIT",
+        "tags": ["console", "library"]
+      },
+      {
+        "id": "spdlog",
+        "title": "spdlog",
+        "description": "Fast logging (uses fmt).",
+        "msys2": "{prefix}-spdlog",
+        "vcpkg": "spdlog",
+        "license": "MIT",
+        "tags": ["console", "network", "gui"]
+      },
+      {
+        "id": "nlohmann-json",
+        "title": "nlohmann/json",
+        "description": "JSON for Modern C++ (header-only).",
+        "msys2": "{prefix}-nlohmann-json",
+        "vcpkg": "nlohmann-json",
+        "license": "MIT",
+        "tags": ["console", "network", "library"]
+      },
+      {
+        "id": "catch2",
+        "title": "Catch2",
+        "description": "Unit testing framework (Catch2 3, with main).",
+        "msys2": "{prefix}-catch",
+        "vcpkg": "catch2",
+        "license": "BSL-1.0",
+        "cmake": { "findPackage": "Catch2 3 CONFIG", "targets": ["Catch2::Catch2WithMain"] },
+        "tags": ["tests"]
+      },
+      {
+        "id": "gtest",
+        "title": "GoogleTest",
+        "description": "Google's C++ test framework (with main).",
+        "msys2": "{prefix}-gtest",
+        "vcpkg": "gtest",
+        "license": "BSD-3-Clause",
+        "cmake": { "findPackage": "GTest CONFIG", "targets": ["GTest::gtest_main"] },
+        "tags": ["tests"]
+      },
+      {
+        "id": "cli11",
+        "title": "CLI11",
+        "description": "Command-line parsing (header-only).",
+        "msys2": "{prefix}-cli11",
+        "vcpkg": "cli11",
+        "license": "BSD-3-Clause",
+        "tags": ["console"]
+      },
+      {
+        "id": "range-v3",
+        "title": "range-v3",
+        "description": "Range library, the basis of std::ranges.",
+        "msys2": "{prefix}-range-v3",
+        "vcpkg": "range-v3",
+        "license": "BSL-1.0",
+        "tags": ["library"]
+      },
+      {
+        "id": "abseil",
+        "title": "Abseil",
+        "description": "Google's C++ common libraries.",
+        "msys2": "{prefix}-abseil-cpp",
+        "vcpkg": "abseil",
+        "license": "Apache-2.0",
+        "tags": ["library"]
+      },
+      {
+        "id": "openssl",
+        "title": "OpenSSL",
+        "description": "TLS and cryptography.",
+        "msys2": "{prefix}-openssl",
+        "vcpkg": "openssl",
+        "license": "Apache-2.0",
+        "cmake": { "findPackage": "OpenSSL", "targets": ["OpenSSL::SSL", "OpenSSL::Crypto"] },
+        "tags": ["network"]
+      },
+      {
+        "id": "zlib",
+        "title": "zlib",
+        "description": "Compression.",
+        "msys2": "{prefix}-zlib",
+        "vcpkg": "zlib",
+        "license": "Zlib",
+        "cmake": { "findPackage": "ZLIB", "targets": ["ZLIB::ZLIB"] },
+        "tags": ["library"]
+      },
+      {
+        "id": "sqlite3",
+        "title": "SQLite",
+        "description": "Embedded SQL database.",
+        "msys2": "{prefix}-sqlite3",
+        "vcpkg": "sqlite3",
+        "license": "blessing",
+        "cmake": { "findPackage": "SQLite3", "targets": ["SQLite::SQLite3"] },
+        "tags": ["console", "library"]
+      },
+      {
+        "id": "curl",
+        "title": "libcurl",
+        "description": "HTTP and other URL transfers.",
+        "msys2": "{prefix}-curl",
+        "vcpkg": "curl",
+        "license": "curl",
+        "cmake": { "findPackage": "CURL", "targets": ["CURL::libcurl"] },
+        "tags": ["network"]
+      },
+      {
+        "id": "imgui",
+        "title": "Dear ImGui",
+        "description": "Immediate-mode GUI (vcpkg; MSYS2 has no package).",
+        "vcpkg": "imgui",
+        "license": "MIT",
+        "tags": ["gui"]
+      },
+      {
+        "id": "sdl2",
+        "title": "SDL2",
+        "description": "Windows, input, audio and 2D rendering.",
+        "msys2": "{prefix}-SDL2",
+        "vcpkg": "sdl2",
+        "license": "Zlib",
+        "tags": ["gui"]
+      },
+      {
+        "id": "glfw",
+        "title": "GLFW",
+        "description": "Windows and input for OpenGL/Vulkan.",
+        "msys2": "{prefix}-glfw",
+        "vcpkg": "glfw3",
+        "license": "Zlib",
+        "tags": ["gui"]
+      },
+      {
+        "id": "glm",
+        "title": "GLM",
+        "description": "Math for graphics (header-only).",
+        "msys2": "{prefix}-glm",
+        "vcpkg": "glm",
+        "license": "MIT",
+        "tags": ["gui"]
+      },
+      {
+        "id": "stb",
+        "title": "stb",
+        "description": "Single-file public-domain libraries (stb_image, ...).",
+        "msys2": "{prefix}-stb",
+        "vcpkg": "stb",
+        "license": "MIT OR Unlicense",
+        "cmake": { "note": "Header-only: #include <stb_image.h>; define STB_IMAGE_IMPLEMENTATION in one .cpp file." },
+        "tags": ["gui"]
+      },
+      {
+        "id": "eigen",
+        "title": "Eigen",
+        "description": "Linear algebra (header-only).",
+        "msys2": "{prefix}-eigen3",
+        "vcpkg": "eigen3",
+        "license": "MPL-2.0",
+        "tags": ["library"]
+      },
+      {
+        "id": "magic-enum",
+        "title": "magic_enum",
+        "description": "Static reflection for enums (vcpkg; header-only).",
+        "vcpkg": "magic-enum",
+        "license": "MIT",
+        "tags": ["console", "library"]
+      },
+      {
+        "id": "cpp-httplib",
+        "title": "cpp-httplib",
+        "description": "HTTP server and client (vcpkg; header-only).",
+        "vcpkg": "cpp-httplib",
+        "license": "MIT",
+        "tags": ["network"]
+      },
+      {
+        "id": "protobuf",
+        "title": "Protocol Buffers",
+        "description": "Serialization (large).",
+        "msys2": "{prefix}-protobuf",
+        "vcpkg": "protobuf",
+        "license": "BSD-3-Clause",
+        "heavy": true,
+        "tags": ["network"]
+      },
+      {
+        "id": "grpc",
+        "title": "gRPC",
+        "description": "RPC framework (large: pulls protobuf, abseil, OpenSSL).",
+        "msys2": "{prefix}-grpc",
+        "vcpkg": "grpc",
+        "license": "Apache-2.0",
+        "heavy": true,
+        "tags": ["network"]
+      }
+    ]
+  }
+}

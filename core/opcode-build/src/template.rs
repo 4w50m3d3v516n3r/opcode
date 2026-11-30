@@ -452,6 +452,7 @@ pub fn create(
         gas_syntax: vars.get("gasSyntax").map(text),
         architectures: def.architectures.clone(),
         run,
+        ..Default::default()
     };
     let p = dest.join(PROJECT_FILE);
     let text = serde_json::to_string_pretty(&project).unwrap_or_default();

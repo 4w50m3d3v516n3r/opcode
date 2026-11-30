@@ -3,6 +3,8 @@ import { createMemo, createResource, createSignal, For, type JSX, Show } from 's
 import { createStore, reconcile } from 'solid-js/store';
 import { notify } from '../core/notifications.ts';
 import { settings } from '../core/settings.ts';
+import { type CatalogEntry, packagesApi } from '../packages/api.ts';
+import { addPackages } from '../packages/packages.ts';
 import { toolchainApi } from '../toolchains/api.ts';
 import { setup } from '../toolchains/setup.ts';
 import { Icon } from '../ui/Icon.tsx';
@@ -12,6 +14,14 @@ import { buildApi, type TemplateDef } from './api.ts';
 import { refreshInfo } from './build.ts';
 
 const LOCATION_KEY = 'opcode.newProject.location';
+
+/** Essentials suggested for a template (spec section 8: "suggestions by project type"). */
+function suggestedTags(templateId: string): string[] {
+  if (/gui|direct3d|sdl|imgui/.test(templateId)) return ['gui'];
+  if (/asio|echo|net/.test(templateId)) return ['network'];
+  if (/lib|dll|com-server/.test(templateId)) return ['library', 'tests'];
+  return ['console', 'tests'];
+}
 
 function defaultLocation(): string {
   try {
@@ -31,10 +41,21 @@ export function NewProject(): JSX.Element {
   const [busy, setBusy] = createSignal<string | null>(null);
   const [error, setError] = createSignal<string | null>(null);
   const [missing, setMissing] = createSignal<string[]>([]);
-
   const list = createMemo(() => (templates() ?? []).filter((t) => t.category === category() && !t.optional));
   const selected = createMemo(() => (templates() ?? []).find((t) => t.id === selectedId()) ?? list()[0]);
   const arch = () => settings.get<string>('build.architecture');
+  const [catalog] = createResource(() => packagesApi.catalog().catch(() => null));
+  const [essentials, setEssentials] = createSignal<string[]>([]);
+  const [showAllEssentials, setShowAllEssentials] = createSignal(false);
+  const essentialList = createMemo<CatalogEntry[]>(() => {
+    const t = selected();
+    const all = (catalog()?.entries ?? []).filter((c) => c.source);
+    if (!t || showAllEssentials()) return all;
+    const tags = suggestedTags(t.id);
+    return all.filter((c) => c.tags.some((x) => tags.includes(x)) || essentials().includes(c.id));
+  });
+  const toggleEssential = (id: string, on: boolean) =>
+    setEssentials((cur) => (on ? [...cur.filter((x) => x !== id), id] : cur.filter((x) => x !== id)));
 
   const select = (t: TemplateDef) => {
     setSelectedId(t.id);
@@ -108,6 +129,16 @@ export function NewProject(): JSX.Element {
       for (const f of created.open) await openFile(f);
       layoutActions.close?.('new-project');
       notify({ message: `Created ${name()}`, detail: 'Build with Ctrl+Shift+B, run with Ctrl+F5.', severity: 'info' });
+      const libs = t.category === 'C/C++' ? essentials() : [];
+      if (libs.length) {
+        const titles = libs.map((id) => catalog()?.entries.find((c) => c.id === id)?.title ?? id);
+        // Opt-in essentials: installed, then wired into CMakeLists.txt after the diff review.
+        await addPackages(
+          created.root,
+          libs.map((id) => ({ source: 'catalog' as const, catalogId: id })),
+          { title: titles.join(', ') },
+        ).catch(() => {});
+      }
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     } finally {
@@ -230,6 +261,37 @@ export function NewProject(): JSX.Element {
                   </Show>
                 )}
               </For>
+              <Show when={t().category === 'C/C++' && essentialList().length}>
+                <div class="field" data-essentials>
+                  <span>
+                    Libraries (optional) —{' '}
+                    {showAllEssentials() ? 'all essentials' : 'suggested for this kind of project'}{' '}
+                    <button type="button" class="link-btn muted" onClick={() => setShowAllEssentials((v) => !v)}>
+                      {showAllEssentials() ? 'show suggestions' : 'show all'}
+                    </button>
+                  </span>
+                  <div class="np-essentials">
+                    <For each={essentialList()}>
+                      {(c) => (
+                        <label class="check" data-essential={c.id}>
+                          <input
+                            type="checkbox"
+                            checked={essentials().includes(c.id)}
+                            onChange={(e) => toggleEssential(c.id, e.currentTarget.checked)}
+                          />
+                          <span>
+                            {c.title}
+                            {c.heavy ? ' (large)' : ''}
+                            <small>
+                              {c.source === 'msys2' ? 'MSYS2' : 'vcpkg'} · {c.license}
+                            </small>
+                          </span>
+                        </label>
+                      )}
+                    </For>
+                  </div>
+                </div>
+              </Show>
               <Show when={!t().architectures.includes(arch())}>
                 <p class="muted small">
                   This template builds for {t().architectures.join(' and ')}; the architecture switches when it is

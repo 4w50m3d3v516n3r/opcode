@@ -3,11 +3,18 @@
 A native-feeling Windows IDE for C, C++ and x86/x86-64 assembly (NASM and
 GAS), built on the GNU/MinGW-w64 toolchain. Spec: [`SPEC.md`](SPEC.md).
 
-**Status: Milestone M4 (debugging) complete.** See [CHANGELOG.md](CHANGELOG.md).
+**Status: Milestone M5 (packages) complete.** See [CHANGELOG.md](CHANGELOG.md).
 
 **Debugging** (F5) uses GDB in DAP mode: breakpoints in C, C++, NASM and GAS
 sources, stepping by line or by instruction, registers (with SIMD lanes and
 what changed), memory, the raw stack, disassembly, and a GDB console.
+
+**Packages** (activity bar) searches MSYS2 and vcpkg together and adds a
+library to the project: it installs the package and shows the
+`CMakeLists.txt` change as a diff before writing it. New Project offers
+"essentials" (Boost, ASIO, fmt, nlohmann/json, Catch2, …). The Assembly tab
+installs macro packages from Opcode's registry (`opcode-nasm-win64`,
+`opcode-gas-win64`, NASMX) and wires their include folders into CMake.
 
 **New Project** (Ctrl+Shift+N) creates CMake projects from 21 templates (C,
 C++, NASM and GAS; x64 and x86). Build with Ctrl+Shift+B, run with Ctrl+F5;
@@ -34,22 +41,23 @@ npm install
 npm run dev              # app with hot reload (Vite + cargo)
 ```
 
-| Task                | Command                                                                                                   |
-| ------------------- | --------------------------------------------------------------------------------------------------------- |
-| Lint (Biome + tsc)  | `npm run lint`                                                                                            |
-| UI unit tests       | `npm test`                                                                                                |
-| Rust tests          | `npm run test:rust`                                                                                       |
-| Release binary      | `npm run build:nobundle` → `target/release/opcode.exe`                                                    |
-| Installer (NSIS)    | `npm run build`                                                                                           |
-| E2E                 | `cargo install tauri-driver` once, then `npm run test:e2e` (downloads the matching msedgedriver)          |
-| Startup benchmark   | `npm run bench:startup` (budget 800 ms)                                                                   |
-| License check       | `npm run check:licenses`                                                                                  |
-| Bundle plugins      | `npm run build:plugins` (run by dev/build automatically)                                                  |
-| Installer tests     | `powershell -NoProfile -Command "Invoke-Pester scripts\setup"`                                            |
-| Real toolchain      | `cargo test -p opcode-toolchain --test real_toolchain -- --ignored --nocapture`                           |
-| NASM debug info     | `cargo test -p opcode-nasm-dwarf --test gdb -- --ignored --nocapture` (GDB steps through NASM, x64 + x86) |
-| Template acceptance | `cargo test -p opcode-build --test templates -- --ignored --nocapture` (every template, arch and variant) |
-| Opcode database     | `npm run build:opcode-db` (only when the XED pin changes; output is committed)                            |
+| Task                | Command                                                                                                            |
+| ------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| Lint (Biome + tsc)  | `npm run lint`                                                                                                     |
+| UI unit tests       | `npm test`                                                                                                         |
+| Rust tests          | `npm run test:rust`                                                                                                |
+| Release binary      | `npm run build:nobundle` → `target/release/opcode.exe`                                                             |
+| Installer (NSIS)    | `npm run build`                                                                                                    |
+| E2E                 | `cargo install tauri-driver` once, then `npm run test:e2e` (downloads the matching msedgedriver)                   |
+| Startup benchmark   | `npm run bench:startup` (budget 800 ms)                                                                            |
+| License check       | `npm run check:licenses`                                                                                           |
+| Bundle plugins      | `npm run build:plugins` (run by dev/build automatically)                                                           |
+| Installer tests     | `powershell -NoProfile -Command "Invoke-Pester scripts\setup"`                                                     |
+| Real toolchain      | `cargo test -p opcode-toolchain --test real_toolchain -- --ignored --nocapture`                                    |
+| NASM debug info     | `cargo test -p opcode-nasm-dwarf --test gdb -- --ignored --nocapture` (GDB steps through NASM, x64 + x86)          |
+| Asm registry        | `cargo test -p opcode-pkg --test registry -- --ignored --nocapture` (every entry installs, assembles, links, runs) |
+| Template acceptance | `cargo test -p opcode-build --test templates -- --ignored --nocapture` (every template, arch and variant)          |
+| Opcode database     | `npm run build:opcode-db` (only when the XED pin changes; output is committed)                                     |
 
 `OPCODE_HOME` points the app at a different profile folder (default
 `%APPDATA%\Opcode`), which tests use to stay isolated.
@@ -63,9 +71,11 @@ core/opcode-toolchain  Rust: toolchain detection, probes, toolchains.json
 core/opcode-build  Rust: project model, CMake, build plans, views, templates
 core/opcode-nasm-dwarf  Rust: DWARF line tables for NASM objects (ADR-010)
 core/opcode-dap    Rust: GDB DAP sessions and gap-filling requests (ADR-002)
+core/opcode-pkg    Rust: MSYS2/vcpkg packages, CMake edits, asm registry (ADR-012)
 ui/                SolidJS UI: shell, dock, palette, plugin host, setup wizard
 plugin-api/        @opcode/api: typings, manifest schema, worker runtime
-plugins/           bundled plugins (languages, asm-docs, toolchains, templates, themes)
+plugins/           bundled plugins (languages, asm-docs, toolchains, templates, essentials, themes)
+registry/          assembly package registry: index.json, first-party packages, samples
 scripts/           installers (Install-*.ps1), benchmark, license check
 tests/e2e/         tauri-driver E2E suite
 docs/              architecture, ADRs, open questions
