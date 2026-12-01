@@ -35,7 +35,7 @@ export const KEYMAPS: Record<KeymapId, KeymapPreset> = {
       { key: 'ctrl+alt+d', command: 'debug.showDisassembly' },
       { key: 'ctrl+alt+g', command: 'debug.showRegisters' },
       { key: 'ctrl+alt+m 1', command: 'debug.showMemory' },
-      { key: 'ctrl+alt+c', command: 'workbench.revealPanel', args: { panel: 'debug' } },
+      { key: 'ctrl+alt+c', command: 'debug.showCallStack' },
       { key: 'ctrl+shift+a', command: 'file.newFile' },
     ],
   },
@@ -44,7 +44,7 @@ export const KEYMAPS: Record<KeymapId, KeymapPreset> = {
     unbind: ['f7', 'ctrl+f7', 'ctrl+alt+f7', 'ctrl+break', 'ctrl+shift+f10', 'ctrl+alt+i'],
     bind: [
       { key: 'ctrl+k ctrl+s', command: 'keybindings.open' },
-      { key: 'ctrl+shift+d', command: 'workbench.revealPanel', args: { panel: 'debug' } },
+      { key: 'ctrl+shift+d', command: 'debug.showVariables' },
       { key: 'ctrl+g', command: 'editor.action', args: { id: 'editor.action.gotoLine' } },
     ],
   },

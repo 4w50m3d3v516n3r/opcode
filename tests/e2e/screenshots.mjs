@@ -46,7 +46,7 @@ const setInput = (d, sel, value) =>
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const setting = (d, key, value) => ipc(d, 'settings_set', { key, value });
 
-async function shot(d, name, settle = 700, { toasts = false } = {}) {
+async function shot(d, name, settle = 700, { toasts = false, element = null } = {}) {
   if (!toasts) await d.run('notifications.clearAll').catch(() => {});
   await sleep(settle);
   // Other toolchains found on this machine may live in the user profile: keep the name out of the docs.
@@ -59,7 +59,9 @@ async function shot(d, name, settle = 700, { toasts = false } = {}) {
     }
   }, homedir());
   if (ONLY.size && !ONLY.has(name)) return;
-  const png = await d.cmd('GET', '/screenshot');
+  const png = element
+    ? await d.cmd('GET', `/element/${(await d.$(element)).id}/screenshot`)
+    : await d.cmd('GET', '/screenshot');
   writeFileSync(join(OUT, `${name}.png`), Buffer.from(png, 'base64'));
   console.log(`  ${name}.png`);
 }
@@ -260,10 +262,12 @@ try {
   console.log('debugging');
   await d.run('file.open', { path: src('main.cpp'), line: 18 });
   await d.run('debug.toggleBreakpoint', { path: src('main.cpp'), line: 18 });
+  await d.run('debug.setProgramArguments', { arguments: '--count 10' });
   await d.fire('debug.start');
   await waitStatus(d, 'stopped');
   await d.waitFor('.dbg-current-line', { timeout: 20000 }).catch(() => {});
   await shot(d, 'debug-stopped', 1500);
+  await shot(d, 'debug-toolbar', 300, { element: '.dbg-toolbar' });
   await step(d, 'debug.stepInto'); // into map_sum_nasm (sum.asm)
   await d.run('debug.showRegisters');
   await d.run('debug.toggleInstructionStepping');
@@ -287,6 +291,7 @@ try {
   await shot(d, 'debug-raw-stack', 1000);
   await d.run('debug.toggleInstructionStepping');
   await d.run('debug.stop');
+  await d.run('debug.setProgramArguments', { arguments: '' });
   await sleep(1000);
   await d.run('workbench.closeActiveEditor').catch(() => {}); // Disassembly
   await tidy(d);

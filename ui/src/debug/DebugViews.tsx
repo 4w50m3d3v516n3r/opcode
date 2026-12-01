@@ -1,6 +1,5 @@
 import { createEffect, createResource, createSignal, For, type JSX, on, Show } from 'solid-js';
 import { createStore } from 'solid-js/store';
-import { run } from '../core/commands.ts';
 import { Icon } from '../ui/Icon.tsx';
 import { showInputBox } from '../workbench/palette.ts';
 import { basename, openFile, relativePath } from '../workspace/workspace.ts';
@@ -15,44 +14,7 @@ import {
   toggleBreakpoint,
   updateBreakpoint,
 } from './breakpoints.ts';
-import {
-  currentFrame,
-  debug,
-  evaluate,
-  isActive,
-  isStopped,
-  profileLabel,
-  selectFrame,
-  selectThread,
-  stopTick,
-} from './session.ts';
-
-function Section(props: {
-  title: string;
-  id: string;
-  children: JSX.Element;
-  actions?: JSX.Element;
-  open?: boolean;
-}): JSX.Element {
-  const [open, setOpen] = createSignal(props.open ?? true);
-  return (
-    <section class="dbg-section" data-section={props.id}>
-      <div class="dbg-section-head">
-        <button type="button" class="dbg-section-toggle" onClick={() => setOpen(!open())} aria-expanded={open()}>
-          <span class="bl-chevron" classList={{ collapsed: !open() }}>
-            <Icon name="chevronDown" size={12} />
-          </span>
-          {props.title}
-        </button>
-        <span class="bl-spacer" />
-        {props.actions}
-      </div>
-      <Show when={open()}>
-        <div class="dbg-section-body">{props.children}</div>
-      </Show>
-    </section>
-  );
-}
+import { currentFrame, debug, evaluate, isActive, isStopped, selectFrame, selectThread, stopTick } from './session.ts';
 
 function VariableRow(props: { v: Variable; depth: number }): JSX.Element {
   const [open, setOpen] = createSignal(false);
@@ -430,49 +392,53 @@ function Modules(): JSX.Element {
   );
 }
 
-export function RunDebugPanel(): JSX.Element {
+function View(props: { id: string; children: JSX.Element }): JSX.Element {
   return (
-    <div class="dbg-panel panel-scroll" data-debug-status={debug.status}>
-      <div class="dbg-start">
-        <Show
-          when={isActive()}
-          fallback={
-            <button type="button" class="btn-primary" onClick={() => run('debug.start')} data-action="debug-start">
-              <Icon name="play" size={13} /> Start Debugging
-            </button>
-          }
-        >
-          <span class="dbg-status">
-            <span class={`dot ${debug.status === 'stopped' ? 'missing' : 'ok'}`} />
-            {debug.status === 'stopped'
-              ? `Paused${debug.stopReason ? ` (${debug.stopReason})` : ''}`
-              : debug.status === 'starting'
-                ? 'Starting…'
-                : 'Running'}
-          </span>
-        </Show>
-        <span class="muted small" title="Run profile">
-          {profileLabel()}
-        </span>
-      </div>
+    <div class="dbg-view panel-scroll" data-view={props.id}>
+      {props.children}
+    </div>
+  );
+}
+
+export function CallStackPanel(): JSX.Element {
+  return (
+    <View id="callstack">
       <Show when={debug.stopReason === 'exception' || debug.stopDescription}>
         <p class="probe-hint dbg-stop-note">{debug.stopDescription ?? 'Stopped on an exception.'}</p>
       </Show>
-      <Section title="Call Stack" id="callstack">
-        <CallStack />
-      </Section>
-      <Section title="Variables" id="variables">
-        <Variables />
-      </Section>
-      <Section title="Watch" id="watch">
-        <Watch />
-      </Section>
-      <Section title="Breakpoints" id="breakpoints">
-        <Breakpoints />
-      </Section>
-      <Section title="Modules" id="modules" open={false}>
-        <Modules />
-      </Section>
-    </div>
+      <CallStack />
+    </View>
+  );
+}
+
+export function VariablesPanel(): JSX.Element {
+  return (
+    <View id="variables">
+      <Variables />
+    </View>
+  );
+}
+
+export function WatchPanel(): JSX.Element {
+  return (
+    <View id="watch">
+      <Watch />
+    </View>
+  );
+}
+
+export function BreakpointsPanel(): JSX.Element {
+  return (
+    <View id="breakpoints">
+      <Breakpoints />
+    </View>
+  );
+}
+
+export function ModulesPanel(): JSX.Element {
+  return (
+    <View id="modules">
+      <Modules />
+    </View>
   );
 }

@@ -42,12 +42,13 @@ retaken after every UI change.
 
 | Area                    | What it holds                                                                                                                                                                                                                                                                                                                                                                                    |
 | ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| **Title bar**           | The search box in the middle opens the command palette. On the right: the **configuration** (Debug, Release, RelWithDebInfo, MinSizeRel) and the **architecture** (x64, x86), then the window buttons. While debugging, the debug toolbar appears here.                                                                                                                                          |
-| **Activity bar** (left) | One icon per side panel: Explorer, Search, Run & Debug, Packages, Claude, Plugins. Clicking the active icon again hides the side bar. The icon at the bottom opens the settings.                                                                                                                                                                                                                 |
+| **Title bar**           | The search box in the middle opens the command palette. On the right: the **configuration** (Debug, Release, RelWithDebInfo, MinSizeRel) and the **architecture** (x64, x86), then the window buttons.                                                                                                                                                                                           |
+| **Debug toolbar**       | Under the title bar: run profile, program arguments, start, run, pause, stop, restart, stepping and the debug windows. See [Debugging](#8-debugging).                                                                                                                                                                                                                                            |
+| **Activity bar** (left) | One icon per side panel: Explorer, Search, Packages, Claude, Plugins. Clicking the active icon again hides the side bar. The icon at the bottom opens the settings.                                                                                                                                                                                                                              |
 | **Side bar**            | The panel picked in the activity bar. Its tabs can be dragged anywhere.                                                                                                                                                                                                                                                                                                                          |
 | **Editor area**         | Source files and views (assembly output, object info, settings, …) as tabs.                                                                                                                                                                                                                                                                                                                      |
-| **Bottom panel**        | Build log, Output, Debug Console, Problems, Terminal, Memory.                                                                                                                                                                                                                                                                                                                                    |
-| **Secondary side bar**  | On the right, when something is placed there: Instruction Docs, Registers, Raw Stack, Claude.                                                                                                                                                                                                                                                                                                    |
+| **Bottom panel**        | Build log, Output, Debug Console, Problems, Terminal, Memory, Variables, Watch.                                                                                                                                                                                                                                                                                                                  |
+| **Secondary side bar**  | On the right, when something is placed there: Instruction Docs, Call Stack, Breakpoints, Modules, Registers, Raw Stack, Claude.                                                                                                                                                                                                                                                                  |
 | **Status bar**          | From the left: toolchain status (here _UCRT64 · GCC 16.1.0_; click to open Toolchain Setup), the **run profile** (_Demo_, what Ctrl+F5 runs), the last build result (click for the log), errors and warnings, the language servers (asm-lsp, clangd; green means running). On the right: cursor position, encoding, line endings, language mode, active/total code plugins and the colour theme. |
 
 Every panel tab can be dragged to another dock area (left, right, bottom or
@@ -311,38 +312,65 @@ F5 builds the project and starts it under GDB. Breakpoints (F9) work in C,
 C++, NASM and GAS sources; NASM gets source-level debug information from
 Opcode (NASM itself cannot write DWARF for Windows).
 
-| Action                 | Shortcut                      |
-| ---------------------- | ----------------------------- |
-| Continue / start       | F5                            |
-| Step over / into / out | F10 / F11 / Shift+F11         |
-| Step by instruction    | Ctrl+Alt+I, then F10/F11      |
-| Run to cursor          | Ctrl+F10                      |
-| Set next statement     | Ctrl+Shift+F10                |
-| Pause / stop / restart | F6 / Shift+F5 / Ctrl+Shift+F5 |
+| Action                 | Shortcut                              |
+| ---------------------- | ------------------------------------- |
+| Continue / start       | F5                                    |
+| Step over / into / out | F10 / F11 / Shift+F11                 |
+| Step by instruction    | Ctrl+Alt+I (or **asm**), then F10/F11 |
+| Run to cursor          | Ctrl+F10                              |
+| Set next statement     | Ctrl+Shift+F10                        |
+| Pause / stop / restart | F6 / Shift+F5 / Ctrl+Shift+F5         |
+
+### The debug toolbar
+
+![The debug toolbar while the program is paused](images/debug-toolbar.png)
+
+Everything for running and debugging sits in the toolbar under the title
+bar, from the left:
+
+| Control                                    | What it does                                                                                                                                                                                                    |
+| ------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Run profile** (_Demo_)                   | Which program Start and Run launch (**Select Run Profile**).                                                                                                                                                    |
+| **Program arguments**                      | The command line for the program, for example `--count 10 "my file.txt"`: spaces separate arguments, double quotes keep spaces inside one. Empty uses the run profile's arguments (shown greyed out as a hint). |
+| **Start** / **Continue** (F5)              | Builds and starts under GDB; while paused, continues.                                                                                                                                                           |
+| **▾** next to it                           | Start Debugging, Start and Stop at main, Run Without Debugging, Attach to Process….                                                                                                                             |
+| **Run without debugging** (Ctrl+F5)        | Builds and runs the program in a terminal, with the same arguments.                                                                                                                                             |
+| **Pause**, **Stop**, **Restart**           | Pause a running program; end the session; stop and start again (with the current arguments).                                                                                                                    |
+| **Step Over**, **Step Into**, **Step Out** | One line (or one instruction) at a time.                                                                                                                                                                        |
+| **Run to Cursor**                          | Runs to the line the editor cursor is on.                                                                                                                                                                       |
+| **asm**                                    | Step by instruction instead of by line (it opens the Disassembly).                                                                                                                                              |
+| **Windows**                                | Opens the debug windows: Call Stack, Variables, Watch, Breakpoints, Registers, Disassembly, Memory, Raw Stack, Modules, Debug Console.                                                                          |
+| State (right)                              | _Not debugging_, _Running_ or _Paused (breakpoint)_; hover it for the reason of an exception.                                                                                                                   |
+
+Buttons that do nothing in the current state are dimmed. Hover a button for
+its name and shortcut. The arguments are remembered per project and run
+profile; they take effect the next time the program starts, and the Debug
+Console prints them (_Arguments: --count 10_). **Set Program Arguments…** in
+the command palette does the same as the box.
 
 ### Stopped at a breakpoint
 
 ![Stopped at a breakpoint in main.cpp](images/debug-stopped.png)
 
 When the program stops, the current line is highlighted with an arrow in the
-margin, and the **debug toolbar** appears in the title bar: continue, step
-over, step into, step out, step by instruction (**i**), restart and stop.
+margin. The first stop opens **Call Stack** (right) and **Variables**
+(bottom); afterwards Opcode leaves the layout as you arranged it. Every debug
+window is an ordinary panel: drag its tab to another place, and it stays
+there.
 
-The **Run & Debug** panel shows:
-
-- the state (_Paused (breakpoint)_) and the run profile;
-- **Call Stack** per thread. **Freeze other threads** keeps the other
-  threads stopped while you step;
-- **Variables**: locals and registers of the selected frame;
-- **Watch**: expressions evaluated at every stop (**+ Add expression**);
+- **Call Stack**: the frames of the selected thread; click one to see its
+  source and variables. With more than one thread, pick the thread, and
+  **Freeze other threads** keeps the others stopped while you step.
+- **Variables**: locals and registers of the selected frame.
+- **Watch**: expressions evaluated at every stop (**+ Add expression**).
 - **Breakpoints**: every breakpoint with an on/off box. The **≡** button next
   to a breakpoint gives it a **condition** (`i == 7`), a **hit count** or a
   **log message** (a logpoint prints instead of stopping). **C++
   exceptions: when thrown / when caught** stop on exceptions. **+ Function**
   and **+ Data breakpoint** stop at a function by name or when a memory
-  location changes. A
-  breakpoint that cannot be placed (no code on that line) is shown hollow
-  with the reason;
+  location changes. A breakpoint that cannot be placed (no code on that
+  line) is shown hollow with the reason. This window also works when you
+  are not debugging.
 - **Modules**: loaded DLLs with their debug-symbol status.
 
 The **Debug Console** shows the program's output and takes GDB commands at
@@ -355,7 +383,7 @@ the `(gdb)` prompt, for example `print values[0]` or `x/8gx $rsp`.
 **Step Into** (F11) on a call to an assembly function goes into the NASM or
 GAS source, and the call stack stays correct (_map_sum_nasm_ above _main_),
 thanks to the unwind data the templates include. Turn on **step by
-instruction** (Ctrl+Alt+I or the **i** button) and F10/F11 step one machine
+instruction** (Ctrl+Alt+I or the **asm** button) and F10/F11 step one machine
 instruction at a time.
 
 The **Registers** view (**Show Registers**) lists the general-purpose,
@@ -401,8 +429,9 @@ ucrtbase!…_). This is the quickest way to check a hand-written prologue.
 
 ### More
 
-- **Start Debugging and Stop at main** stops at the first line of `main`.
-- **Attach to Process…** attaches GDB to a running program (Opcode must run
+- **Start Debugging and Stop at main** (toolbar **▾**) stops at the first
+  line of `main`.
+- **Attach to Process…** (toolbar **▾**) attaches GDB to a running program (Opcode must run
   as administrator for services running as LocalSystem).
 - **Just My Code** (on by default) steps over the C runtime and system
   headers.

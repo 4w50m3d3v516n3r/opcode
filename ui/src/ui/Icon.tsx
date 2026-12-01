@@ -30,6 +30,17 @@ const PATHS = {
   newFile: 'M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8zM14 3v5h5M12 11v6M9 14h6',
   chip: 'M7 7h10v10H7zM10 3v4M14 3v4M10 17v4M14 17v4M3 10h4M3 14h4M17 10h4M17 14h4',
   dot: 'M12 12.5a.5.5 0 1 0 0-1 .5.5 0 0 0 0 1z',
+  // Debug toolbar
+  pause: 'M8.5 5.5v13M15.5 5.5v13',
+  stop: 'M6.5 6.5h11v11h-11z',
+  restart: 'M4.5 12a7.5 7.5 0 1 0 2.2-5.3M4.5 4.5V9H9',
+  stepOver: 'M4 14a8 8 0 0 1 15.2-3.5M19.5 5.5v5h-5M12 18.5h.01',
+  stepInto: 'M12 3.5v11M7.5 10l4.5 4.5 4.5-4.5M12 20h.01',
+  stepOut: 'M12 15.5v-11M7.5 9 12 4.5 16.5 9M12 20h.01',
+  runCursor: 'M4 12h11M11 7.5l4.5 4.5-4.5 4.5M19.5 5v14',
+  runNoDebug: 'M7 5l11 7-11 7zM3.5 3.5l17 17',
+  attach: 'M9 15l6-6M10.5 6.5l1.8-1.8a4 4 0 0 1 5.7 5.7l-1.8 1.8M13.5 17.5l-1.8 1.8a4 4 0 0 1-5.7-5.7l1.8-1.8',
+  windows: 'M4 5h16v14H4zM4 9h16M12 9v10',
 } as const;
 
 export type IconName = keyof typeof PATHS;

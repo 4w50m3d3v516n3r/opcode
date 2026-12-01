@@ -16,6 +16,26 @@
 
 **Changed**
 
+- Debugging moved into a **debug toolbar** under the title bar: run
+  profile, program arguments, Start/Continue (with Start and Stop at main,
+  Run Without Debugging and Attach in its menu), Run Without Debugging,
+  Pause, Stop, Restart, Step Over/Into/Out, Run to Cursor, step by
+  instruction (**asm**) and a **Windows** menu for every debug window. The
+  toolbar is always there; buttons that do nothing right now are dimmed.
+- The Run & Debug side bar is gone. Call Stack, Breakpoints and Modules
+  are panels on the right, Variables and Watch at the bottom; they can be
+  re-docked like any panel. The first stop of a session opens Call Stack
+  and Variables. New commands: Show Call Stack, Show Variables, Show Watch,
+  Show Breakpoints, Show Modules. The Visual Studio keymap's Ctrl+Alt+C
+  opens Call Stack, the VS Code keymap's Ctrl+Shift+D opens Variables.
+
+**Added**
+
+- **Program arguments** for the program being debugged or run: a field in
+  the debug toolbar (or **Set Program Arguments…**), remembered per project
+  and run profile. Quotes group arguments with spaces; empty keeps the run
+  profile's arguments. `debug_start` takes `args` to replace them.
+
 - The updater signing key is now password-protected.
   `release/New-UpdaterKey.ps1` creates the key with a random password,
   stores the password encrypted for the release account (DPAPI) and writes

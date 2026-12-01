@@ -229,6 +229,9 @@ export async function runProgram(opts: { build: boolean }): Promise<void> {
   }
   try {
     const spec = await buildApi.runSpec({ profile: currentProfile(), file: activeFile() });
+    const { programArgsOverride } = await import('../debug/programArgs.ts');
+    const args = programArgsOverride();
+    if (args) spec.args = args;
     if (spec.before) {
       await startProgram(spec.before);
       await new Promise((r) => setTimeout(r, 600));

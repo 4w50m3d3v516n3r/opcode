@@ -58,6 +58,8 @@ const VIEWS = [
   ['keyboard shortcuts', 'keybindings.open'],
   ['new project', 'project.new'],
   ['problems', 'workbench.showProblems'],
+  ['breakpoints', 'debug.showBreakpoints'],
+  ['watch', 'debug.showWatch'],
 ];
 
 describe('M7 polish', () => {

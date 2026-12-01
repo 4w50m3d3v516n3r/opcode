@@ -3,7 +3,7 @@ import type { UiCommand } from '../core/commands.ts';
 import { notify } from '../core/notifications.ts';
 import { activeDoc, cursor } from '../editor/editorHost.ts';
 import { layoutActions } from '../workbench/layoutStore.ts';
-import { showQuickPick } from '../workbench/palette.ts';
+import { showInputBox, showQuickPick } from '../workbench/palette.ts';
 import { debugApi } from './api.ts';
 import { toggleBreakpoint } from './breakpoints.ts';
 import {
@@ -108,6 +108,54 @@ export const debugCommands: UiCommand[] = [
       if (typeof a.address === 'string') return setNextStatement({ address: a.address });
       const l = location(args);
       if (l) return setNextStatement(l);
+    },
+  },
+  {
+    id: 'debug.showCallStack',
+    title: 'Show Call Stack',
+    category: 'Debug',
+    handler: () => layoutActions.reveal('callstack'),
+  },
+  {
+    id: 'debug.showVariables',
+    title: 'Show Variables',
+    category: 'Debug',
+    handler: () => layoutActions.reveal('variables'),
+  },
+  {
+    id: 'debug.showWatch',
+    title: 'Show Watch',
+    category: 'Debug',
+    handler: () => layoutActions.reveal('watch'),
+  },
+  {
+    id: 'debug.showBreakpoints',
+    title: 'Show Breakpoints',
+    category: 'Debug',
+    handler: () => layoutActions.reveal('breakpoints'),
+  },
+  {
+    id: 'debug.showModules',
+    title: 'Show Modules',
+    category: 'Debug',
+    handler: () => layoutActions.reveal('modules'),
+  },
+  {
+    id: 'debug.setProgramArguments',
+    title: 'Set Program Arguments…',
+    category: 'Debug',
+    description: 'Command-line arguments for Start, Restart and Run. Args: { "arguments": "a \\"b c\\"" }.',
+    handler: async (args) => {
+      const { programArgsText, setProgramArgsText } = await import('./programArgs.ts');
+      const given = argObj(args).arguments;
+      const text =
+        typeof given === 'string'
+          ? given
+          : await showInputBox({
+              prompt: 'Program arguments (quote arguments with spaces; empty uses the run profile’s)',
+              value: programArgsText(),
+            });
+      if (text !== undefined) setProgramArgsText(text);
     },
   },
   {

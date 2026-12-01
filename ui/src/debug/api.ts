@@ -13,6 +13,8 @@ export interface StartArgs {
   profile?: string;
   file?: string;
   pid?: number;
+  /** Replace the run profile's program arguments. */
+  args?: string[];
   breakpoints: { path: string; breakpoints: SourceBreakpoint[] }[];
   functionBreakpoints: { name: string }[];
   instructionBreakpoints: { instructionReference: string }[];

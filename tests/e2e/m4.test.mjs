@@ -16,8 +16,10 @@ const HAVE = ['gcc', 'nasm', 'cmake', 'gdb'].every((t) => existsSync(`C:\\msys64
 const ipc = (d, cmd, args) => d.executeAsync((c, a) => window.__TAURI_INTERNALS__.invoke(c, a), cmd, args);
 const text = (d, sel) => d.execute((s) => [...document.querySelectorAll(s)].map((e) => e.textContent).join('\n'), sel);
 const status = (d) => d.execute(() => document.querySelector('[data-debug-status]')?.getAttribute('data-debug-status'));
-const frames = (d) =>
-  d.execute(() => [...document.querySelectorAll('[data-frame]')].map((e) => e.getAttribute('data-frame')));
+const frames = async (d) => {
+  await d.run('debug.showCallStack');
+  return d.execute(() => [...document.querySelectorAll('[data-frame]')].map((e) => e.getAttribute('data-frame')));
+};
 
 async function waitStatus(d, want, timeout = 120_000) {
   await waitUntil(async () => (await status(d)) === want, {
@@ -69,6 +71,12 @@ describe('M4 debugging', { skip: !HAVE && 'no MSYS2 UCRT64 toolchain with GDB' }
   it('builds, starts GDB and stops at a C++ breakpoint', async () => {
     await d.run('debug.toggleBreakpoint', { path: src('main.cpp'), line: 18 });
     await d.run('debug.toggleBreakpoint', { path: src('main.cpp'), line: 500 }); // failure path: no code there
+    // Program arguments from the toolbar replace the run profile's.
+    await d.run('debug.setProgramArguments', { arguments: '--alpha "two words"' });
+    assert.equal(
+      await d.execute(() => document.querySelector('[data-action="program-args"]').value),
+      '--alpha "two words"',
+    );
     await d.fire('debug.start');
     await waitStatus(d, 'stopped');
     await waitUntil(async () => (await frames(d))[0] === 'main', { message: 'call stack does not show main' });
@@ -78,7 +86,35 @@ describe('M4 debugging', { skip: !HAVE && 'no MSYS2 UCRT64 toolchain with GDB' }
     });
   });
 
+  it('the debug toolbar has the controls, enabled while stopped', async () => {
+    const state = await d.execute(() =>
+      Object.fromEntries(
+        [...document.querySelectorAll('.dbg-toolbar [data-action]')].map((b) => [
+          b.getAttribute('data-action'),
+          !b.disabled,
+        ]),
+      ),
+    );
+    for (const a of ['continue', 'stop', 'restart', 'step-over', 'step-into', 'step-out', 'run-to-cursor'])
+      assert.equal(state[a], true, `${a} enabled`);
+    assert.equal(state.pause, false, 'pause disabled while stopped');
+    assert.equal(state['program-args'], true, 'program arguments field');
+    // No Run & Debug side bar any more.
+    assert.ok(await d.execute(() => !document.querySelector('.activitybar [aria-label="Run & Debug"]')));
+  });
+
+  it('passes the program arguments from the toolbar to the program', async () => {
+    const r = await ipc(d, 'debug_request', {
+      command: 'evaluate',
+      args: { expression: 'print (*((char***(*)(void))__p___argv)())[2]', context: 'repl' },
+    });
+    assert.match(r.result, /"two words"/);
+    await d.run('debug.showConsole');
+    assert.match(await text(d, '[data-debug-console]'), /Arguments: --alpha "two words"/);
+  });
+
   it('failure path: a breakpoint without code stays unbound and says so', async () => {
+    await d.run('debug.showBreakpoints');
     await waitUntil(
       async () => d.execute(() => !!document.querySelector('[data-bp="main.cpp:500"] .dbg-bp-unverified')),
       { message: 'the breakpoint on line 500 is not shown as unbound' },
@@ -214,6 +250,7 @@ describe('M4 debugging', { skip: !HAVE && 'no MSYS2 UCRT64 toolchain with GDB' }
   it('a C++ exception thrown through NASM stops with the NASM frame in the call stack', async () => {
     await d.run('debug.toggleBreakpoint', { path: src('main.cpp'), line: 18 });
     await d.run('debug.toggleBreakpoint', { path: src('main.cpp'), line: 500 });
+    await d.run('debug.showBreakpoints');
     await d.execute(() => {
       const box = [...document.querySelectorAll('.dbg-check')]
         .find((l) => l.textContent.includes('when thrown'))

@@ -45,6 +45,10 @@ pub struct StartArgs {
     /// Attach to this process instead of launching.
     #[serde(default)]
     pid: Option<u32>,
+    /// Program arguments typed in the debug toolbar; replace the run
+    /// profile's arguments when given.
+    #[serde(default)]
+    args: Option<Vec<String>>,
     #[serde(default)]
     breakpoints: Vec<SourceBreakpoints>,
     #[serde(default)]
@@ -112,6 +116,12 @@ pub async fn debug_start(
             },
         )?),
     };
+    let spec = spec.map(|mut s| {
+        if let Some(a) = &args.args {
+            s.args = a.clone();
+        }
+        s
+    });
     let cwd = spec
         .as_ref()
         .map(|s| s.cwd.clone())

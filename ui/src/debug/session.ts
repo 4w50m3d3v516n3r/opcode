@@ -18,6 +18,7 @@ import {
   exceptionFilters,
   onBreakpointsChanged,
 } from './breakpoints.ts';
+import { programArgsOverride, quoteArg } from './programArgs.ts';
 
 export type Status = 'idle' | 'starting' | 'running' | 'stopped' | 'terminated';
 
@@ -129,7 +130,13 @@ function onEvent(e: DebugEvent): void {
       const reason = String(b.reason ?? 'stopped');
       setState({ status: 'stopped', stopReason: reason, stopDescription: (b.description as string) ?? null });
       void refreshStop(Number(b.threadId ?? state.threadId ?? 1));
-      if (reason === 'exception') layoutActions.reveal('debug');
+      // The first stop of a session (and any exception) shows the call stack
+      // and the variables; later stops leave the layout as the user set it.
+      if (firstStop || reason === 'exception') {
+        firstStop = false;
+        layoutActions.reveal('variables');
+        layoutActions.reveal('callstack');
+      }
       break;
     }
     case 'continued':
@@ -180,6 +187,7 @@ function finish(message: string | null): void {
 }
 
 let listening = false;
+let firstStop = true;
 export async function initDebug(): Promise<void> {
   if (listening) return;
   listening = true;
@@ -246,6 +254,8 @@ export async function startDebugging(
       stopReason: null,
     });
   });
+  firstStop = true;
+  const args = opts.pid === undefined ? programArgsOverride() : undefined;
   appendConsole(`Starting ${opts.pid ? `attach to process ${opts.pid}` : (currentProfile() ?? 'program')}…\n`, 'info');
   layoutActions.reveal('debug-console');
   try {
@@ -253,6 +263,7 @@ export async function startDebugging(
       profile: currentProfile(),
       file: activeDoc()?.path,
       pid: opts.pid,
+      args,
       breakpoints: enabledSourceBreakpoints(),
       functionBreakpoints: breakpoints.functions.filter((f) => f.enabled).map((f) => ({ name: f.name })),
       instructionBreakpoints: breakpoints.instructions
@@ -270,7 +281,12 @@ export async function startDebugging(
       if (state.status === 'starting') setState('status', 'running');
     });
     for (const f of r.breakpoints) applyVerification(f.path, f.result.breakpoints ?? []);
-    layoutActions.reveal('debug');
+    if (args)
+      appendConsole(
+        `Arguments: ${args.map(quoteArg).join(' ')}
+`,
+        'info',
+      );
   } catch (e) {
     setState('status', 'idle');
     appendConsole(`${e}\n`, 'error');

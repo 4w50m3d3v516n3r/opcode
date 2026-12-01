@@ -48,12 +48,13 @@ aufnehmen.
 
 | Bereich                          | Inhalt                                                                                                                                                                                                                                                                                                                                                                                            |
 | -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Titelleiste**                  | Das Suchfeld in der Mitte öffnet die Befehlspalette. Rechts daneben: die **Konfiguration** (Debug, Release, RelWithDebInfo, MinSizeRel) und die **Architektur** (x64, x86), dann die Fensterschaltflächen. Beim Debuggen erscheint hier die Debug-Symbolleiste.                                                                                                                                   |
-| **Aktivitätsleiste** (links)     | Ein Symbol pro Seitenleisten-Ansicht: Explorer, Search, Run & Debug, Packages, Claude, Plugins. Ein erneuter Klick auf das aktive Symbol blendet die Seitenleiste aus. Das Symbol unten öffnet die Einstellungen.                                                                                                                                                                                 |
+| **Titelleiste**                  | Das Suchfeld in der Mitte öffnet die Befehlspalette. Rechts daneben: die **Konfiguration** (Debug, Release, RelWithDebInfo, MinSizeRel) und die **Architektur** (x64, x86), dann die Fensterschaltflächen.                                                                                                                                                                                        |
+| **Debug-Symbolleiste**           | Unter der Titelleiste: Run-Profil, Programmargumente, Starten, Ausführen, Anhalten, Beenden, Neustart, Schrittbetrieb und die Debug-Fenster. Siehe [Debuggen](#8-debuggen).                                                                                                                                                                                                                       |
+| **Aktivitätsleiste** (links)     | Ein Symbol pro Seitenleisten-Ansicht: Explorer, Search, Packages, Claude, Plugins. Ein erneuter Klick auf das aktive Symbol blendet die Seitenleiste aus. Das Symbol unten öffnet die Einstellungen.                                                                                                                                                                                              |
 | **Seitenleiste**                 | Die in der Aktivitätsleiste gewählte Ansicht. Ihre Reiter lassen sich an jede Stelle ziehen.                                                                                                                                                                                                                                                                                                      |
 | **Editorbereich**                | Quelldateien und Ansichten (Assembler-Ausgabe, Objektinfo, Einstellungen, …) als Reiter.                                                                                                                                                                                                                                                                                                          |
-| **Unteres Panel**                | Build-Log, Output, Debug Console, Problems, Terminal, Memory.                                                                                                                                                                                                                                                                                                                                     |
-| **Zweite Seitenleiste** (rechts) | Erscheint, wenn dort etwas liegt: Instruction Docs, Registers, Raw Stack, Claude.                                                                                                                                                                                                                                                                                                                 |
+| **Unteres Panel**                | Build-Log, Output, Debug Console, Problems, Terminal, Memory, Variables, Watch.                                                                                                                                                                                                                                                                                                                   |
+| **Zweite Seitenleiste** (rechts) | Erscheint, wenn dort etwas liegt: Instruction Docs, Call Stack, Breakpoints, Modules, Registers, Raw Stack, Claude.                                                                                                                                                                                                                                                                               |
 | **Statusleiste**                 | Von links: Toolchain-Status (hier _UCRT64 · GCC 16.1.0_; Klick öffnet Toolchain Setup), das **Run-Profil** (_Demo_, also was Strg+F5 startet), das Ergebnis des letzten Builds (Klick öffnet das Log), Fehler und Warnungen, die Sprachserver (asm-lsp, clangd; grün heißt: läuft). Rechts: Cursorposition, Kodierung, Zeilenenden, Sprachmodus, aktive/alle Plugins mit Code und das Farbschema. |
 
 Jeder Reiter lässt sich in einen anderen Bereich ziehen (links, rechts, unten
@@ -330,32 +331,59 @@ in C-, C++-, NASM- und GAS-Quellen; NASM erhält die Debug-Informationen auf
 Quelltextebene von Opcode (NASM selbst kann für Windows kein DWARF
 schreiben).
 
-| Aktion                                       | Tastenkürzel                        |
-| -------------------------------------------- | ----------------------------------- |
-| Fortsetzen / starten                         | F5                                  |
-| Prozedurschritt / Einzelschritt / Rücksprung | F10 / F11 / Umschalt+F11            |
-| Schrittweise pro Maschinenbefehl             | Strg+Alt+I, dann F10/F11            |
-| Bis Cursor ausführen                         | Strg+F10                            |
-| Nächste Anweisung festlegen                  | Strg+Umschalt+F10                   |
-| Anhalten / beenden / neu starten             | F6 / Umschalt+F5 / Strg+Umschalt+F5 |
+| Aktion                                       | Tastenkürzel                            |
+| -------------------------------------------- | --------------------------------------- |
+| Fortsetzen / starten                         | F5                                      |
+| Prozedurschritt / Einzelschritt / Rücksprung | F10 / F11 / Umschalt+F11                |
+| Schrittweise pro Maschinenbefehl             | Strg+Alt+I (oder **asm**), dann F10/F11 |
+| Bis Cursor ausführen                         | Strg+F10                                |
+| Nächste Anweisung festlegen                  | Strg+Umschalt+F10                       |
+| Anhalten / beenden / neu starten             | F6 / Umschalt+F5 / Strg+Umschalt+F5     |
+
+### Die Debug-Symbolleiste
+
+![Die Debug-Symbolleiste, während das Programm angehalten ist](images/debug-toolbar.png)
+
+Alles zum Starten und Debuggen liegt in der Symbolleiste unter der
+Titelleiste, von links:
+
+| Element                                    | Wirkung                                                                                                                                                                                                                               |
+| ------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Run-Profil** (_Demo_)                    | Welches Programm Start und Run starten (**Select Run Profile**).                                                                                                                                                                      |
+| **Programmargumente**                      | Die Befehlszeile für das Programm, etwa `--count 10 "meine datei.txt"`: Leerzeichen trennen Argumente, doppelte Anführungszeichen halten Leerzeichen in einem Argument. Leer heißt: die Argumente des Run-Profils (grau als Hinweis). |
+| **Start** / **Continue** (F5)              | Baut und startet unter GDB; im angehaltenen Zustand geht es weiter.                                                                                                                                                                   |
+| **▾** daneben                              | Start Debugging, Start and Stop at main, Run Without Debugging, Attach to Process….                                                                                                                                                   |
+| **Ohne Debugger starten** (Strg+F5)        | Baut und startet das Programm in einem Terminal, mit denselben Argumenten.                                                                                                                                                            |
+| **Pause**, **Stop**, **Restart**           | Ein laufendes Programm anhalten; die Sitzung beenden; beenden und neu starten (mit den aktuellen Argumenten).                                                                                                                         |
+| **Step Over**, **Step Into**, **Step Out** | Prozedurschritt, Einzelschritt, Rücksprung: eine Zeile (oder ein Maschinenbefehl) nach dem anderen.                                                                                                                                   |
+| **Run to Cursor**                          | Läuft bis zur Zeile mit dem Editor-Cursor.                                                                                                                                                                                            |
+| **asm**                                    | Schritte pro Maschinenbefehl statt pro Zeile (öffnet die Disassembly).                                                                                                                                                                |
+| **Windows**                                | Öffnet die Debug-Fenster: Call Stack, Variables, Watch, Breakpoints, Registers, Disassembly, Memory, Raw Stack, Modules, Debug Console.                                                                                               |
+| Zustand (rechts)                           | _Not debugging_, _Running_ oder _Paused (breakpoint)_; bei einer Ausnahme nennt der Tooltip den Grund.                                                                                                                                |
+
+Schaltflächen, die im aktuellen Zustand nichts bewirken, sind abgeblendet.
+Der Tooltip einer Schaltfläche nennt Namen und Tastenkürzel. Die Argumente
+merkt sich Opcode je Projekt und Run-Profil; sie gelten ab dem nächsten
+Programmstart, und die Debug Console gibt sie aus (_Arguments: --count 10_).
+**Set Program Arguments…** in der Befehlspalette tut dasselbe wie das Feld.
 
 ### An einem Haltepunkt angehalten
 
 ![Angehalten an einem Haltepunkt in main.cpp](images/debug-stopped.png)
 
 Hält das Programm an, wird die aktuelle Zeile hervorgehoben und am Rand mit
-einem Pfeil markiert, und in der Titelleiste erscheint die
-**Debug-Symbolleiste**: Fortsetzen, Prozedurschritt, Einzelschritt,
-Rücksprung, Schritt pro Maschinenbefehl (**i**), Neustart und Beenden.
+einem Pfeil markiert. Beim ersten Halt öffnen sich **Call Stack** (rechts)
+und **Variables** (unten); danach lässt Opcode die Anordnung so, wie Sie sie
+eingerichtet haben. Jedes Debug-Fenster ist ein normales Panel: Ziehen Sie
+seinen Reiter an eine andere Stelle, dann bleibt es dort.
 
-Das Panel **Run & Debug** zeigt:
-
-- den Zustand (_Paused (breakpoint)_) und das Run-Profil;
-- **Call Stack** je Thread. **Freeze other threads** hält die anderen
-  Threads an, während Sie schrittweise ausführen;
-- **Variables**: lokale Variablen und Register des gewählten Frames;
+- **Call Stack**: die Frames des gewählten Threads; ein Klick zeigt Quelltext
+  und Variablen des Frames. Bei mehreren Threads wählen Sie den Thread;
+  **Freeze other threads** hält die anderen an, während Sie schrittweise
+  ausführen.
+- **Variables**: lokale Variablen und Register des gewählten Frames.
 - **Watch**: Ausdrücke, die bei jedem Halt ausgewertet werden (**+ Add
-  expression**);
+  expression**).
 - **Breakpoints**: alle Haltepunkte mit Ein/Aus-Kästchen. Die Schaltfläche
   **≡** neben einem Haltepunkt gibt ihm eine **Bedingung** (`i == 7`), eine
   **Trefferzahl** oder eine **Log-Meldung** (ein Logpoint gibt aus, statt
@@ -363,7 +391,8 @@ Das Panel **Run & Debug** zeigt:
   Ausnahmen an. **+ Function** und **+ Data breakpoint** halten an einer
   Funktion (per Name) bzw. wenn sich eine Speicherstelle ändert. Ein
   Haltepunkt, der nicht gesetzt werden kann (kein Code in dieser Zeile), wird
-  hohl mit Begründung angezeigt;
+  hohl mit Begründung angezeigt. Dieses Fenster funktioniert auch ohne
+  laufende Debug-Sitzung.
 - **Modules**: geladene DLLs mit dem Status ihrer Debug-Symbole.
 
 Die **Debug Console** zeigt die Ausgabe des Programms und nimmt an der
@@ -378,7 +407,7 @@ Eingabeaufforderung `(gdb)` GDB-Befehle an, etwa `print values[0]` oder
 NASM- oder GAS-Quelle, und der Aufrufstapel bleibt korrekt (_map_sum_nasm_
 über _main_), dank der Unwind-Daten in den Vorlagen. Schalten Sie den
 **Schritt pro Maschinenbefehl** ein (Strg+Alt+I oder die Schaltfläche
-**i**), dann führen F10/F11 jeweils einen Maschinenbefehl aus.
+**asm**), dann führen F10/F11 jeweils einen Maschinenbefehl aus.
 
 Die Ansicht **Registers** (**Show Registers**) zeigt die Allzweck-, Segment-,
 x87/FPU- und SIMD-Register. Register, die sich beim letzten Schritt geändert
@@ -425,8 +454,9 @@ schnellsten einen handgeschriebenen Prolog.
 
 ### Weiteres
 
-- **Start Debugging and Stop at main** hält in der ersten Zeile von `main`.
-- **Attach to Process…** hängt GDB an ein laufendes Programm (für Dienste,
+- **Start Debugging and Stop at main** (**▾** in der Symbolleiste) hält in
+  der ersten Zeile von `main`.
+- **Attach to Process…** (**▾** in der Symbolleiste) hängt GDB an ein laufendes Programm (für Dienste,
   die als LocalSystem laufen, muss Opcode als Administrator laufen).
 - **Just My Code** (standardmäßig an) überspringt beim Schrittbetrieb die
   C-Laufzeit und die System-Header.

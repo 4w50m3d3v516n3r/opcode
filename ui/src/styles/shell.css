@@ -1,7 +1,7 @@
 /* ---------- App frame ---------- */
 .app {
   display: grid;
-  grid-template-rows: 38px minmax(0, 1fr) 24px;
+  grid-template-rows: 38px 34px minmax(0, 1fr) 24px;
   height: 100%;
 }
 

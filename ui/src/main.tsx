@@ -39,8 +39,8 @@ import './debug/debug.css';
 import { initBreakpoints } from './debug/breakpoints.ts';
 import { debugCommands } from './debug/commands.ts';
 import { DebugConsole } from './debug/DebugConsole.tsx';
+import { BreakpointsPanel, CallStackPanel, ModulesPanel, VariablesPanel, WatchPanel } from './debug/DebugViews.tsx';
 import { initDebugEditor } from './debug/editor.ts';
-import { RunDebugPanel } from './debug/RunDebugPanel.tsx';
 import './packages/packages.css';
 import './claude/claude.css';
 import { claudeApi } from './claude/api.ts';
@@ -135,13 +135,47 @@ function registerPanels(): void {
     activity: true,
     component: SearchPanel,
   });
+  // Debug views: no side bar; the debug toolbar's Windows menu and the
+  // debug.show* commands open them, and debugging opens the main ones.
   registerPanel({
-    id: 'debug',
-    title: 'Run & Debug',
+    id: 'callstack',
+    title: 'Call Stack',
+    icon: 'layout',
+    defaultZone: 'right',
+    openByDefault: false,
+    component: CallStackPanel,
+  });
+  registerPanel({
+    id: 'breakpoints',
+    title: 'Breakpoints',
     icon: 'debug',
-    defaultZone: 'left',
-    activity: true,
-    component: RunDebugPanel,
+    defaultZone: 'right',
+    openByDefault: false,
+    component: BreakpointsPanel,
+  });
+  registerPanel({
+    id: 'modules',
+    title: 'Modules',
+    icon: 'packages',
+    defaultZone: 'right',
+    openByDefault: false,
+    component: ModulesPanel,
+  });
+  registerPanel({
+    id: 'variables',
+    title: 'Variables',
+    icon: 'debug',
+    defaultZone: 'bottom',
+    openByDefault: false,
+    component: VariablesPanel,
+  });
+  registerPanel({
+    id: 'watch',
+    title: 'Watch',
+    icon: 'search',
+    defaultZone: 'bottom',
+    openByDefault: false,
+    component: WatchPanel,
   });
   registerPanel({
     id: 'registers',
