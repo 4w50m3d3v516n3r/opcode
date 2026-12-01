@@ -95,6 +95,7 @@ export function CodeView(): JSX.Element {
       scrollBeyondLastLine: false,
       renderLineHighlight: 'line',
       fontSize: 13,
+      useShadowDOM: false, // context menu colours (see editorHost.ts)
     });
     decorations = editor.createDecorationsCollection();
     editor.onMouseDown((e) => {

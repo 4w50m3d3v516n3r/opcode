@@ -120,6 +120,41 @@ describe('M1 editor & languages', () => {
     );
   });
 
+  it('the editor context menu is opaque and themed (not in a shadow root)', async () => {
+    const pt = await d.execute(() => {
+      const r = document.querySelector('.editor-view .view-lines').getBoundingClientRect();
+      return { x: Math.round(r.left + 60), y: Math.round(r.top + 10) };
+    });
+    await d.cmd('POST', '/actions', {
+      actions: [
+        {
+          type: 'pointer',
+          id: 'mouse',
+          parameters: { pointerType: 'mouse' },
+          actions: [
+            { type: 'pointerMove', origin: 'viewport', x: pt.x, y: pt.y },
+            { type: 'pointerDown', button: 2 },
+            { type: 'pointerUp', button: 2 },
+          ],
+        },
+      ],
+    });
+    await d.cmd('DELETE', '/actions');
+    await waitUntil(async () => d.execute(() => !!document.querySelector('.monaco-menu')), {
+      message: 'no context menu in the document (a shadow root hides the theme colours)',
+    });
+    // Some element of the menu paints an opaque background.
+    const bgs = await d.execute(() => {
+      const box = document.querySelector('.monaco-menu').closest('.context-view');
+      return [box, ...box.querySelectorAll('*')].map((e) => getComputedStyle(e).backgroundColor);
+    });
+    assert.ok(
+      bgs.some((c) => /^rgb\(/.test(c)),
+      `menu background is transparent: ${[...new Set(bgs)].join(', ')}`,
+    );
+    await d.typeKeys(Keys.Escape);
+  });
+
   it('shows instruction docs, flags and the AT&T translation for the current line', async () => {
     await open('src\\math.asm', 13); // add eax, 1
     await d.run('asmDocs.showDocs');

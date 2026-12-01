@@ -119,6 +119,13 @@ function applyTheme(m: MonacoApi, t: Record<string, string>, kind: string): void
       'list.hoverBackground': c('surface.hover'),
       'list.activeSelectionBackground': c('surface.selected'),
       'list.highlightForeground': c('accent.text'),
+      // Context menu
+      'menu.background': c('surface.3'),
+      'menu.foreground': c('text.primary'),
+      'menu.border': c('border.strong'),
+      'menu.selectionBackground': c('surface.selected'),
+      'menu.selectionForeground': c('text.primary'),
+      'menu.separatorBackground': c('border.subtle'),
     },
   });
   m.editor.setTheme('opcode');
