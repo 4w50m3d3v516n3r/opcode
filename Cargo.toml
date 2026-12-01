@@ -3,7 +3,7 @@ resolver = "3"
 members = ["core/opcode-core", "core/opcode-lsp-host", "core/opcode-toolchain", "core/opcode-build", "core/opcode-nasm-dwarf", "core/opcode-dap", "core/opcode-pkg", "core/opcode-app"]
 
 [workspace.package]
-version = "0.1.4"
+version = "0.1.5"
 edition = "2024"
 license = "MIT"
 
