@@ -3,25 +3,40 @@
 ## Once: the updater key
 
 ```powershell
-npx tauri signer generate -w "$env:USERPROFILE\.opcode\updater.key" --ci -p ""
+.\release\New-UpdaterKey.ps1
 ```
 
-The public key (`updater.key.pub`) goes into
-`core/opcode-app/tauri.conf.json` → `plugins.updater.pubkey`. Keep the
-private key out of the repository and back it up: installs can only be
-updated with packages signed by it.
+It generates a minisign key pair in `%USERPROFILE%\.opcode\` protected by a
+random 32-character password, stores the password encrypted for your
+Windows account (DPAPI) in `updater.key.password`, writes the public key
+into `core/opcode-app/tauri.conf.json` → `plugins.updater.pubkey` (commit
+it), and puts the password on the clipboard.
+
+**Save the password in your password manager and back up `updater.key`.**
+Installs only accept updates signed with this key; without the key and its
+password, no update can be signed again. `updater.key.password` only works
+for this Windows account on this machine, so it is not a backup.
+
+An existing key is moved aside (`updater.key.old-<timestamp>`), never
+deleted. A new key means that installs trusting the old public key cannot
+verify the next update: their users install it by hand once.
 
 ## Each release
 
 1. Set the version in `core/opcode-app/tauri.conf.json` (`version`) and
    `Cargo.toml` (`[workspace.package] version`), and add the CHANGELOG entry.
-2. Build the installer and its update signature:
+2. Build the installer and its update signature. `release\New-Release.ps1`
+   does this (see `release/README.md`); by hand:
 
    ```powershell
    $env:TAURI_SIGNING_PRIVATE_KEY = Get-Content -Raw "$env:USERPROFILE\.opcode\updater.key"
-   $env:TAURI_SIGNING_PRIVATE_KEY_PASSWORD = ''
+   $env:TAURI_SIGNING_PRIVATE_KEY_PASSWORD = '<the key password>'
    npm run build
    ```
+
+   Without `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`, Tauri asks for the password
+   at the end of the build. PowerShell removes an environment variable set
+   to `''`, so a key with an empty password always prompts.
 
    Output: `target/release/bundle/nsis/Opcode_<v>_x64-setup.exe` and
    `…setup.exe.sig`.
@@ -52,7 +67,8 @@ updated with packages signed by it.
 - `tests/e2e/m7.test.mjs` (in `npm run test:e2e`) needs an update package one
   version above the current one in `target/update-test/`: build once with the
   version raised by one patch level and copy the `setup.exe` and `.sig`
-  there.
+  there. Rebuild it after a new updater key: the app only accepts packages
+  signed with the key whose public half it was built with.
 - `node tests/e2e/update-install.mjs` runs the whole cycle on this machine:
   installs the current version into a temporary folder, updates it from a
   local server, checks the result, and uninstalls.

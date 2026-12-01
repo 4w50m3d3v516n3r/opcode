@@ -30,10 +30,13 @@ without an Authenticode signature until a code-signing certificate exists.
    HTTPS endpoint and HTTPS download URL, with plain HTTP only for
    localhost (testing).
 4. **Keys.** `opcode.exe` never sees the private key. It is generated with
-   `npx tauri signer generate` into `%USERPROFILE%\.opcode\updater.key`
-   and read from `TAURI_SIGNING_PRIVATE_KEY` at bundle time
-   (`docs/RELEASING.md`). Losing it means existing installs can no longer be
-   updated: back it up.
+   `release\New-UpdaterKey.ps1` (`npx tauri signer generate`) into
+   `%USERPROFILE%\.opcode\updater.key`, encrypted with a random password
+   that is stored DPAPI-protected for the release account, and read from
+   `TAURI_SIGNING_PRIVATE_KEY` / `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` at
+   bundle time (`docs/RELEASING.md`). Losing the key or its password means
+   existing installs can no longer be updated: back both up. (The first key,
+   used for 0.1.0, had an empty password and was replaced on 2026-12-01.)
 5. **Authenticode** is optional at build time (`bundle.windows.certificateThumbprint`
    or a `signCommand`); until then Windows SmartScreen warns on first run.
 

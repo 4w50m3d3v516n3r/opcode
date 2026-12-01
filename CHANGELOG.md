@@ -16,6 +16,17 @@
 
 **Changed**
 
+- The updater signing key is now password-protected.
+  `release/New-UpdaterKey.ps1` creates the key with a random password,
+  stores the password encrypted for the release account (DPAPI) and writes
+  the public key into `tauri.conf.json`. `New-Release.ps1` reads it from
+  there (or `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`, or asks) and checks it
+  before the build. Before, the release build stopped at a password prompt:
+  the key had an empty password, which PowerShell cannot pass through an
+  environment variable.
+- New updater public key. Installs of 0.1.0 that set `updates.endpoint`
+  cannot verify updates signed with it and must install the next version by
+  hand (0.1.0 does not check for updates by default).
 - Welcome page: Keyboard Shortcuts, Plugins and Claude instead of the
   "Say Hello" test plugin; the stale "Milestone M1" note is gone.
 - Plugin cards wrap their buttons in a narrow side bar instead of cutting
