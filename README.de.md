@@ -6,6 +6,8 @@ Eine Windows-IDE für C, C++ und x86/x86-64-Assembler (NASM und GAS), die
 sich wie eine native Anwendung anfühlt und auf der GNU/MinGW-w64-Toolchain
 aufbaut. Spezifikation: [`SPEC.md`](SPEC.md) (Englisch).
 
+![Opcode debuggt ein C++-Programm, das NASM aufruft: Schritt pro Maschinenbefehl in sum.asm, mit Aufrufstapel und den geänderten Registern](docs/images/debug-registers.png)
+
 **Stand: Meilensteine M0–M7 abgeschlossen.** Benutzerhandbuch:
 [`docs/USER_GUIDE.de.md`](docs/USER_GUIDE.de.md) (English:
 [`docs/USER_GUIDE.md`](docs/USER_GUIDE.md)). Änderungen:
