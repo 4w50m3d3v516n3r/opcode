@@ -100,13 +100,32 @@ async function refreshStop(threadId: number): Promise<void> {
   }
 }
 
-/** Show the selected frame's source line, or the disassembly when there is none. */
+/** Sources named in debug info that are not on this machine (e.g. the C
+ *  runtime's crtexe.c, built on MSYS2's build server): said once per session. */
+const missingSources = new Set<string>();
+
+/** Show the selected frame's source line, or the disassembly when there is
+ *  none, or when the source file is not on this machine. */
 export function revealFrame(): void {
   const f = currentFrame();
   if (!f) return;
   const path = f.source?.path;
-  if (path && f.line > 0) void openFile(path, { line: f.line });
-  else layoutActions.reveal('disassembly');
+  if (!path || f.line <= 0) {
+    layoutActions.reveal('disassembly');
+    return;
+  }
+  void openFile(path, { line: f.line }, { quiet: true }).then((ok) => {
+    if (ok) return;
+    layoutActions.reveal('disassembly');
+    const key = path.toLowerCase();
+    if (missingSources.has(key)) return;
+    missingSources.add(key);
+    appendConsole(
+      `Source not available: ${path} (${f.name}). It is not on this machine, so the Disassembly shows where the program is.
+`,
+      'info',
+    );
+  });
 }
 
 /** Show another thread's call stack. */
@@ -255,6 +274,7 @@ export async function startDebugging(
     });
   });
   firstStop = true;
+  missingSources.clear();
   const args = opts.pid === undefined ? programArgsOverride() : undefined;
   appendConsole(`Starting ${opts.pid ? `attach to process ${opts.pid}` : (currentProfile() ?? 'program')}…\n`, 'info');
   layoutActions.reveal('debug-console');

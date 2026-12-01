@@ -78,18 +78,22 @@ registerPanelFactory(EDITOR_PREFIX, (id) => {
 });
 
 /** Open a file in an editor tab, optionally selecting a range. */
+/** Open a file in an editor (at a line). False when it cannot be opened;
+ *  `quiet` skips the error notification (the caller handles it). */
 export async function openFile(
   path: string,
   at?: { line: number; column?: number; endColumn?: number },
-): Promise<void> {
+  opts: { quiet?: boolean } = {},
+): Promise<boolean> {
   try {
     await openDocument(path);
   } catch (e) {
-    notify({ message: `Cannot open ${basename(path)}`, detail: String(e), severity: 'error' });
-    return;
+    if (!opts.quiet) notify({ message: `Cannot open ${basename(path)}`, detail: String(e), severity: 'error' });
+    return false;
   }
   if (at) revealWhenShown(path, at.line, at.column, at.endColumn);
   layoutActions.reveal(EDITOR_PREFIX + path);
+  return true;
 }
 
 export async function openFolder(path: string): Promise<void> {

@@ -239,6 +239,22 @@ describe('M4 debugging', { skip: !HAVE && 'no MSYS2 UCRT64 toolchain with GDB' }
 
   it('runs to the end and shows the program output in the Debug Console', async () => {
     await d.run('debug.toggleBreakpoint', { path: src('dot.S'), line: 13 });
+    // Step past the end of main into the C runtime: its sources (crtexe.c)
+    // are not on this machine. No error; the Disassembly shows the place.
+    await d.run('notifications.clearAll').catch(() => {});
+    await d.run('debug.toggleBreakpoint', { path: src('main.cpp'), line: 21 });
+    await step(d, 'debug.continue');
+    await d.run('debug.toggleBreakpoint', { path: src('main.cpp'), line: 21 });
+    for (let i = 0; i < 3 && (await frames(d))[0] === 'main'; i++) await step(d, 'debug.stepOver');
+    const top = (await frames(d))[0];
+    console.log(`  after main: ${top}`);
+    if (top !== 'main') {
+      await new Promise((r) => setTimeout(r, 800));
+      const toasts = await text(d, '.toast, .notification, [role="alert"]');
+      assert.doesNotMatch(toasts, /Cannot open/, 'no error for a missing runtime source');
+      await d.run('debug.showConsole');
+      assert.match(await text(d, '[data-debug-console]'), /Source not available: .*crt/i);
+    }
     await d.fire('debug.continue');
     await waitStatus(d, 'terminated', 30_000);
     await d.run('debug.showConsole');
