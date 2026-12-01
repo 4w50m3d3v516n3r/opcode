@@ -1,5 +1,7 @@
 # Opcode
 
+> **Deutsch:** [README](README.de.md)
+
 A native-feeling Windows IDE for C, C++ and x86/x86-64 assembly (NASM and
 GAS), built on the GNU/MinGW-w64 toolchain. Spec: [`SPEC.md`](SPEC.md).
 
@@ -69,6 +71,7 @@ npm run dev              # app with hot reload (Vite + cargo)
 | Claude (real)       | `set OPCODE_E2E_REAL_CLAUDE=1` then `node --test tests/e2e/m6-real.test.mjs` (uses your Claude Code)               |
 | Asm registry        | `cargo test -p opcode-pkg --test registry -- --ignored --nocapture` (every entry installs, assembles, links, runs) |
 | Template acceptance | `cargo test -p opcode-build --test templates -- --ignored --nocapture` (every template, arch and variant)          |
+| Guide screenshots   | `node tests/e2e/screenshots.mjs [name ...]` (retakes `docs/images/`)                                               |
 | Opcode database     | `npm run build:opcode-db` (only when the XED pin changes; output is committed)                                     |
 
 `OPCODE_HOME` points the app at a different profile folder (default
