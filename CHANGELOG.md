@@ -52,6 +52,14 @@
 - Plugin cards wrap their buttons in a narrow side bar instead of cutting
   off **Disable**.
 
+**Fixed**
+
+- A run profile's `before` (the ASIO template's Client starts the Server
+  first) now also applies to Start Debugging, not only to Run. The `before`
+  program is started once: if it is still running from an earlier Run or
+  debug session it is reused instead of started a second time (a second
+  server could not bind the port).
+
 ## M7 — Polish
 
 Themes, a live theme editor, keymaps, an accessibility and performance

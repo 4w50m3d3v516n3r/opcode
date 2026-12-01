@@ -268,6 +268,11 @@ the terminal with the toolchain's DLLs on PATH, so they start without
 copying runtime DLLs next to them. The terminal tab is named after the
 profile and shows the exit code at the end.
 
+A profile can name another profile to start first with `"before"`, as the
+ASIO Echo template's **Client** does with the **Server**. Run and Start
+Debugging both start the server in its own terminal, then the client. If the
+server is still running from an earlier start, it is not started again.
+
 ## 7. Inspecting the output
 
 ### Assembly output

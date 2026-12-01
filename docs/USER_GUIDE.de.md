@@ -285,6 +285,12 @@ PATH und starten daher, ohne dass Laufzeit-DLLs daneben kopiert werden
 müssen. Der Terminal-Reiter trägt den Namen des Profils und zeigt am Ende
 den Exit-Code.
 
+Ein Profil kann mit `"before"` ein anderes Profil nennen, das zuerst
+startet, so wie der **Client** der Vorlage ASIO-Echo den **Server**. Run und
+Start Debugging starten den Server in einem eigenen Terminal, danach den
+Client. Läuft der Server von einem früheren Start noch, wird er nicht erneut
+gestartet.
+
 ## 7. Die Ausgabe untersuchen
 
 ### Assembler-Ausgabe

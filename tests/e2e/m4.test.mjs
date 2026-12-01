@@ -6,7 +6,7 @@
 // that cannot bind, and a missing toolchain for the architecture.
 // Needs MSYS2 UCRT64 with GCC, NASM, CMake, Ninja and GDB.
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { after, before, describe, it } from 'node:test';
 import { Keys, launch, waitUntil } from './harness.mjs';
@@ -296,6 +296,46 @@ describe('M4 debugging', { skip: !HAVE && 'no MSYS2 UCRT64 toolchain with GDB' }
     );
     await d.run('debug.stop');
     await waitStatus(d, 'terminated', 15_000);
+  });
+
+  it("a profile's `before` program (a server before its client) starts first, once", async () => {
+    // A long-running helper stands in for the server.
+    const file = join(root, 'opcode.project.json');
+    const pf = JSON.parse(readFileSync(file, 'utf8'));
+    pf.run = [
+      ...pf.run,
+      { name: 'Helper', program: 'C:/Windows/System32/ping.exe', args: ['-n', '120', '127.0.0.1'] },
+      { name: 'Client', target: 'mixed', before: 'Helper' },
+    ];
+    writeFileSync(file, JSON.stringify(pf, null, 2));
+    await d.fire('build.selectRunProfile');
+    const input = await d.waitFor('.palette-input', { timeout: 5000 });
+    await input.type('Client');
+    await input.type(Keys.Enter);
+    await waitUntil(
+      async () =>
+        (await d.execute(() => document.querySelector('[data-run-profile]')?.getAttribute('data-run-profile'))) ===
+        'Client',
+      { message: 'run profile not selected' },
+    );
+    const helpers = () =>
+      d.execute(
+        () =>
+          [...document.querySelectorAll('.terminal-tab')].filter(
+            (t) => t.textContent.endsWith('Helper') && !t.classList.contains('exited'),
+          ).length,
+      );
+    for (const want of [/Started Helper first/, /Helper is already running/]) {
+      await d.fire('debug.startAtMain');
+      await waitStatus(d, 'stopped');
+      assert.deepEqual((await frames(d))[0], 'main');
+      await d.run('debug.showConsole');
+      assert.match(await text(d, '[data-debug-console]'), want);
+      await d.run('workbench.revealPanel', { panel: 'terminal' });
+      assert.equal(await helpers(), 1, 'one Helper terminal');
+      await d.run('debug.stop');
+      await waitStatus(d, 'terminated', 15_000);
+    }
   });
 
   it('failure path: debugging x86 without a validated MINGW32 toolchain explains what to do', async () => {

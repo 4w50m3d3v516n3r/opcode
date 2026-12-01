@@ -2,7 +2,8 @@
  * (line or instruction), run to cursor, set next statement, console. */
 import { batch, createSignal } from 'solid-js';
 import { createStore, produce } from 'solid-js/store';
-import { build, currentProfile, runBuild } from '../build/build.ts';
+import { buildApi } from '../build/api.ts';
+import { build, currentProfile, runBuild, startBefore } from '../build/build.ts';
 import { log } from '../core/log.ts';
 import { notify } from '../core/notifications.ts';
 import { settings } from '../core/settings.ts';
@@ -279,6 +280,20 @@ export async function startDebugging(
   appendConsole(`Starting ${opts.pid ? `attach to process ${opts.pid}` : (currentProfile() ?? 'program')}…\n`, 'info');
   layoutActions.reveal('debug-console');
   try {
+    if (opts.pid === undefined) {
+      // A profile with `before` (a client) needs that program (its server) running.
+      const spec = await buildApi.runSpec({ profile: currentProfile(), file: activeDoc()?.path }).catch(() => null);
+      const started = spec ? await startBefore(spec) : null;
+      if (started && spec?.before)
+        appendConsole(
+          started === 'started'
+            ? `Started ${spec.before.title} first (in the Terminal).
+`
+            : `${spec.before.title} is already running (in the Terminal).
+`,
+          'info',
+        );
+    }
     const r = await debugApi.start({
       profile: currentProfile(),
       file: activeDoc()?.path,

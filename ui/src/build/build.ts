@@ -213,12 +213,34 @@ export function currentProfile(): string | undefined {
   return state.profile && names.includes(state.profile) ? state.profile : names[0];
 }
 
-async function startProgram(spec: RunSpec): Promise<void> {
+/** Terminal sessions of programs started as another profile's `before`, by program path. */
+const beforeSessions = new Map<string, number>();
+
+async function startProgram(spec: RunSpec): Promise<number | undefined> {
   const { createTerminal } = await import('../terminal/terminals.ts');
   layoutActions.reveal('terminal');
-  await createTerminal({
+  const s = await createTerminal({
     program: { path: spec.program, args: spec.args, cwd: spec.cwd, env: spec.env, title: spec.title },
   });
+  return s?.id;
+}
+
+/** Start the program a run profile names as `before` (a server before its
+ * client) in a terminal, unless the one started earlier is still running.
+ * Returns what happened, for the caller's log. */
+export async function startBefore(spec: RunSpec): Promise<'started' | 'running' | null> {
+  const b = spec.before;
+  if (!b) return null;
+  const { getSession } = await import('../terminal/terminals.ts');
+  const key = b.program.toLowerCase();
+  const old = getSession(beforeSessions.get(key) ?? null);
+  if (old && !old.exited) return 'running';
+  const id = await startProgram(b);
+  if (id === undefined) throw new Error(`Could not start '${b.title}'.`);
+  beforeSessions.set(key, id);
+  // Give it a moment to start listening before the client connects.
+  await new Promise((r) => setTimeout(r, 600));
+  return 'started';
 }
 
 /** Run (optionally building first) the current run profile in a terminal. */
@@ -232,10 +254,7 @@ export async function runProgram(opts: { build: boolean }): Promise<void> {
     const { programArgsOverride } = await import('../debug/programArgs.ts');
     const args = programArgsOverride();
     if (args) spec.args = args;
-    if (spec.before) {
-      await startProgram(spec.before);
-      await new Promise((r) => setTimeout(r, 600));
-    }
+    await startBefore(spec);
     await startProgram(spec);
   } catch (e) {
     notify({ message: 'Cannot run', detail: String(e), severity: 'error' });
