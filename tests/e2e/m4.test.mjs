@@ -120,6 +120,15 @@ describe('M4 debugging', { skip: !HAVE && 'no MSYS2 UCRT64 toolchain with GDB' }
     assert.match(await d.execute(() => document.querySelector('.tb-mode')?.textContent ?? ''), /Debugging/);
   });
 
+  it('shows the program output in the Debug Console while it is stopped, not only at its end', async () => {
+    // Lines 16-17 printf before the breakpoint on line 18. GDB reads the
+    // output from a pipe, which the C runtime would buffer until exit.
+    await waitUntil(async () => /sum_i64_nasm\(1\.\.10\)\s+= 55/.test(await text(d, '[data-debug-console]')), {
+      timeout: 5000,
+      message: 'the output before the breakpoint is not in the Debug Console',
+    });
+  });
+
   it('passes the program arguments from the toolbar to the program', async () => {
     const r = await ipc(d, 'debug_request', {
       command: 'evaluate',
