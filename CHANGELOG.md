@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.2.1
+
 **Added**
 
 - **Delete** on every plugin in the Plugins panel removes it for good, not
