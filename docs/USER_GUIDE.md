@@ -389,6 +389,13 @@ remember every change: a window you move or close while debugging is where
 you left it the next time you debug. **Window > Reset Window Layout** resets
 the layout that is showing.
 
+When the program runs to its end, the **Debug Console** stays in front with
+its output and exit code. A breakpoint that never bound (GDB found no code
+for its line in the program) is listed there, so a run that did not stop
+says why. Breakpoints work in a file opened through a link or junction to
+another folder or drive (`F:\src` → `E:\src`): Opcode gives GDB the real
+path, which is the one in the debug info.
+
 ### Stopped at a breakpoint
 
 ![Stopped at a breakpoint in main.cpp](images/debug-stopped.png)
@@ -556,7 +563,13 @@ _installed_, _dev_), the status (_active_, _not activated_ until first used,
 _contributions only_ for plugins without code, or the error) and how much
 time it took (_activated in 70 ms · busy 19 ms in 15 calls_). Buttons:
 **Reload**, **Tests** (runs the plugin's own tests), **Log**, **Disable** /
-**Enable**.
+**Enable**, **Delete**.
+
+**Disable** keeps a plugin but stops it. **Delete** removes an installed or
+in-development plugin for good: after you confirm, its folder and its stored
+data go to the Recycle Bin, its permission approval is withdrawn, its
+windows close and the list refreshes. Bundled plugins come with Opcode and
+cannot be deleted (the button is dimmed); disable them instead.
 
 Install a plugin from an `.opx` file (button at the top), a URL (**Install
 Plugin from URL…**) or a git repository (**Install Plugin from Git

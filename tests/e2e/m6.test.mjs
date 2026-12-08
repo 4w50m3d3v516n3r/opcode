@@ -10,7 +10,7 @@
 // after plugin_validate, a denied tool, Claude Code missing.
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { after, before, describe, it } from 'node:test';
 import { fileURLToPath } from 'node:url';
@@ -277,6 +277,52 @@ window.parent.postMessage({ type: 'ready' }, '*');
       timeout: 10000,
     });
     assert.notEqual(await statusOf(d, 'e2e-signed'), 'disabled', 'state restored, still enabled');
+  });
+
+  it('Plugin Manager: Delete removes a plugin for good and refreshes the list; bundled ones cannot be deleted', async () => {
+    const dir = join(home, 'plugins-dev', 'e2e-dev');
+    plugin(
+      dir,
+      {
+        id: 'e2e-dev',
+        name: 'E2E Dev',
+        version: '0.1.0',
+        engine: '^1.0.0',
+        contributes: { commands: [{ id: 'e2e-dev.x', title: 'X' }] },
+      },
+      {},
+    );
+    await ipc(d, 'plugins_rescan', {});
+    await d.run('plugins.disable', { plugin: 'e2e-dev' });
+    await d.run('workbench.showPlugins');
+    await waitUntil(async () => exists(d, '[data-plugin="e2e-dev"] [data-action="delete"]:not([disabled])'), {
+      timeout: 10000,
+      message: 'no Delete button on the development plugin',
+    });
+    const bundled = await d.execute(() =>
+      [...document.querySelectorAll('.plugin-card')]
+        .filter((c) => c.querySelector('.pill')?.textContent === 'bundled')
+        .map((c) => c.querySelector('[data-action="delete"]')?.disabled),
+    );
+    assert.ok(bundled.length > 0, 'bundled plugins listed');
+    assert.ok(
+      bundled.every((x) => x === true),
+      'Delete is disabled on bundled plugins',
+    );
+
+    await click(d, '[data-plugin="e2e-dev"] [data-action="delete"]');
+    await answer(d, 'Delete');
+    await waitUntil(async () => !(await exists(d, '[data-plugin="e2e-dev"]')), {
+      timeout: 10000,
+      message: 'the deleted plugin is still in the list',
+    });
+    assert.ok(!existsSync(dir), 'its folder is gone');
+    assert.ok(!(await commandIds(d)).includes('e2e-dev.x'), 'its commands are gone');
+    await waitUntil(
+      () =>
+        !(JSON.parse(readFileSync(join(home, 'settings.json'), 'utf8'))['plugins.disabled'] ?? []).includes('e2e-dev'),
+      { timeout: 5000, message: 'still in plugins.disabled' },
+    );
   });
 
   it('New Plugin with Claude: the PE imports panel builds, loads, shows a real build and is kept', async () => {

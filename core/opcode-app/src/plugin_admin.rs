@@ -445,6 +445,13 @@ pub fn plugins_uninstall(
     trash::delete(&p.dir)
         .or_else(|_| std::fs::remove_dir_all(&p.dir))
         .map_err(|e| e.to_string())?;
+    // Its stored data and its permission grant go with it: a plugin installed
+    // again later starts fresh and asks again.
+    if let Ok(f) = storage_file(&state, &id)
+        && f.exists()
+    {
+        let _ = trash::delete(&f).or_else(|_| std::fs::remove_file(&f));
+    }
     let mut g = load_grants(&state);
     if g.remove(&id).is_some() {
         save_grants(&state, &g)?;

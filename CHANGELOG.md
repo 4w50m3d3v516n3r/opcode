@@ -2,6 +2,27 @@
 
 ## Unreleased
 
+**Added**
+
+- **Delete** on every plugin in the Plugins panel removes it for good, not
+  just disables it: after a confirmation its folder and stored data go to
+  the Recycle Bin, its permission grant and its `plugins.disabled` entry are
+  removed, its windows close and the list refreshes. Works for installed
+  plugins and plugins in development (`plugins-dev`), which had no way to
+  be removed before. Bundled plugins cannot be deleted (the button is
+  dimmed). The command **Uninstall Plugin** is now **Delete Plugin…**.
+
+**Fixed**
+
+- Breakpoints in a file opened through a link or junction to another folder
+  or drive (`F:\src` → `E:\src`) never bound, and the program ran through
+  without stopping. GDB only knows the real path from the debug info; the
+  breakpoints now go to GDB under it, and files open under their real path.
+- When the program ran to its end, the debug windows flashed up and
+  vanished with its output. The Debug Console now stays in front after the
+  session, with the output, the exit code and each breakpoint that never
+  bound.
+
 ## 0.2.0
 
 **Changed**
