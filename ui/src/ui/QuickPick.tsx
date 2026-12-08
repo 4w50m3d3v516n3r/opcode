@@ -151,7 +151,8 @@ function Palette(props: { session: QuickPickSession }): JSX.Element {
   );
 }
 
-export function CommandPalette(): JSX.Element {
+/** Pick lists and input boxes (Go to File, Attach to Process, Rename, …). */
+export function QuickPick(): JSX.Element {
   return (
     <Show when={paletteSession()} keyed>
       {(s) => <Palette session={s} />}

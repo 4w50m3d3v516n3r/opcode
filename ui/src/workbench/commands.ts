@@ -1,27 +1,35 @@
 /** Built-in UI commands. Everything the shell can do goes through the Command Bus. */
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { execute, type UiCommand } from '../core/commands.ts';
-import { ZONES, type ZoneId, zoneOf } from '../core/layout.ts';
+import { ZONES, type ZoneId, zoneOf, zonePanels } from '../core/layout.ts';
 import { setActiveChannel } from '../core/log.ts';
 import { clearAll, notify } from '../core/notifications.ts';
 import { settings } from '../core/settings.ts';
 import { applyTheme, currentTheme, themes } from '../core/theme.ts';
 import { pluginHost } from '../plugins/host.ts';
 import { layout, layoutActions } from './layoutStore.ts';
-import { showCommandPalette, showQuickPick } from './palette.ts';
+import { showQuickPick } from './palette.ts';
 import { allPanels, panel } from './panels.ts';
+import { TOOLBARS, type ToolbarId, toggleToolbar } from './toolbars.ts';
 
 const ZONE_LABELS: Record<ZoneId, string> = {
-  left: 'Primary Side Bar (left)',
-  center: 'Editor Area',
-  right: 'Secondary Side Bar (right)',
-  bottom: 'Panel (bottom)',
+  left: 'Left dock',
+  center: 'Document area',
+  right: 'Right dock',
+  bottom: 'Bottom dock',
 };
 
-async function pickSetting(key: string, placeholder: string): Promise<void> {
+/** Set an enum setting: to `args.value`, or to what the user picks. */
+async function pickSetting(key: string, placeholder: string, args?: unknown): Promise<void> {
   const schema = settings.state.schema[key];
   const current = settings.get<string>(key);
   const values = (schema?.enum ?? []) as string[];
+  const given = argString(args, 'value');
+  if (given !== undefined) {
+    if (!values.includes(given)) throw new Error(`'${given}' is not one of ${values.join(', ')}`);
+    await settings.set(key, given);
+    return;
+  }
   const picked = await showQuickPick(
     values.map((v) => ({ id: v, label: v, description: v === current ? 'current' : undefined, value: v })),
     { placeholder, activeId: current },
@@ -69,7 +77,6 @@ function zoomBy(delta: number | null): Promise<void> {
 }
 
 export const workbenchCommands: UiCommand[] = [
-  { id: 'workbench.showCommands', title: 'Show All Commands', category: 'View', handler: showCommandPalette },
   { id: 'workbench.selectTheme', title: 'Color Theme', category: 'Preferences', handler: selectTheme },
   {
     id: 'workbench.openSettings',
@@ -81,13 +88,15 @@ export const workbenchCommands: UiCommand[] = [
     id: 'workbench.selectConfiguration',
     title: 'Select Build Configuration',
     category: 'Build',
-    handler: () => pickSetting('build.configuration', 'Select build configuration'),
+    description: 'Args (optional): { "value": "Debug" }',
+    handler: (args) => pickSetting('build.configuration', 'Select build configuration', args),
   },
   {
     id: 'workbench.selectArchitecture',
     title: 'Select Target Architecture',
     category: 'Build',
-    handler: () => pickSetting('build.architecture', 'Select target architecture'),
+    description: 'Args (optional): { "value": "x64" }',
+    handler: (args) => pickSetting('build.architecture', 'Select target architecture', args),
   },
   {
     id: 'workbench.selectMaterial',
@@ -97,23 +106,40 @@ export const workbenchCommands: UiCommand[] = [
   },
   {
     id: 'workbench.toggleSidebar',
-    title: 'Toggle Primary Side Bar',
+    title: 'Show/Hide Left Dock',
     category: 'View',
     handler: () => layoutActions.toggle('left'),
   },
   {
     id: 'workbench.toggleAuxiliaryBar',
-    title: 'Toggle Secondary Side Bar',
+    title: 'Show/Hide Right Dock',
     category: 'View',
     handler: () => layoutActions.toggle('right'),
   },
   {
     id: 'workbench.togglePanel',
-    title: 'Toggle Panel',
+    title: 'Show/Hide Bottom Dock',
     category: 'View',
     handler: () => layoutActions.toggle('bottom'),
   },
-  { id: 'workbench.resetLayout', title: 'Reset Layout', category: 'View', handler: () => layoutActions.reset() },
+  {
+    id: 'workbench.resetLayout',
+    title: 'Reset Window Layout',
+    category: 'Window',
+    description: 'Back to the default layout (the debug layout while debugging).',
+    handler: () => layoutActions.reset(),
+  },
+  {
+    id: 'workbench.toggleToolbar',
+    title: 'Show/Hide Toolbar',
+    category: 'View',
+    description: 'Args: { "toolbar": "standard|build|debug" }',
+    handler: async (args) => {
+      const id = argString(args, 'toolbar') as ToolbarId | undefined;
+      if (!id || !TOOLBARS.includes(id)) throw new Error(`"toolbar" must be one of ${TOOLBARS.join(', ')}`);
+      await toggleToolbar(id);
+    },
+  },
   { id: 'workbench.showOutput', title: 'Show Output', category: 'View', handler: () => layoutActions.reveal('output') },
   {
     id: 'workbench.showPlugins',
@@ -124,11 +150,20 @@ export const workbenchCommands: UiCommand[] = [
   { id: 'workbench.showWelcome', title: 'Welcome', category: 'Help', handler: () => layoutActions.reveal('welcome') },
   {
     id: 'workbench.closeActiveEditor',
-    title: 'Close Active Editor',
-    category: 'View',
+    title: 'Close Document',
+    category: 'Window',
     handler: () => {
-      const active = layout.center.active;
+      const active = layout.center.groups[0]?.active;
       if (active) return layoutActions.requestClose(active);
+    },
+  },
+  {
+    id: 'workbench.closeAllEditors',
+    title: 'Close All Documents',
+    category: 'Window',
+    handler: async () => {
+      // One at a time: each may ask about unsaved changes, and Cancel stops.
+      for (const id of zonePanels(layout, 'center')) if (!(await layoutActions.requestClose(id))) return;
     },
   },
   {
@@ -144,8 +179,8 @@ export const workbenchCommands: UiCommand[] = [
   },
   {
     id: 'workbench.movePanel',
-    title: 'Move Panel…',
-    category: 'View',
+    title: 'Move Window…',
+    category: 'Window',
     description: 'Keyboard alternative to dragging tabs. Args: { "panel": "<id>", "zone": "left|center|right|bottom" }',
     handler: async (args) => {
       const panelId =
@@ -158,7 +193,7 @@ export const workbenchCommands: UiCommand[] = [
               description: zoneOf(layout, p.id) ?? 'closed',
               value: p.id,
             })),
-            { placeholder: 'Select a panel to move' },
+            { placeholder: 'Select a window to move' },
           )
         )?.value;
       if (!panelId) return;

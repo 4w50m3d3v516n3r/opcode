@@ -18,7 +18,7 @@ und GAS-Quellen, Einzelschritte pro Zeile oder pro Maschinenbefehl, Register
 (mit SIMD-Lanes und Hervorhebung der Änderungen), Speicher, der rohe Stack,
 Disassembly und eine GDB-Konsole.
 
-**Claude** (Aktivitätsleiste) verbindet sich mit Ihrem eigenen Claude Code:
+**Claude** (Tools > Claude) verbindet sich mit Ihrem eigenen Claude Code:
 Fragen Sie zu einer Markierung, einem Compilerfehler oder einem Absturz, oder
 klicken Sie auf **New Plugin with Claude** und beschreiben Sie ein Plugin.
 Claude Code baut es, lädt es über Opcodes MCP-Server in Opcode und
@@ -27,7 +27,7 @@ korrigiert es, bis es läuft; Sie behalten, überarbeiten oder verwerfen es.
 Berechtigungen und Statistiken. Eigene Plugins schreiben Sie mit
 [`docs/PLUGIN_GUIDE.md`](docs/PLUGIN_GUIDE.md) (Englisch).
 
-**Packages** (Aktivitätsleiste) durchsucht MSYS2 und vcpkg gemeinsam und
+**Packages** (View > Packages) durchsucht MSYS2 und vcpkg gemeinsam und
 fügt dem Projekt eine Bibliothek hinzu: Das Paket wird installiert, und die
 Änderung an `CMakeLists.txt` erscheint als Diff, bevor sie geschrieben
 wird. New Project bietet „Essentials“ an (Boost, ASIO, fmt, nlohmann/json,
@@ -99,7 +99,7 @@ core/opcode-build  Rust: Projektmodell, CMake, Build-Pläne, Ansichten, Vorlagen
 core/opcode-nasm-dwarf  Rust: DWARF-Zeilentabellen für NASM-Objekte (ADR-010)
 core/opcode-dap    Rust: GDB-DAP-Sitzungen und ergänzende Anfragen (ADR-002)
 core/opcode-pkg    Rust: MSYS2/vcpkg-Pakete, CMake-Änderungen, Assembler-Registry (ADR-012)
-ui/                SolidJS-Oberfläche: Hülle, Docking, Palette, Plugin-Host, Setup-Assistent
+ui/                SolidJS-Oberfläche: Hülle, Menüs, Docking, Plugin-Host, Setup-Assistent
 plugin-api/        @opcode/api: Typdefinitionen, Manifest-Schema, Worker-Laufzeit
 plugins/           mitgelieferte Plugins (Sprachen, asm-docs, Toolchains, Vorlagen, Essentials, Farbschemata)
 registry/          Registry für Assembler-Pakete: index.json, eigene Pakete, Beispiele

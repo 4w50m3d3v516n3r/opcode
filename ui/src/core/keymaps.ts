@@ -20,7 +20,6 @@ export const KEYMAPS: Record<KeymapId, KeymapPreset> = {
     label: 'Visual Studio',
     unbind: ['ctrl+w', 'ctrl+p'],
     bind: [
-      { key: 'ctrl+q', command: 'workbench.showCommands' },
       { key: 'ctrl+t', command: 'workbench.quickOpen' },
       { key: 'ctrl+,', command: 'workbench.quickOpen' },
       { key: 'ctrl+f4', command: 'workbench.closeActiveEditor' },

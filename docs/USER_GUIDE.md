@@ -17,7 +17,7 @@ retaken after every UI change.
 
 1. [The window at a glance](#1-the-window-at-a-glance)
 2. [Install and first start](#2-install-and-first-start)
-3. [Commands and the command palette](#3-commands-and-the-command-palette)
+3. [Menus and toolbars](#3-menus-and-toolbars)
 4. [Projects](#4-projects)
 5. [Editing](#5-editing)
 6. [Build and run](#6-build-and-run)
@@ -40,19 +40,24 @@ retaken after every UI change.
 
 ![The Opcode window with a project open](images/build-log.png)
 
-| Area                    | What it holds                                                                                                                                                                                                                                                                                                                                                                                    |
-| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| **Title bar**           | The search box in the middle opens the command palette. On the right: the **configuration** (Debug, Release, RelWithDebInfo, MinSizeRel) and the **architecture** (x64, x86), then the window buttons.                                                                                                                                                                                           |
-| **Debug toolbar**       | Under the title bar: run profile, program arguments, start, run, pause, stop, restart, stepping and the debug windows. See [Debugging](#8-debugging).                                                                                                                                                                                                                                            |
-| **Activity bar** (left) | One icon per side panel: Explorer, Search, Packages, Claude, Plugins. Clicking the active icon again hides the side bar. The icon at the bottom opens the settings.                                                                                                                                                                                                                              |
-| **Side bar**            | The panel picked in the activity bar. Its tabs can be dragged anywhere.                                                                                                                                                                                                                                                                                                                          |
-| **Editor area**         | Source files and views (assembly output, object info, settings, …) as tabs.                                                                                                                                                                                                                                                                                                                      |
-| **Bottom panel**        | Build log, Output, Debug Console, Problems, Terminal, Memory, Variables, Watch.                                                                                                                                                                                                                                                                                                                  |
-| **Secondary side bar**  | On the right, when something is placed there: Instruction Docs, Call Stack, Breakpoints, Modules, Registers, Raw Stack, Claude.                                                                                                                                                                                                                                                                  |
-| **Status bar**          | From the left: toolchain status (here _UCRT64 · GCC 16.1.0_; click to open Toolchain Setup), the **run profile** (_Demo_, what Ctrl+F5 runs), the last build result (click for the log), errors and warnings, the language servers (asm-lsp, clangd; green means running). On the right: cursor position, encoding, line endings, language mode, active/total code plugins and the colour theme. |
+| Area            | What it holds                                                                                                                                                                                                                                                                                                                                                                                    |
+| --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| **Title bar**   | The **menu bar** (File, Edit, View, Project, Build, Debug, Tools, Window, Help), the name of the open folder (and _Debugging_ while a session runs), then the window buttons. See [Menus and toolbars](#3-menus-and-toolbars).                                                                                                                                                                   |
+| **Toolbars**    | Under the menu bar: **Standard** (new project, open, save, undo/redo, **configuration**, **platform**, run profile, program arguments, **Start**), **Build** (build, rebuild, clean, cancel) and **Debug** (break, stop, restart, stepping, the debug windows). **View > Toolbars** shows or hides each.                                                                                         |
+| **Left dock**   | Explorer, Search, Packages, Plugins as tabs.                                                                                                                                                                                                                                                                                                                                                     |
+| **Documents**   | Source files and views (assembly output, object info, settings, …) as tabs.                                                                                                                                                                                                                                                                                                                      |
+| **Bottom dock** | Output, Build log, Problems, Terminal, Debug Console; while debugging also Variables, Watch and Memory, each in its own group so that several are visible side by side.                                                                                                                                                                                                                          |
+| **Right dock**  | When something is placed there: Claude, plugin windows; while debugging Call Stack, Breakpoints, Modules above Registers and Raw Stack.                                                                                                                                                                                                                                                          |
+| **Status bar**  | From the left: toolchain status (here _UCRT64 · GCC 16.1.0_; click to open Toolchain Setup), the **run profile** (_Demo_, what Ctrl+F5 runs), the last build result (click for the log), errors and warnings, the language servers (asm-lsp, clangd; green means running). On the right: cursor position, encoding, line endings, language mode, active/total code plugins and the colour theme. |
 
-Every panel tab can be dragged to another dock area (left, right, bottom or
-between editors). **Reset Layout** puts everything back.
+Each dock holds one or more **tab groups**: the bottom dock side by side,
+the left and right docks one above the other. Drag a window's tab onto
+another group's tabs to add it there, or onto the dock guide that appears
+while dragging (left, right, bottom, documents) to give it a group of its
+own. The line between two groups and the edge of a dock can be dragged to
+resize them. A tab's **×** (or Delete, or a middle click) closes a document
+and hides a tool window; the **View** menu brings tool windows back.
+**Window > Reset Window Layout** puts everything back.
 
 ## 2. Install and first start
 
@@ -114,22 +119,40 @@ a project, set up toolchains) and where to go next (all commands, colour
 theme, settings, keyboard shortcuts, plugins, Claude), each with its
 shortcut. **Welcome** (Help) brings it back.
 
-## 3. Commands and the command palette
+## 3. Menus and toolbars
 
-Everything Opcode can do is a **command**: menu items, buttons, plugin
-features. Press **Ctrl+Shift+P** (or click the search box in the title bar)
-and type a few letters of what you want.
+Everything Opcode can do is in a **menu**, laid out as in Visual Studio:
 
-![The command palette filtered to "build"](images/palette.png)
+![The Build menu](images/menus.png)
 
-The palette matches words in any order and initials (`vao` finds _View
-Assembly Output_). Each entry shows its category in colour, its shortcut on
-the right and, where useful, a short description. **Enter** runs the
-highlighted command; **Esc** closes the palette. Every command in this guide
-can be found there by its name.
+| Menu        | What is in it                                                                                                                                              |
+| ----------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **File**    | New Project, New File/Folder, Open Folder, Open File, Go to File, Save, Save All, Rename, Delete, Close, Close All Documents, Exit                         |
+| **Edit**    | Undo, Redo, Cut, Copy, Paste, Find, Replace, Find in Files, Go to Line/Symbol/Definition; **Advanced**: Format Document, comments, language mode           |
+| **View**    | The tool windows (Explorer, Search, Packages, Plugins, Claude, Output, Build Log, Error List, Terminal, Debug Windows), **Toolbars**, the docks, zoom      |
+| **Project** | Configure, **Run Profile**, Program Arguments, packages and include paths                                                                                  |
+| **Build**   | Build, Rebuild, Clean, Build Current File Only, Cancel, **Configuration**, **Platform**, the assembly, preprocessor and object views, Build Log            |
+| **Debug**   | **Windows**, Start/Continue, Start and Stop at main, Start Without Debugging, Attach, Break All, Stop, Restart, stepping, Toggle Breakpoint, Evaluate      |
+| **Tools**   | Toolchain Setup, terminals, **Claude**, **Plugins**, one submenu per plugin category with its commands, keyboard shortcuts, themes, **Options** (settings) |
+| **Window**  | Move Window, Close Document(s), Reset Window Layout, the list of open documents                                                                            |
+| **Help**    | Welcome, Keyboard Shortcuts, Check for Updates, About                                                                                                      |
 
-The same box answers questions that commands ask (pick a file, type a name):
-the prompt is then shown at the top.
+Each item shows its shortcut on the right; items that do nothing right now
+are dimmed. The keyboard works as in Windows: **Alt+F** opens File (the
+underlined letter of each menu), **Alt** alone moves to the menu bar, the
+arrow keys walk through menus and submenus, **Enter** runs an item and
+**Esc** closes the menu. The editor keeps its cursor and selection while a
+menu is open.
+
+The **toolbars** under the menu bar hold the frequent actions as buttons and
+drop-downs: configuration and platform, the run profile and the program
+arguments sit next to **Start**, as in Visual Studio. Hover a button for its
+name and shortcut.
+
+When a command needs an answer (pick a file, a process, a theme; type a
+name), a small list with a text box opens at the top of the window: type to
+filter, **Enter** to choose, **Esc** to cancel. **Go to File** (Ctrl+P)
+works the same way.
 
 ## 4. Projects
 
@@ -164,7 +187,8 @@ keeps its own project information in `opcode.project.json`.
 - **Open File** (Ctrl+O): a single `.c`, `.cpp`, `.asm` or `.S` file builds
   on its own, without a project.
 - The **architecture** (x64/x86) and **configuration** (Debug, Release,
-  RelWithDebInfo, MinSizeRel) are chosen in the title bar. They apply to
+  RelWithDebInfo, MinSizeRel) are chosen in the Standard toolbar (or
+  **Build > Configuration / Platform**). They apply to
   builds, runs, debugging, the MSYS2 shell and the language servers.
 
 ## 5. Editing
@@ -326,12 +350,12 @@ Opcode (NASM itself cannot write DWARF for Windows).
 | Set next statement     | Ctrl+Shift+F10                        |
 | Pause / stop / restart | F6 / Shift+F5 / Ctrl+Shift+F5         |
 
-### The debug toolbar
+### The toolbars for running and debugging
 
-![The debug toolbar while the program is paused](images/debug-toolbar.png)
+![The toolbars while the program is paused](images/debug-toolbar.png)
 
-Everything for running and debugging sits in the toolbar under the title
-bar, from the left:
+Running and debugging use the Standard and the Debug toolbar under the menu
+bar (and the **Debug** menu), from the left:
 
 | Control                                    | What it does                                                                                                                                                                                                    |
 | ------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -340,18 +364,30 @@ bar, from the left:
 | **Start** / **Continue** (F5)              | Builds and starts under GDB; while paused, continues.                                                                                                                                                           |
 | **▾** next to it                           | Start Debugging, Start and Stop at main, Run Without Debugging, Attach to Process….                                                                                                                             |
 | **Run without debugging** (Ctrl+F5)        | Builds and runs the program in a terminal, with the same arguments.                                                                                                                                             |
-| **Pause**, **Stop**, **Restart**           | Pause a running program; end the session; stop and start again (with the current arguments).                                                                                                                    |
+| **Break All**, **Stop**, **Restart**       | Pause a running program; end the session; stop and start again (with the current arguments).                                                                                                                    |
 | **Step Over**, **Step Into**, **Step Out** | One line (or one instruction) at a time.                                                                                                                                                                        |
 | **Run to Cursor**                          | Runs to the line the editor cursor is on.                                                                                                                                                                       |
 | **asm**                                    | Step by instruction instead of by line (it opens the Disassembly).                                                                                                                                              |
 | **Windows**                                | Opens the debug windows: Call Stack, Variables, Watch, Breakpoints, Registers, Disassembly, Memory, Raw Stack, Modules, Debug Console.                                                                          |
-| State (right)                              | _Not debugging_, _Running_ or _Paused (breakpoint)_; hover it for the reason of an exception.                                                                                                                   |
+| State (title bar)                          | _Debugging · Running_ or _Debugging · Paused (breakpoint)_ next to the folder name; hover it for the reason of an exception.                                                                                    |
 
 Buttons that do nothing in the current state are dimmed. Hover a button for
 its name and shortcut. The arguments are remembered per project and run
 profile; they take effect the next time the program starts, and the Debug
-Console prints them (_Arguments: --count 10_). **Set Program Arguments…** in
-the command palette does the same as the box.
+Console prints them (_Arguments: --count 10_). **Debug > Program
+Arguments…** does the same as the box.
+
+### The debug layout
+
+As in Visual Studio, debugging has its **own window layout**. When a session
+starts, Opcode switches to it: Variables and Watch, the Debug Console and the
+Output (with the Build log, Problems and Terminal) sit **side by side** in
+the bottom dock, Call Stack and Breakpoints above Registers in the right
+dock. Each is its own tab group, so the Output stays visible while you step.
+When the session ends, the layout you had before comes back. Both layouts
+remember every change: a window you move or close while debugging is where
+you left it the next time you debug. **Window > Reset Window Layout** resets
+the layout that is showing.
 
 ### Stopped at a breakpoint
 
@@ -451,7 +487,7 @@ ucrtbase!…_). This is the quickest way to check a hand-written prologue.
 
 ![The package panel searching for "json"](images/packages.png)
 
-**Packages** (activity bar) searches **MSYS2** and **vcpkg** together. Each
+**Packages** (View > Packages) searches **MSYS2** and **vcpkg** together. Each
 result shows its name, version, source (_MSYS2_, _vcpkg_), a short
 description and tags: _installed_ (already on this machine) and _essential_
 (a well-known library Opcode suggests). Click the name for details (license,

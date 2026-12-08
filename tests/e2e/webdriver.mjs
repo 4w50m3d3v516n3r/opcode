@@ -3,7 +3,7 @@
 const ELEMENT = 'element-6066-11e4-a23f-4a2c5ff0d4a5';
 // W3C key, with the legacy JSON-wire key as fallback.
 const elementId = (ref) => ref[ELEMENT] ?? ref.ELEMENT ?? Object.values(ref)[0];
-export const Keys = { Enter: '\uE007', Escape: '\uE00C', ArrowDown: '\uE015' };
+export const Keys = { Enter: '\uE007', Escape: '\uE00C', ArrowDown: '\uE015', Alt: '\uE00A' };
 
 export class WebDriver {
   constructor(base, sessionId) {

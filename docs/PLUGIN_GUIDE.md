@@ -65,7 +65,7 @@ the plugin's `id`.
 | `contributes`      | static contributions, read without running any code                               |
 
 Opcode reads every manifest at startup **without running plugin code**.
-Contributions (commands in the palette, keybindings, languages, themes,
+Contributions (commands in the Tools menu, keybindings, languages, themes,
 panels, templates, toolchains, packages) appear immediately; `main` runs
 when an activation event fires (a command declared in `contributes.commands`
 activates its plugin when it is first run).

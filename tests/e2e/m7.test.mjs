@@ -179,7 +179,7 @@ describe('M7 polish', () => {
     await d.waitFor('[data-field="kb-search"]', { timeout: 10000 });
     const row = (cmd) => text(d, `tr[data-command="${cmd}"]`);
     await ipc(d, 'settings_set', { key: 'keyboard.keymap', value: 'visual-studio' });
-    await waitUntil(async () => (await row('workbench.showCommands')).includes('Ctrl+Q'), {
+    await waitUntil(async () => (await row('workbench.closeActiveEditor')).includes('Ctrl+F4'), {
       message: 'Visual Studio preset not applied',
     });
     await ipc(d, 'settings_set', { key: 'keyboard.keymap', value: 'vscode' });

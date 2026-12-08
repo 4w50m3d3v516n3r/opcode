@@ -1,5 +1,7 @@
 //! Opcode core services. No Tauri dependency: everything here is usable from
 //! the app, from tests, and later from the MCP server.
+// The settings schema is one large `json!` literal.
+#![recursion_limit = "256"]
 
 pub mod commands;
 pub mod opx;

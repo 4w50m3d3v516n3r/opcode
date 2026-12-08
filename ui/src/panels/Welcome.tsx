@@ -21,7 +21,6 @@ const START: Action[] = [
 ];
 
 const EXPLORE: Action[] = [
-  { icon: 'command', label: 'Show All Commands', command: 'workbench.showCommands' },
   { icon: 'theme', label: 'Color Theme', command: 'workbench.selectTheme' },
   { icon: 'settings', label: 'Settings', command: 'workbench.openSettings' },
   { icon: 'command', label: 'Keyboard Shortcuts', command: 'keybindings.open' },
@@ -88,7 +87,8 @@ export function Welcome(): JSX.Element {
           <ActionList title="Explore" items={EXPLORE} />
         </div>
         <p class="welcome-foot">
-          Every action is a command: press Ctrl+Shift+P and type. Drag any panel tab to re-dock it.
+          Everything is in the menus and toolbars. Drag a window's tab to dock it elsewhere; debugging switches to its
+          own window layout and back.
         </p>
       </div>
     </div>

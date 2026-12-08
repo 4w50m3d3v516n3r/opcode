@@ -24,7 +24,7 @@ built-in ones) is delivered as a plugin over one public API.
 │                     file watcher, ConPTY terminals, LSP process registry    │
 ├─────────────────────────────────────────────────────────────────────────────┤
 │  WebView2: SolidJS UI (one window)                                          │
-│   Shell (title bar, dock layout, palette, notifications, status bar)        │
+│   Shell (menu bar, toolbars, dock layout, notifications, status bar)       │
 │   Monaco (lazy, one shared editor) · LSP client · Explorer · Search · xterm │
 │   PluginHost ── spawns one Web Worker per activated plugin                  │
 │                └─ sandboxed iframes for plugin UI (M6)                      │
@@ -42,8 +42,9 @@ Rules:
   settings, toolchains, builds and the command registry live in Rust. The UI is
   a client: it renders state and turns input into commands.
 - **The UI owns presentation-only state**: layout geometry, which panel is
-  focused, palette visibility. That state is persisted through the settings
-  service (`workbench.*` keys), not in browser storage.
+  focused, the design and the debug window layout, which toolbars show. That
+  state is persisted through the settings service (`workbench.*` keys), not
+  in browser storage.
 - **Plugins are clients too.** They never get Tauri IPC directly; they talk to
   the PluginHost through a typed `postMessage` bridge, and the PluginHost
   forwards allowed calls to the core (ADR-003).
@@ -63,7 +64,7 @@ Rules:
 | `core/opcode-lsp-host`   | Rust lib        | M1        | Spawn language servers (no console window, foreign compiler include variables removed), frame JSON-RPC over stdio, report exits, resolve commands from search paths. Protocol semantics live in the UI client (ADR-007).                                                                                                                                                                                                 |
 | `core/opcode-pkg`        | Rust lib        | M5        | Packages (ADR-012): pacman output and CMake usage from installed files, the vcpkg port index, `vcpkg.json` and `usage`, the CMakeLists editor with unified diffs, the essentials catalog type, and the asm registry (SHA-256-checked installs into the per-user store, CMake helper, GitHub search). The app runs the plans; vcpkg manifest mode is wired into configure by `opcode-build`.                              |
 | `opcode.exe --mcp`       | Rust (in app)   | M6        | The IDE's MCP server (ADR-004): `opcode.exe --mcp <pipe> <session>` relays Claude Code's stdio to a per-session named pipe served by the app (`mcp.rs`); tools are answered by the UI. `claude.rs` supervises Claude Code sessions (headless stream-json); `plugin_admin.rs` handles permission grants, plugin storage, `.opx` install/pack/signatures (`opcode-core::opx`) and plugin development workspaces (ADR-013). |
-| `ui/`                    | SolidJS         | M0, M1    | Shell, dock layout, palette, theming, PluginHost; M1: Monaco editor host and documents, LSP client + Monaco providers, Explorer, quick open, search, terminal, Problems, Markdown panels for plugins.                                                                                                                                                                                                                    |
+| `ui/`                    | SolidJS         | M0, M1    | Shell (menus, toolbars), dock layout with tab groups, theming, PluginHost; M1: Monaco editor host and documents, LSP client + Monaco providers, Explorer, quick open, search, terminal, Problems, Markdown panels for plugins.                                                                                                                                                                                           |
 | `plugin-api/`            | TS package      | M0, M6    | `@opcode/api` typings (API v1, the source of the generated `docs/api/`), the worker-side runtime shim, the manifest schema, the plugin workspace scaffold and three reference plugins.                                                                                                                                                                                                                                   |
 | `scripts/Install-*.ps1`  | PowerShell      | M2        | Idempotent, resumable installers (MSYS2 from winget or a SHA-256-verified GitHub release, pacman `--needed` packages, NASM, clangd, vcpkg) with JSON progress events and logs; Pester tests in `scripts/setup`.                                                                                                                                                                                                          |
 | `plugins/*`              | bundled plugins | M0+       | M0: `hello`, `themes-core`. M1: `lang-c-cpp` (clangd), `lang-nasm`, `lang-gas`, `asm-lsp`, `asm-docs` (opcode DB, ADR-005). Plugins with code are TypeScript bundled by esbuild (`npm run build:plugins`).                                                                                                                                                                                                               |
@@ -75,12 +76,12 @@ abstractions).
 
 ### 3.1 Commands (the Command Bus)
 
-Every user-visible action is a command: a string id (`workbench.showPalette`,
+Every user-visible action is a command: a string id (`workbench.showOutput`,
 `build.run`), a title, a category, an optional JSON-Schema for its arguments,
 and an **owner**: where the handler runs.
 
 ```
- keybinding / menu / palette / plugin / MCP / Claude
+ keybinding / menu / toolbar / plugin / MCP / Claude
                      │  execute(id, args)
                      ▼
           ┌─────── CommandBus (Rust) ───────┐

@@ -114,6 +114,7 @@ const DISPLAY: Record<string, string> = {
   escape: 'Esc',
   enter: 'Enter',
   space: 'Space',
+  break: 'Break',
   up: '↑',
   down: '↓',
   left: '←',
@@ -176,9 +177,12 @@ export class KeybindingResolver {
     this.pending = null;
   }
 
-  /** First key binding for a command, for display. */
-  keyFor(command: string): string | undefined {
-    for (const [key, b] of this.byKey) if (b.command === command) return key;
+  /** First key binding for a command (with these args, when given), for display. */
+  keyFor(command: string, args?: unknown): string | undefined {
+    const want = args === undefined ? undefined : JSON.stringify(args);
+    for (const [key, b] of this.byKey) {
+      if (b.command === command && (want === undefined || JSON.stringify(b.args) === want)) return key;
+    }
     return undefined;
   }
 

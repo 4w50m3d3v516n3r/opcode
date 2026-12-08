@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { after, before, describe, it } from 'node:test';
-import { Keys, launch, runFromPalette, toastTexts, waitUntil, writePlugin } from './harness.mjs';
+import { Keys, launch, pressAlt, runFromMenu, toastTexts, waitUntil, writePlugin } from './harness.mjs';
 
 const themeKind = (d) => d.execute(() => document.documentElement.dataset.themeKind);
 
@@ -48,15 +48,15 @@ describe('M0 shell', () => {
     assert.match(await (await d.$('.statusbar')).text(), /Opcode Dark/);
   });
 
-  it('runs a plugin command through the palette with lazy activation', async () => {
-    await runFromPalette(d, 'say hello');
+  it('runs a plugin command from the Tools menu with lazy activation', async () => {
+    await runFromMenu(d, 'Tools', 'Hello', 'Say Hello');
     await waitUntil(async () => (await toastTexts(d)).some((t) => t.includes('Hello from a plugin')), {
       message: 'hello notification did not appear',
     });
   });
 
   it('switches theme and persists it to settings.json', async () => {
-    await runFromPalette(d, 'color theme');
+    await runFromMenu(d, 'Tools', 'Color Theme…');
     const input = await d.waitFor('.palette-input');
     await input.type('light');
     await input.type(Keys.Enter);
@@ -75,31 +75,44 @@ describe('M0 shell', () => {
     );
   });
 
-  it('opens settings, and the palette lists core, UI and plugin commands', async () => {
-    await runFromPalette(d, 'open settings');
+  it('has real menus and toolbars, and no command palette', async () => {
+    const menus = await d.execute(() => [...document.querySelectorAll('.menubar-item')].map((b) => b.textContent));
+    assert.deepEqual(menus, ['File', 'Edit', 'View', 'Project', 'Build', 'Debug', 'Tools', 'Window', 'Help']);
+    const toolbars = await d.execute(() =>
+      [...document.querySelectorAll('.toolbar-tray [role="toolbar"]')].map((t) => t.getAttribute('aria-label')),
+    );
+    assert.deepEqual(toolbars, ['Standard', 'Build', 'Debug']);
+    assert.ok(await d.execute(() => !document.querySelector('.tb-search, .activitybar')));
+    // Tools > Options opens the settings (a core, a UI and a plugin command each have a menu item).
+    await runFromMenu(d, 'Tools', 'Options…');
     await d.waitFor('.settings-panel');
-    await (await d.$('.tb-search')).click();
-    const input = await d.waitFor('.palette-input');
-    const labels = await Promise.all((await d.$$('.palette-item')).map((e) => e.text()));
-    await input.type(Keys.Escape);
-    const text = labels.join('\n');
-    assert.match(text, /Rescan Plugins/); // core (Rust)
-    assert.match(text, /Toggle Panel/); // UI
-    assert.match(text, /Say Hello/); // plugin (declared in its manifest)
+    // Alt+H opens the Help menu; Escape twice leaves the menu bar.
+    await pressAlt(d, 'h');
+    await d.waitFor('.menu-popup [data-command="help.about"]', { timeout: 3000 });
+    await d.typeKeys(Keys.Escape);
+    await d.typeKeys(Keys.Escape);
+    await waitUntil(async () => d.execute(() => !document.querySelector('.menu-popup')), {
+      message: 'menu stayed open',
+    });
+    // View > Toolbars hides one; it comes back.
+    await runFromMenu(d, 'View', 'Toolbars', 'Build');
+    await waitUntil(async () => d.execute(() => !document.querySelector('[data-toolbar="build"]')));
+    await runFromMenu(d, 'View', 'Toolbars', 'Build');
+    await d.waitFor('[data-toolbar="build"]');
   });
 
   it('reports an invalid plugin manifest without breaking startup', async () => {
-    await runFromPalette(d, 'show plugins');
+    await runFromMenu(d, 'View', 'Plugins');
     const problem = await d.waitFor('.plugin-problem');
     assert.match(await problem.text(), /broken[\s\S]*not semver/);
   });
 
   it('isolates a crashing plugin and the shell stays responsive', async () => {
-    await runFromPalette(d, 'crash the worker');
+    await runFromMenu(d, 'Tools', 'Crashy', 'Crash The Worker');
     await waitUntil(async () => (await toastTexts(d)).some((t) => /Crashy.*crashed/.test(t)), {
       message: 'crash notification did not appear',
     });
-    await runFromPalette(d, 'say hello');
+    await runFromMenu(d, 'Tools', 'Hello', 'Say Hello');
     await waitUntil(async () => (await toastTexts(d)).some((t) => t.includes('Hello from a plugin')), {
       message: 'shell did not respond after the crash',
     });

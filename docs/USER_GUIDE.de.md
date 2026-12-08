@@ -23,7 +23,7 @@ aufnehmen.
 
 1. [Das Fenster im Überblick](#1-das-fenster-im-überblick)
 2. [Installation und erster Start](#2-installation-und-erster-start)
-3. [Befehle und die Befehlspalette](#3-befehle-und-die-befehlspalette)
+3. [Menüs und Symbolleisten](#3-menüs-und-symbolleisten)
 4. [Projekte](#4-projekte)
 5. [Bearbeiten](#5-bearbeiten)
 6. [Erstellen und Ausführen](#6-erstellen-und-ausführen)
@@ -46,20 +46,25 @@ aufnehmen.
 
 ![Das Opcode-Fenster mit geöffnetem Projekt](images/build-log.png)
 
-| Bereich                          | Inhalt                                                                                                                                                                                                                                                                                                                                                                                            |
-| -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Titelleiste**                  | Das Suchfeld in der Mitte öffnet die Befehlspalette. Rechts daneben: die **Konfiguration** (Debug, Release, RelWithDebInfo, MinSizeRel) und die **Architektur** (x64, x86), dann die Fensterschaltflächen.                                                                                                                                                                                        |
-| **Debug-Symbolleiste**           | Unter der Titelleiste: Run-Profil, Programmargumente, Starten, Ausführen, Anhalten, Beenden, Neustart, Schrittbetrieb und die Debug-Fenster. Siehe [Debuggen](#8-debuggen).                                                                                                                                                                                                                       |
-| **Aktivitätsleiste** (links)     | Ein Symbol pro Seitenleisten-Ansicht: Explorer, Search, Packages, Claude, Plugins. Ein erneuter Klick auf das aktive Symbol blendet die Seitenleiste aus. Das Symbol unten öffnet die Einstellungen.                                                                                                                                                                                              |
-| **Seitenleiste**                 | Die in der Aktivitätsleiste gewählte Ansicht. Ihre Reiter lassen sich an jede Stelle ziehen.                                                                                                                                                                                                                                                                                                      |
-| **Editorbereich**                | Quelldateien und Ansichten (Assembler-Ausgabe, Objektinfo, Einstellungen, …) als Reiter.                                                                                                                                                                                                                                                                                                          |
-| **Unteres Panel**                | Build-Log, Output, Debug Console, Problems, Terminal, Memory, Variables, Watch.                                                                                                                                                                                                                                                                                                                   |
-| **Zweite Seitenleiste** (rechts) | Erscheint, wenn dort etwas liegt: Instruction Docs, Call Stack, Breakpoints, Modules, Registers, Raw Stack, Claude.                                                                                                                                                                                                                                                                               |
-| **Statusleiste**                 | Von links: Toolchain-Status (hier _UCRT64 · GCC 16.1.0_; Klick öffnet Toolchain Setup), das **Run-Profil** (_Demo_, also was Strg+F5 startet), das Ergebnis des letzten Builds (Klick öffnet das Log), Fehler und Warnungen, die Sprachserver (asm-lsp, clangd; grün heißt: läuft). Rechts: Cursorposition, Kodierung, Zeilenenden, Sprachmodus, aktive/alle Plugins mit Code und das Farbschema. |
+| Bereich           | Inhalt                                                                                                                                                                                                                                                                                                                                                                                            |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Titelleiste**   | Die **Menüleiste** (File, Edit, View, Project, Build, Debug, Tools, Window, Help), der Name des geöffneten Ordners (und _Debugging_, solange eine Sitzung läuft), dann die Fensterschaltflächen. Siehe [Menüs und Symbolleisten](#3-menüs-und-symbolleisten).                                                                                                                                     |
+| **Symbolleisten** | Unter der Menüleiste: **Standard** (neues Projekt, öffnen, speichern, rückgängig/wiederholen, **Konfiguration**, **Plattform**, Run-Profil, Programmargumente, **Start**), **Build** (erstellen, neu erstellen, bereinigen, abbrechen) und **Debug** (anhalten, beenden, neu starten, Schrittbetrieb, Debug-Fenster). **View > Toolbars** blendet jede ein oder aus.                              |
+| **Linker Dock**   | Explorer, Search, Packages, Plugins als Reiter.                                                                                                                                                                                                                                                                                                                                                   |
+| **Dokumente**     | Quelldateien und Ansichten (Assembler-Ausgabe, Objektinfo, Einstellungen, …) als Reiter.                                                                                                                                                                                                                                                                                                          |
+| **Unterer Dock**  | Output, Build-Log, Problems, Terminal, Debug Console; beim Debuggen außerdem Variables, Watch und Memory, jeweils in einer eigenen Gruppe, damit mehrere nebeneinander sichtbar sind.                                                                                                                                                                                                             |
+| **Rechter Dock**  | Erscheint, wenn dort etwas liegt: Claude, Plugin-Fenster; beim Debuggen Call Stack, Breakpoints, Modules über Registers und Raw Stack.                                                                                                                                                                                                                                                            |
+| **Statusleiste**  | Von links: Toolchain-Status (hier _UCRT64 · GCC 16.1.0_; Klick öffnet Toolchain Setup), das **Run-Profil** (_Demo_, also was Strg+F5 startet), das Ergebnis des letzten Builds (Klick öffnet das Log), Fehler und Warnungen, die Sprachserver (asm-lsp, clangd; grün heißt: läuft). Rechts: Cursorposition, Kodierung, Zeilenenden, Sprachmodus, aktive/alle Plugins mit Code und das Farbschema. |
 
-Jeder Reiter lässt sich in einen anderen Bereich ziehen (links, rechts, unten
-oder zwischen die Editoren). **Reset Layout** stellt die Standardanordnung
-wieder her.
+Jeder Dock enthält eine oder mehrere **Reitergruppen**: unten nebeneinander,
+links und rechts übereinander. Ziehen Sie den Reiter eines Fensters auf die
+Reiter einer anderen Gruppe, um es dort einzureihen, oder auf die
+Andockhilfe, die beim Ziehen erscheint (links, rechts, unten, Dokumente),
+um ihm eine eigene Gruppe zu geben. Die Linie zwischen zwei Gruppen und der
+Rand eines Docks lassen sich ziehen. Das **×** eines Reiters (oder Entf,
+oder ein Mittelklick) schließt ein Dokument bzw. blendet ein Toolfenster
+aus; das Menü **View** holt Toolfenster zurück. **Window > Reset Window
+Layout** stellt die Standardanordnung wieder her.
 
 ## 2. Installation und erster Start
 
@@ -124,23 +129,41 @@ Die Startseite listet die üblichen ersten Schritte (Ordner oder Datei
 Befehle, Farbschema, Einstellungen, Tastenkürzel, Plugins, Claude), jeweils
 mit Tastenkürzel. **Welcome** (Kategorie Help) holt sie zurück.
 
-## 3. Befehle und die Befehlspalette
+## 3. Menüs und Symbolleisten
 
-Alles, was Opcode kann, ist ein **Befehl**: Menüeinträge, Schaltflächen,
-Plugin-Funktionen. Drücken Sie **Strg+Umschalt+P** (oder klicken Sie in das
-Suchfeld der Titelleiste) und tippen Sie ein paar Buchstaben.
+Alles, was Opcode kann, steht in einem **Menü**, aufgeteilt wie in Visual
+Studio:
 
-![Die Befehlspalette, gefiltert nach „build“](images/palette.png)
+![Das Menü Build](images/menus.png)
 
-Die Palette findet Wörter in beliebiger Reihenfolge und Anfangsbuchstaben
-(`vao` findet _View Assembly Output_). Jeder Eintrag zeigt farbig seine
-Kategorie, rechts sein Tastenkürzel und, wo hilfreich, eine kurze
-Beschreibung. **Eingabe** führt den markierten Befehl aus, **Esc** schließt
-die Palette. Jeder Befehl in diesem Handbuch ist dort unter seinem Namen zu
-finden.
+| Menü        | Inhalt                                                                                                                                                             |
+| ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| **File**    | New Project, New File/Folder, Open Folder, Open File, Go to File, Save, Save All, Rename, Delete, Close, Close All Documents, Exit                                 |
+| **Edit**    | Undo, Redo, Cut, Copy, Paste, Find, Replace, Find in Files, Go to Line/Symbol/Definition; **Advanced**: Format Document, Kommentare, Sprachmodus                   |
+| **View**    | Die Toolfenster (Explorer, Search, Packages, Plugins, Claude, Output, Build Log, Error List, Terminal, Debug Windows), **Toolbars**, die Docks, Zoom               |
+| **Project** | Configure, **Run Profile**, Program Arguments, Pakete und Include-Pfade                                                                                            |
+| **Build**   | Build, Rebuild, Clean, Build Current File Only, Cancel, **Configuration**, **Platform**, die Assembler-, Präprozessor- und Objektansichten, Build Log              |
+| **Debug**   | **Windows**, Start/Continue, Start and Stop at main, Start Without Debugging, Attach, Break All, Stop, Restart, Schrittbetrieb, Toggle Breakpoint, Evaluate        |
+| **Tools**   | Toolchain Setup, Terminals, **Claude**, **Plugins**, je Plugin-Kategorie ein Untermenü mit ihren Befehlen, Tastenkürzel, Farbschemata, **Options** (Einstellungen) |
+| **Window**  | Move Window, Close Document(s), Reset Window Layout, die Liste der geöffneten Dokumente                                                                            |
+| **Help**    | Welcome, Keyboard Shortcuts, Check for Updates, About                                                                                                              |
 
-Dasselbe Feld nimmt auch Antworten auf Rückfragen von Befehlen entgegen
-(Datei wählen, Namen eingeben); die Frage steht dann oben im Feld.
+Jeder Eintrag zeigt rechts sein Tastenkürzel; Einträge, die gerade nichts
+bewirken, sind abgeblendet. Die Tastatur funktioniert wie unter Windows:
+**Alt+F** öffnet File (der unterstrichene Buchstabe jedes Menüs), **Alt**
+allein wechselt in die Menüleiste, die Pfeiltasten bewegen sich durch Menüs
+und Untermenüs, **Eingabe** führt einen Eintrag aus, **Esc** schließt das
+Menü. Der Editor behält Cursor und Auswahl, solange ein Menü offen ist.
+
+Die **Symbolleisten** unter der Menüleiste enthalten die häufigen Aktionen
+als Schaltflächen und Auswahllisten: Konfiguration und Plattform, das
+Run-Profil und die Programmargumente stehen wie in Visual Studio neben
+**Start**. Der Tooltip einer Schaltfläche nennt Namen und Tastenkürzel.
+
+Braucht ein Befehl eine Antwort (eine Datei, einen Prozess, ein Farbschema
+wählen; einen Namen eingeben), öffnet sich oben im Fenster eine kleine Liste
+mit Textfeld: tippen filtert, **Eingabe** wählt, **Esc** bricht ab. **Go to
+File** (Strg+P) funktioniert genauso.
 
 ## 4. Projekte
 
@@ -177,7 +200,8 @@ CMake-Werkzeug bauen. Opcode speichert seine eigenen Projektangaben in
 - **Open File** (Strg+O): Eine einzelne `.c`-, `.cpp`-, `.asm`- oder
   `.S`-Datei lässt sich ohne Projekt bauen.
 - **Architektur** (x64/x86) und **Konfiguration** (Debug, Release,
-  RelWithDebInfo, MinSizeRel) wählen Sie in der Titelleiste. Sie gelten für
+  RelWithDebInfo, MinSizeRel) wählen Sie in der Standard-Symbolleiste (oder
+  unter **Build > Configuration / Platform**). Sie gelten für
   Builds, Programmstarts, Debugging, die MSYS2-Shell und die Sprachserver.
 
 ## 5. Bearbeiten
@@ -346,12 +370,12 @@ schreiben).
 | Nächste Anweisung festlegen                  | Strg+Umschalt+F10                       |
 | Anhalten / beenden / neu starten             | F6 / Umschalt+F5 / Strg+Umschalt+F5     |
 
-### Die Debug-Symbolleiste
+### Die Symbolleisten zum Starten und Debuggen
 
-![Die Debug-Symbolleiste, während das Programm angehalten ist](images/debug-toolbar.png)
+![Die Symbolleisten, während das Programm angehalten ist](images/debug-toolbar.png)
 
-Alles zum Starten und Debuggen liegt in der Symbolleiste unter der
-Titelleiste, von links:
+Zum Starten und Debuggen dienen die Standard- und die Debug-Symbolleiste
+unter der Menüleiste (und das Menü **Debug**), von links:
 
 | Element                                    | Wirkung                                                                                                                                                                                                                               |
 | ------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -360,18 +384,31 @@ Titelleiste, von links:
 | **Start** / **Continue** (F5)              | Baut und startet unter GDB; im angehaltenen Zustand geht es weiter.                                                                                                                                                                   |
 | **▾** daneben                              | Start Debugging, Start and Stop at main, Run Without Debugging, Attach to Process….                                                                                                                                                   |
 | **Ohne Debugger starten** (Strg+F5)        | Baut und startet das Programm in einem Terminal, mit denselben Argumenten.                                                                                                                                                            |
-| **Pause**, **Stop**, **Restart**           | Ein laufendes Programm anhalten; die Sitzung beenden; beenden und neu starten (mit den aktuellen Argumenten).                                                                                                                         |
+| **Break All**, **Stop**, **Restart**       | Ein laufendes Programm anhalten; die Sitzung beenden; beenden und neu starten (mit den aktuellen Argumenten).                                                                                                                         |
 | **Step Over**, **Step Into**, **Step Out** | Prozedurschritt, Einzelschritt, Rücksprung: eine Zeile (oder ein Maschinenbefehl) nach dem anderen.                                                                                                                                   |
 | **Run to Cursor**                          | Läuft bis zur Zeile mit dem Editor-Cursor.                                                                                                                                                                                            |
 | **asm**                                    | Schritte pro Maschinenbefehl statt pro Zeile (öffnet die Disassembly).                                                                                                                                                                |
 | **Windows**                                | Öffnet die Debug-Fenster: Call Stack, Variables, Watch, Breakpoints, Registers, Disassembly, Memory, Raw Stack, Modules, Debug Console.                                                                                               |
-| Zustand (rechts)                           | _Not debugging_, _Running_ oder _Paused (breakpoint)_; bei einer Ausnahme nennt der Tooltip den Grund.                                                                                                                                |
+| Zustand (Titelleiste)                      | _Debugging · Running_ oder _Debugging · Paused (breakpoint)_ neben dem Ordnernamen; bei einer Ausnahme nennt der Tooltip den Grund.                                                                                                   |
 
 Schaltflächen, die im aktuellen Zustand nichts bewirken, sind abgeblendet.
 Der Tooltip einer Schaltfläche nennt Namen und Tastenkürzel. Die Argumente
 merkt sich Opcode je Projekt und Run-Profil; sie gelten ab dem nächsten
 Programmstart, und die Debug Console gibt sie aus (_Arguments: --count 10_).
-**Set Program Arguments…** in der Befehlspalette tut dasselbe wie das Feld.
+**Debug > Program Arguments…** tut dasselbe wie das Feld.
+
+### Das Debug-Layout
+
+Wie in Visual Studio hat das Debuggen ein **eigenes Fensterlayout**. Beim
+Start einer Sitzung wechselt Opcode dorthin: Variables und Watch, die Debug
+Console und der Output (mit Build-Log, Problems und Terminal) stehen im
+unteren Dock **nebeneinander**, Call Stack und Breakpoints über Registers im
+rechten Dock. Jedes ist eine eigene Reitergruppe, deshalb bleibt der Output
+beim Schrittbetrieb sichtbar. Endet die Sitzung, kommt das vorherige Layout
+zurück. Beide Layouts merken sich jede Änderung: Ein Fenster, das Sie beim
+Debuggen verschieben oder schließen, ist beim nächsten Debuggen dort, wo Sie
+es gelassen haben. **Window > Reset Window Layout** setzt das gerade
+angezeigte Layout zurück.
 
 ### An einem Haltepunkt angehalten
 
@@ -478,7 +515,7 @@ schnellsten einen handgeschriebenen Prolog.
 
 ![Das Paket-Panel bei der Suche nach „json“](images/packages.png)
 
-**Packages** (Aktivitätsleiste) durchsucht **MSYS2** und **vcpkg** gemeinsam.
+**Packages** (View > Packages) durchsucht **MSYS2** und **vcpkg** gemeinsam.
 Jeder Treffer zeigt Name, Version, Quelle (_MSYS2_, _vcpkg_), eine
 Kurzbeschreibung und Markierungen: _installed_ (schon auf diesem Rechner)
 und _essential_ (eine bekannte Bibliothek, die Opcode empfiehlt). Ein Klick

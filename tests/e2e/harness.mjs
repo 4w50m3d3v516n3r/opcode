@@ -74,12 +74,49 @@ export async function launch(prepare, { args = [], home: fixedHome } = {}) {
   return { driver, home, close };
 }
 
-/** Run a command through the title-bar palette, like a user would. */
-export async function runFromPalette(driver, query) {
-  await (await driver.$('.tb-search')).click();
-  const input = await driver.waitFor('.palette-input', { timeout: 3000 });
-  await input.type(query);
-  await input.type(Keys.Enter);
+/**
+ * Run a command through the menu bar, like a user would:
+ * `runFromMenu(d, 'Tools', 'Hello', 'Say Hello')` (labels without access-key marks).
+ */
+export async function runFromMenu(driver, menu, ...items) {
+  await (await driver.waitFor(`.menubar-item[data-menu="${menu.toLowerCase()}"]`, { timeout: 3000 })).click();
+  for (const label of items) {
+    let n = -1;
+    await waitUntil(
+      async () => {
+        // The deepest popup first: a submenu's item wins over its parent's.
+        n = await driver.execute((l) => {
+          const items = [...document.querySelectorAll('.menu-popup .menu-item')];
+          for (let i = items.length - 1; i >= 0; i--) {
+            if (items[i].querySelector('.menu-label')?.textContent.trim() === l) return i;
+          }
+          return -1;
+        }, label);
+        return n >= 0;
+      },
+      { timeout: 3000, message: `menu item '${label}' did not appear` },
+    );
+    await (await driver.$$('.menu-popup .menu-item'))[n].click();
+  }
+}
+
+/** Press Alt+<key> (menu access keys). */
+export async function pressAlt(driver, key) {
+  await driver.cmd('POST', '/actions', {
+    actions: [
+      {
+        type: 'key',
+        id: 'kbd',
+        actions: [
+          { type: 'keyDown', value: Keys.Alt },
+          { type: 'keyDown', value: key },
+          { type: 'keyUp', value: key },
+          { type: 'keyUp', value: Keys.Alt },
+        ],
+      },
+    ],
+  });
+  await driver.cmd('DELETE', '/actions');
 }
 
 export async function toastTexts(driver) {

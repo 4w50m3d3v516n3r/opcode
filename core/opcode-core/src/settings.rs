@@ -61,7 +61,15 @@ pub fn core_schema() -> Map<String, Value> {
         },
         "workbench.layout": {
             "type": "object", "default": {},
-            "description": "Dock layout state. Managed by the UI.", "x-hidden": true
+            "description": "Window layout while not debugging. Managed by the UI.", "x-hidden": true
+        },
+        "workbench.layoutDebug": {
+            "type": "object", "default": {},
+            "description": "Window layout while debugging. Managed by the UI.", "x-hidden": true
+        },
+        "workbench.toolbars": {
+            "type": "object", "default": { "standard": true, "build": true, "debug": true },
+            "description": "Which toolbars show under the menu bar (View > Toolbars).", "x-hidden": true
         },
         "window.material": {
             "enum": ["mica", "acrylic", "none"], "default": "mica",
