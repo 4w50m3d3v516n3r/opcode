@@ -8,8 +8,6 @@ import { log } from '../core/log.ts';
 import { settings } from '../core/settings.ts';
 
 const DEFAULT_KEYBINDINGS: Keybinding[] = [
-  { key: 'ctrl+shift+p', command: 'workbench.showCommands', source: 'default' },
-  { key: 'f1', command: 'workbench.showCommands', source: 'default' },
   { key: 'ctrl+k ctrl+t', command: 'workbench.selectTheme', source: 'default' },
   { key: 'ctrl+b', command: 'workbench.toggleSidebar', source: 'default' },
   { key: 'ctrl+alt+b', command: 'workbench.toggleAuxiliaryBar', source: 'default' },
@@ -139,8 +137,16 @@ settings.onChange((keys) => {
   if (keys.includes('keyboard.keymap') || keys.includes('keyboard.bindings')) rebuild();
 });
 
-export function keyFor(command: string): string | undefined {
-  return resolver.keyFor(command);
+export function keyFor(command: string, args?: unknown): string | undefined {
+  // Reading the signal makes callers in reactive scope follow keymap changes.
+  effective();
+  return resolver.keyFor(command, args);
+}
+
+/** The menu bar sees every key first (Alt, mnemonics, arrows in an open menu). */
+let menuKeys: ((e: KeyboardEvent) => boolean) | null = null;
+export function setMenuKeyHandler(fn: ((e: KeyboardEvent) => boolean) | null): void {
+  menuKeys = fn;
 }
 
 function isTextInput(el: EventTarget | null): boolean {
@@ -154,6 +160,11 @@ export function installKeyListener(): void {
     'keydown',
     (e) => {
       if (recording) return;
+      if (menuKeys?.(e)) {
+        e.preventDefault();
+        e.stopPropagation();
+        return;
+      }
       const key = eventToKey(e);
       if (!key) return;
       // Plain typing in inputs belongs to the input.

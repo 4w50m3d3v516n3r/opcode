@@ -317,7 +317,8 @@ describe('M1 editor & languages', () => {
           for (const e of l.getEntries()) if (e.name === 'keydown') window.__pres.push(e.duration);
         }).observe({ type: 'event', durationThreshold: 16 });
       });
-    await d.fire('workbench.showCommands');
+    // (The Go to File box: a plain text input in the app's own chrome.)
+    await d.fire('workbench.quickOpen');
     const pi = await d.waitFor('.palette-input');
     await pi.click();
     await presented();

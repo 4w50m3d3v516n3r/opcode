@@ -109,6 +109,7 @@ function registerPanels(): void {
     icon: 'output',
     defaultZone: 'bottom',
     component: BuildLog,
+    defaultGroup: 'bottom.output',
   });
   registerPanel({
     id: 'toolchain-setup',
@@ -124,7 +125,6 @@ function registerPanels(): void {
     title: 'Explorer',
     icon: 'files',
     defaultZone: 'left',
-    activity: true,
     component: Explorer,
   });
   registerPanel({
@@ -132,11 +132,10 @@ function registerPanels(): void {
     title: 'Search',
     icon: 'search',
     defaultZone: 'left',
-    activity: true,
     component: SearchPanel,
   });
-  // Debug views: no side bar; the debug toolbar's Windows menu and the
-  // debug.show* commands open them, and debugging opens the main ones.
+  // Debug windows: Debug > Windows opens them; the debug layout (switched to
+  // while debugging) shows the main ones next to the Output.
   registerPanel({
     id: 'callstack',
     title: 'Call Stack',
@@ -144,6 +143,8 @@ function registerPanels(): void {
     defaultZone: 'right',
     openByDefault: false,
     component: CallStackPanel,
+    defaultGroup: 'right.debug',
+    debug: { open: true },
   });
   registerPanel({
     id: 'breakpoints',
@@ -152,6 +153,8 @@ function registerPanels(): void {
     defaultZone: 'right',
     openByDefault: false,
     component: BreakpointsPanel,
+    defaultGroup: 'right.debug',
+    debug: { open: true },
   });
   registerPanel({
     id: 'modules',
@@ -160,6 +163,8 @@ function registerPanels(): void {
     defaultZone: 'right',
     openByDefault: false,
     component: ModulesPanel,
+    defaultGroup: 'right.debug',
+    debug: {},
   });
   registerPanel({
     id: 'variables',
@@ -168,6 +173,8 @@ function registerPanels(): void {
     defaultZone: 'bottom',
     openByDefault: false,
     component: VariablesPanel,
+    defaultGroup: 'bottom.locals',
+    debug: { open: true },
   });
   registerPanel({
     id: 'watch',
@@ -176,6 +183,8 @@ function registerPanels(): void {
     defaultZone: 'bottom',
     openByDefault: false,
     component: WatchPanel,
+    defaultGroup: 'bottom.locals',
+    debug: { open: true },
   });
   registerPanel({
     id: 'registers',
@@ -184,6 +193,8 @@ function registerPanels(): void {
     defaultZone: 'right',
     openByDefault: false,
     component: () => RegistersView(),
+    defaultGroup: 'right.cpu',
+    debug: { open: true },
   });
   registerPanel({
     id: 'raw-stack',
@@ -192,6 +203,8 @@ function registerPanels(): void {
     defaultZone: 'right',
     openByDefault: false,
     component: () => StackView(),
+    defaultGroup: 'right.cpu',
+    debug: {},
   });
   registerPanel({
     id: 'disassembly',
@@ -209,6 +222,8 @@ function registerPanels(): void {
     defaultZone: 'bottom',
     openByDefault: false,
     component: () => MemoryView(),
+    defaultGroup: 'bottom.locals',
+    debug: {},
   });
   registerPanel({
     id: 'debug-console',
@@ -216,13 +231,14 @@ function registerPanels(): void {
     icon: 'output',
     defaultZone: 'bottom',
     component: DebugConsole,
+    defaultGroup: 'bottom.output',
+    debug: { group: 'bottom.console', open: true },
   });
   registerPanel({
     id: 'packages',
     title: 'Packages',
     icon: 'packages',
     defaultZone: 'left',
-    activity: true,
     component: () => PackagesPanel(),
   });
   registerPanel({
@@ -249,9 +265,9 @@ function registerPanels(): void {
     title: 'Claude',
     icon: 'command',
     defaultZone: 'right',
-    activity: true,
     openByDefault: false,
     component: () => ClaudePanel(),
+    defaultGroup: 'right.main',
   });
   registerPanel({
     id: 'new-plugin',
@@ -285,16 +301,23 @@ function registerPanels(): void {
     title: 'Plugins',
     icon: 'plugins',
     defaultZone: 'left',
-    activity: true,
     component: PluginsPanel,
   });
-  registerPanel({ id: 'output', title: 'Output', icon: 'output', defaultZone: 'bottom', component: OutputPanel });
+  registerPanel({
+    id: 'output',
+    title: 'Output',
+    icon: 'output',
+    defaultZone: 'bottom',
+    defaultGroup: 'bottom.output',
+    component: OutputPanel,
+  });
   registerPanel({
     id: 'problems',
     title: 'Problems',
     icon: 'problems',
     defaultZone: 'bottom',
     component: ProblemsPanel,
+    defaultGroup: 'bottom.output',
   });
   registerPanel({
     id: 'terminal',
@@ -302,6 +325,7 @@ function registerPanels(): void {
     icon: 'output',
     defaultZone: 'bottom',
     component: () => TerminalPanel(),
+    defaultGroup: 'bottom.output',
   });
   registerPanel({
     id: 'welcome',

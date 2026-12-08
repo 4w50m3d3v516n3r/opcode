@@ -1,8 +1,5 @@
-/** Quick pick / command palette state. One session at a time. */
+/** Quick pick state (pick lists and input boxes). One session at a time. */
 import { createSignal } from 'solid-js';
-import { commandList, run } from '../core/commands.ts';
-import { formatKey } from '../core/keybindings.ts';
-import { keyFor } from './keys.ts';
 
 export interface QuickPickItem<T = unknown> {
   id: string;
@@ -70,36 +67,4 @@ export function showQuickPick<T>(
 
 export function closePalette(): void {
   session()?.resolve(undefined);
-}
-
-// Most recently used commands first (in-memory for now).
-const recent: string[] = [];
-
-export async function showCommandPalette(): Promise<void> {
-  const commands = commandList();
-  const order = new Map(recent.map((id, i) => [id, i]));
-  const items: QuickPickItem<string>[] = commands
-    .map((c) => {
-      const key = keyFor(c.id);
-      return {
-        id: c.id,
-        label: c.title,
-        prefix: c.category,
-        description: c.description,
-        keybinding: key ? formatKey(key) : undefined,
-        value: c.id,
-      };
-    })
-    .sort((a, b) => {
-      const ra = order.get(a.id) ?? Number.MAX_SAFE_INTEGER;
-      const rb = order.get(b.id) ?? Number.MAX_SAFE_INTEGER;
-      return ra - rb || `${a.prefix}: ${a.label}`.localeCompare(`${b.prefix}: ${b.label}`);
-    });
-  const picked = await showQuickPick(items, { placeholder: 'Type a command' });
-  if (!picked) return;
-  const i = recent.indexOf(picked.value);
-  if (i >= 0) recent.splice(i, 1);
-  recent.unshift(picked.value);
-  recent.length = Math.min(recent.length, 20);
-  await run(picked.value);
 }

@@ -7,11 +7,9 @@ export interface PanelDef extends PanelInfo {
   icon: IconName;
   /** Full title for tooltips (e.g. a file path). */
   tooltip?: string;
-  /** Show in the activity bar. */
-  activity?: boolean;
   /** Unsaved-changes marker on the tab. */
   dirty?: () => boolean;
-  /** Return false to cancel closing (e.g. the user kept unsaved edits). */
+  /** Return false to cancel closing (e.g. the user kept unsaved edits). Documents only. */
   onBeforeClose?: () => Promise<boolean>;
   onClosed?: () => void;
   component: () => JSX.Element;

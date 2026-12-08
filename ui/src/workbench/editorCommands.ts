@@ -17,7 +17,7 @@ import {
   relativePath,
   workspace,
 } from '../workspace/workspace.ts';
-import { layout, layoutActions } from './layoutStore.ts';
+import { layoutActions } from './layoutStore.ts';
 import { showInputBox, showQuickPick } from './palette.ts';
 
 function argString(args: unknown, key: string): string | undefined {
@@ -179,7 +179,10 @@ export const editorCommands: UiCommand[] = [
       const ed = editorIfCreated();
       if (!id || !ed) return;
       ed.focus();
-      await ed.getAction(id)?.run();
+      const action = ed.getAction(id);
+      // Undo, redo and a few others are editor commands, not actions.
+      if (action) await action.run();
+      else ed.trigger('opcode', id, null);
     },
   },
   {
@@ -230,11 +233,7 @@ export const editorCommands: UiCommand[] = [
     id: 'terminal.toggle',
     title: 'Toggle Terminal',
     category: 'Terminal',
-    handler: () => {
-      const showing = layout.bottom.visible && layout.bottom.active === 'terminal';
-      if (showing) layoutActions.toggle('bottom');
-      else layoutActions.reveal('terminal');
-    },
+    handler: () => layoutActions.toggleWindow('terminal'),
   },
   {
     id: 'workbench.showExplorer',

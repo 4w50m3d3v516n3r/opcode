@@ -41,6 +41,19 @@ const PATHS = {
   runNoDebug: 'M7 5l11 7-11 7zM3.5 3.5l17 17',
   attach: 'M9 15l6-6M10.5 6.5l1.8-1.8a4 4 0 0 1 5.7 5.7l-1.8 1.8M13.5 17.5l-1.8 1.8a4 4 0 0 1-5.7-5.7l1.8-1.8',
   windows: 'M4 5h16v14H4zM4 9h16M12 9v10',
+  // Menus and toolbars
+  check: 'M5.5 12.5l4 4 9-9',
+  chevronRight: 'M9 6l6 6-6 6',
+  save: 'M5 4h11l3 3v12a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1zM8 4v5h7V4M8 20v-6h8v6',
+  saveAll: 'M7 7h9l3 3v9a1 1 0 0 1-1 1H8a1 1 0 0 1-1-1zM10 7v4h5V7M4 16V5a1 1 0 0 1 1-1h9',
+  undo: 'M9 14L4.5 9.5 9 5M4.5 9.5H15a4.5 4.5 0 0 1 0 9h-3',
+  redo: 'M15 14l4.5-4.5L15 5M19.5 9.5H9a4.5 4.5 0 0 0 0 9h3',
+  folderOpen: 'M3.5 18V7a2 2 0 0 1 2-2h4l2 2h6a2 2 0 0 1 2 2v1.5M3.5 18l2.6-6.6a1.5 1.5 0 0 1 1.4-.9H21l-2.8 7.5H3.5',
+  build: 'M14.5 6.5a4 4 0 0 0-5.3 5.3L4 17l3 3 5.2-5.2a4 4 0 0 0 5.3-5.3l-2.5 2.5-2.5-.5-.5-2.5z',
+  rebuild: 'M4.5 12a7.5 7.5 0 0 1 12.8-5.3M19.5 4.5V9H15M19.5 12a7.5 7.5 0 0 1-12.8 5.3M4.5 19.5V15H9',
+  clean: 'M14 4l6 6M12.5 5.5l6 6-7 7H6.5l-2-2a1.5 1.5 0 0 1 0-2.1zM9 9l6 6',
+  cancel: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM8.5 8.5l7 7',
+  nextStatement: 'M5 12h10M11 7.5l4.5 4.5-4.5 4.5M19 5v14',
 } as const;
 
 export type IconName = keyof typeof PATHS;

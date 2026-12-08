@@ -16,6 +16,36 @@
 
 **Changed**
 
+- **Visual Studio-style shell.** A real **menu bar** (File, Edit, View,
+  Project, Build, Debug, Tools, Window, Help) with shortcuts, check marks,
+  submenus and the Windows keyboard model (Alt+letter, Alt, arrows, Esc).
+  Plugin commands appear under **Tools**, one submenu per category.
+  Under it, three **toolbars** (Standard, Build, Debug; **View > Toolbars**):
+  configuration, platform, run profile and program arguments sit next to
+  **Start**. The command palette, its search box in the title bar and the
+  activity bar are gone; pick lists for commands that ask (Go to File,
+  Attach to Process, Color Theme, …) stay.
+- **Tool windows in tab groups.** Each dock holds several groups, side by
+  side at the bottom and stacked on the left and right, so several windows
+  are visible at once. Drag a tab onto another group or onto the dock guide
+  to make a new group; the line between groups resizes them. A tool
+  window's tab can be closed; the View menu brings it back, and a closed
+  window stays closed after a restart.
+- **Debug layout.** As in Visual Studio, debugging switches to its own
+  window layout and back when it ends: Variables/Watch, the Debug Console
+  and the **Output** (with Build log, Problems, Terminal) side by side at
+  the bottom, Call Stack/Breakpoints above Registers on the right. The
+  Output no longer disappears behind a debug window. Both layouts remember
+  changes (`workbench.layout`, `workbench.layoutDebug`); **Window > Reset
+  Window Layout** resets the one showing. Saved layouts from earlier
+  versions are converted.
+- The title bar shows the open folder and _Debugging_ while a session runs.
+- Removed: **Show All Commands** (Ctrl+Shift+P, F1, the Visual Studio
+  keymap's Ctrl+Q). Renamed: Toggle Primary Side Bar / Secondary Side Bar /
+  Panel → Show/Hide Left / Right / Bottom Dock, Move Panel → Move Window,
+  Reset Layout → Reset Window Layout. New: Close All Documents, Show/Hide
+  Toolbar. Select Build Configuration, Select Target Architecture and
+  Select Run Profile take an optional value.
 - Debugging moved into a **debug toolbar** under the title bar: run
   profile, program arguments, Start/Continue (with Start and Stop at main,
   Run Without Debugging and Attach in its menu), Run Without Debugging,

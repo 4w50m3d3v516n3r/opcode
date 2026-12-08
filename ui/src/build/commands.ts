@@ -13,7 +13,8 @@ function needFile(what: string): string | undefined {
   return f;
 }
 
-async function pickProfile(): Promise<void> {
+async function pickProfile(args?: unknown): Promise<void> {
+  const given = args && typeof args === 'object' ? (args as { profile?: unknown }).profile : undefined;
   const info = await refreshInfo();
   const profiles = info?.runProfiles ?? [];
   if (!profiles.length) {
@@ -22,6 +23,11 @@ async function pickProfile(): Promise<void> {
       detail: 'Build the project first, or add a run profile to opcode.project.json.',
       severity: 'info',
     });
+    return;
+  }
+  if (typeof given === 'string') {
+    if (!profiles.some((p) => p.name === given)) throw new Error(`no run profile '${given}'`);
+    selectProfile(given);
     return;
   }
   const picked = await showQuickPick(

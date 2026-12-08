@@ -66,7 +66,7 @@ async function shot(d, name, settle = 700, { toasts = false, element = null } = 
   console.log(`  ${name}.png`);
 }
 
-/** A clean stage: Explorer on the left, the Build log below, no secondary side bar. */
+/** A clean stage: Explorer on the left, the Build log below, no right dock. */
 async function tidy(d) {
   await d.run('workbench.showExplorer');
   await d.run('build.showLog');
@@ -160,14 +160,14 @@ try {
   await d.run('workbench.closeActiveEditor').catch(() => {});
   await d.cmd('POST', '/window/rect', { width: 1440, height: 900 });
 
-  // ── 2. Welcome, palette ────────────────────────────────────────────
+  // ── 2. Welcome, menus ──────────────────────────────────────────────
   console.log('welcome');
   await d.run('workbench.showWelcome');
   await shot(d, 'welcome');
-  await click(d, '.tb-search');
-  const input = await d.waitFor('.palette-input', { timeout: 3000 });
-  await input.type('build');
-  await shot(d, 'palette', 500);
+  await click(d, '.menubar-item[data-menu="build"]');
+  await d.waitFor('.menu-popup', { timeout: 3000 });
+  await shot(d, 'menus', 500);
+  await pressEscape(d);
   await pressEscape(d);
   await d.run('workbench.closeActiveEditor'); // Welcome
 
@@ -267,7 +267,7 @@ try {
   await waitStatus(d, 'stopped');
   await d.waitFor('.dbg-current-line', { timeout: 20000 }).catch(() => {});
   await shot(d, 'debug-stopped', 1500);
-  await shot(d, 'debug-toolbar', 300, { element: '.dbg-toolbar' });
+  await shot(d, 'debug-toolbar', 300, { element: '.toolbar-tray' });
   await step(d, 'debug.stepInto'); // into map_sum_nasm (sum.asm)
   await d.run('debug.showRegisters');
   await d.run('debug.toggleInstructionStepping');

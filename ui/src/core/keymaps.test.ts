@@ -26,7 +26,7 @@ describe('keymaps', () => {
   it('Visual Studio preset adds its keys and frees Ctrl+P', () => {
     const all = compose(D, P, 'visual-studio', []);
     expect(keysOf(all, 'workbench.quickOpen')).toEqual(['ctrl+t', 'ctrl+,']);
-    expect(keysOf(all, 'workbench.showCommands')).toEqual(['ctrl+q']);
+    expect(keysOf(all, 'workbench.closeActiveEditor')).toEqual(['ctrl+f4']);
   });
 
   it('user bindings add, unbind a command, or unbind one key', () => {

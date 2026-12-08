@@ -150,10 +150,9 @@ function onEvent(e: DebugEvent): void {
       const reason = String(b.reason ?? 'stopped');
       setState({ status: 'stopped', stopReason: reason, stopDescription: (b.description as string) ?? null });
       void refreshStop(Number(b.threadId ?? state.threadId ?? 1));
-      // The first stop of a session (and any exception) shows the call stack
-      // and the variables; later stops leave the layout as the user set it.
-      if (firstStop || reason === 'exception') {
-        firstStop = false;
+      // An exception shows where it happened; other stops leave the debug
+      // layout as the user arranged it.
+      if (reason === 'exception') {
         layoutActions.reveal('variables');
         layoutActions.reveal('callstack');
       }
@@ -196,7 +195,8 @@ function onEvent(e: DebugEvent): void {
 }
 
 function finish(message: string | null): void {
-  if (state.status === 'idle') return;
+  // Stop Debugging finishes at once; GDB's 'terminated' event follows.
+  if (state.status === 'idle' || state.status === 'terminated') return;
   batch(() => {
     setState({ status: 'terminated', frames: [], threads: [], threadId: null, stopReason: null });
     setStopTick((n) => n + 1);
@@ -204,10 +204,12 @@ function finish(message: string | null): void {
   clearVerification();
   if (message) appendConsole(`${message}\n`, 'info');
   void debugApi.stop().catch(() => {});
+  // Back to the design layout, unless Restart starts again right away.
+  if (!restarting) layoutActions.setMode('design');
 }
 
 let listening = false;
-let firstStop = true;
+let restarting = false;
 export async function initDebug(): Promise<void> {
   if (listening) return;
   listening = true;
@@ -274,11 +276,12 @@ export async function startDebugging(
       stopReason: null,
     });
   });
-  firstStop = true;
   missingSources.clear();
   const args = opts.pid === undefined ? programArgsOverride() : undefined;
   appendConsole(`Starting ${opts.pid ? `attach to process ${opts.pid}` : (currentProfile() ?? 'program')}…\n`, 'info');
-  layoutActions.reveal('debug-console');
+  // Visual Studio style: debugging has its own window layout (Locals, Call
+  // Stack, Registers, Debug Console) next to the Output, which stays visible.
+  layoutActions.setMode('debug');
   try {
     if (opts.pid === undefined) {
       // A profile with `before` (a client) needs that program (its server) running.
@@ -324,6 +327,8 @@ export async function startDebugging(
       );
   } catch (e) {
     setState('status', 'idle');
+    layoutActions.setMode('design');
+    layoutActions.reveal('debug-console');
     appendConsole(`${e}\n`, 'error');
     notify({ message: 'Debugging could not start', detail: String(e), severity: 'error' });
   }
@@ -336,7 +341,12 @@ export async function stopDebugging(): Promise<void> {
 }
 
 export async function restartDebugging(): Promise<void> {
-  await stopDebugging();
+  restarting = true;
+  try {
+    await stopDebugging();
+  } finally {
+    restarting = false;
+  }
   await startDebugging();
 }
 

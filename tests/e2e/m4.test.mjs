@@ -89,7 +89,7 @@ describe('M4 debugging', { skip: !HAVE && 'no MSYS2 UCRT64 toolchain with GDB' }
   it('the debug toolbar has the controls, enabled while stopped', async () => {
     const state = await d.execute(() =>
       Object.fromEntries(
-        [...document.querySelectorAll('.dbg-toolbar [data-action]')].map((b) => [
+        [...document.querySelectorAll('.toolbar-tray [data-action]')].map((b) => [
           b.getAttribute('data-action'),
           !b.disabled,
         ]),
@@ -99,8 +99,25 @@ describe('M4 debugging', { skip: !HAVE && 'no MSYS2 UCRT64 toolchain with GDB' }
       assert.equal(state[a], true, `${a} enabled`);
     assert.equal(state.pause, false, 'pause disabled while stopped');
     assert.equal(state['program-args'], true, 'program arguments field');
-    // No Run & Debug side bar any more.
-    assert.ok(await d.execute(() => !document.querySelector('.activitybar [aria-label="Run & Debug"]')));
+  });
+
+  it('debugs in its own window layout: the debug windows next to the Output, which stays visible', async () => {
+    const showing = await d.execute(() =>
+      [...document.querySelectorAll('.dock-group')].map((g) => ({
+        group: g.getAttribute('data-group'),
+        active: g.querySelector('.dock-tab.active')?.getAttribute('data-panel'),
+      })),
+    );
+    const active = showing.map((g) => g.active);
+    for (const id of ['variables', 'callstack', 'registers', 'debug-console'])
+      assert.ok(active.includes(id), `${id} showing (${JSON.stringify(showing)})`);
+    // The Output group keeps its own tab (Output or the Build log), not a debug window.
+    const output = showing.find((g) => g.group === 'bottom.output');
+    assert.ok(
+      output && ['output', 'build-log', 'problems', 'terminal'].includes(output.active),
+      'output group visible',
+    );
+    assert.match(await d.execute(() => document.querySelector('.tb-mode')?.textContent ?? ''), /Debugging/);
   });
 
   it('passes the program arguments from the toolbar to the program', async () => {

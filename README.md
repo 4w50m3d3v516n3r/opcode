@@ -13,7 +13,7 @@ GAS), built on the GNU/MinGW-w64 toolchain. Spec: [`SPEC.md`](SPEC.md).
 sources, stepping by line or by instruction, registers (with SIMD lanes and
 what changed), memory, the raw stack, disassembly, and a GDB console.
 
-**Claude** (activity bar) connects to your own Claude Code: ask about a
+**Claude** (Tools > Claude) connects to your own Claude Code: ask about a
 selection, a compiler error or a crash, or click **New Plugin with Claude**
 and describe a plugin — Claude Code builds it, loads it into Opcode through
 Opcode's MCP server and fixes it until it runs; you keep, revise or discard
@@ -21,7 +21,7 @@ it. **Plugins** manages installed plugins (`.opx` files, URLs, git), their
 permissions and statistics. Write your own with
 [`docs/PLUGIN_GUIDE.md`](docs/PLUGIN_GUIDE.md).
 
-**Packages** (activity bar) searches MSYS2 and vcpkg together and adds a
+**Packages** (View > Packages) searches MSYS2 and vcpkg together and adds a
 library to the project: it installs the package and shows the
 `CMakeLists.txt` change as a diff before writing it. New Project offers
 "essentials" (Boost, ASIO, fmt, nlohmann/json, Catch2, …). The Assembly tab
@@ -89,7 +89,7 @@ core/opcode-build  Rust: project model, CMake, build plans, views, templates
 core/opcode-nasm-dwarf  Rust: DWARF line tables for NASM objects (ADR-010)
 core/opcode-dap    Rust: GDB DAP sessions and gap-filling requests (ADR-002)
 core/opcode-pkg    Rust: MSYS2/vcpkg packages, CMake edits, asm registry (ADR-012)
-ui/                SolidJS UI: shell, dock, palette, plugin host, setup wizard
+ui/                SolidJS UI: shell, menus, dock, plugin host, setup wizard
 plugin-api/        @opcode/api: typings, manifest schema, worker runtime
 plugins/           bundled plugins (languages, asm-docs, toolchains, templates, essentials, themes)
 registry/          assembly package registry: index.json, first-party packages, samples
