@@ -2,17 +2,7 @@
 
 ## Unreleased
 
-**Docs**
-
-- The user guide now has 28 screenshots of the real app, following one
-  project (Mixed C++ + Assembly) from Toolchain Setup through build,
-  assembly views, debugging, packages, Claude, plugins and themes, and
-  explains every view in detail.
-- German user guide: `docs/USER_GUIDE.de.md`.
-- `tests/e2e/screenshots.mjs` retakes the screenshots (`node
-  tests/e2e/screenshots.mjs [name ...]`), driving the release app like the
-  E2E suite; `OPCODE_SHOTS_REAL_CLAUDE=1` uses the real Claude Code for the
-  Claude shot.
+## 0.2.0
 
 **Changed**
 
@@ -39,13 +29,43 @@
   changes (`workbench.layout`, `workbench.layoutDebug`); **Window > Reset
   Window Layout** resets the one showing. Saved layouts from earlier
   versions are converted.
-- The title bar shows the open folder and _Debugging_ while a session runs.
+- The title bar shows the open folder and the debug state (_Debugging ·
+  Running_, _Debugging · Paused (breakpoint)_).
+- The first stop of a debug session no longer brings Call Stack and
+  Variables to the front: the debug layout shows them already. An
+  exception still does.
 - Removed: **Show All Commands** (Ctrl+Shift+P, F1, the Visual Studio
   keymap's Ctrl+Q). Renamed: Toggle Primary Side Bar / Secondary Side Bar /
   Panel → Show/Hide Left / Right / Bottom Dock, Move Panel → Move Window,
   Reset Layout → Reset Window Layout. New: Close All Documents, Show/Hide
   Toolbar. Select Build Configuration, Select Target Architecture and
   Select Run Profile take an optional value.
+
+**Added**
+
+- `LICENSE` (MIT).
+
+**Docs**
+
+- User guides (English and German) and all screenshots show the new
+  shell; a new section describes the menus, toolbars and the debug layout.
+
+## 0.1.1 – 0.1.5
+
+**Docs**
+
+- The user guide now has 28 screenshots of the real app, following one
+  project (Mixed C++ + Assembly) from Toolchain Setup through build,
+  assembly views, debugging, packages, Claude, plugins and themes, and
+  explains every view in detail.
+- German user guide: `docs/USER_GUIDE.de.md`.
+- `tests/e2e/screenshots.mjs` retakes the screenshots (`node
+  tests/e2e/screenshots.mjs [name ...]`), driving the release app like the
+  E2E suite; `OPCODE_SHOTS_REAL_CLAUDE=1` uses the real Claude Code for the
+  Claude shot.
+
+**Changed**
+
 - Debugging moved into a **debug toolbar** under the title bar: run
   profile, program arguments, Start/Continue (with Start and Stop at main,
   Run Without Debugging and Attach in its menu), Run Without Debugging,
