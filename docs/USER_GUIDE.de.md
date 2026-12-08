@@ -410,6 +410,14 @@ Debuggen verschieben oder schließen, ist beim nächsten Debuggen dort, wo Sie
 es gelassen haben. **Window > Reset Window Layout** setzt das gerade
 angezeigte Layout zurück.
 
+Läuft das Programm bis zum Ende durch, bleibt die **Debug Console** mit seiner
+Ausgabe und dem Exit-Code vorne. Dort steht auch jeder Haltepunkt, der nie
+gebunden wurde (GDB fand für seine Zeile keinen Code im Programm); ein Lauf,
+der nicht anhält, sagt also, warum. Haltepunkte funktionieren auch in einer
+Datei, die über einen Link oder eine Junction auf einen anderen Ordner oder
+ein anderes Laufwerk geöffnet wurde (`F:\src` → `E:\src`): Opcode gibt GDB
+den echten Pfad, der auch in den Debug-Infos steht.
+
 ### An einem Haltepunkt angehalten
 
 ![Angehalten an einem Haltepunkt in main.cpp](images/debug-stopped.png)
@@ -585,7 +593,15 @@ in Entwicklung befindliche Plugins. Jede Karte zeigt Version, Herkunft
 ersten Verwendung; _contributions only_ bei Plugins ohne Code; oder den
 Fehler) und den Zeitbedarf (_activated in 70 ms · busy 19 ms in 15 calls_).
 Schaltflächen: **Reload**, **Tests** (führt die Tests des Plugins aus),
-**Log**, **Disable** / **Enable**.
+**Log**, **Disable** / **Enable**, **Delete**.
+
+**Disable** behält ein Plugin, hält es aber an. **Delete** entfernt ein
+installiertes oder in Entwicklung befindliches Plugin endgültig: Nach Ihrer
+Bestätigung wandern sein Ordner und seine gespeicherten Daten in den
+Papierkorb, seine Freigabe wird zurückgenommen, seine Fenster schließen sich
+und die Liste wird aktualisiert. Mitgelieferte Plugins gehören zu Opcode und
+lassen sich nicht löschen (die Schaltfläche ist ausgegraut); deaktivieren Sie
+sie stattdessen.
 
 Installieren Sie ein Plugin aus einer `.opx`-Datei (Schaltfläche oben), von
 einer URL (**Install Plugin from URL…**) oder aus einem Git-Repository

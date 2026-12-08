@@ -3,7 +3,7 @@ import { createSignal } from 'solid-js';
 import { ipc, type WorkspaceInfo } from '../core/ipc.ts';
 import { log } from '../core/log.ts';
 import { notify } from '../core/notifications.ts';
-import { closeDocument, isDirty, onFilesChanged, openDocument, saveDocument } from '../editor/documents.ts';
+import { closeDocument, getDoc, isDirty, onFilesChanged, openDocument, saveDocument } from '../editor/documents.ts';
 import { EditorView } from '../editor/EditorView.tsx';
 import { forgetViewState, revealWhenShown } from '../editor/editorHost.ts';
 import { layoutActions } from '../workbench/layoutStore.ts';
@@ -85,6 +85,10 @@ export async function openFile(
   at?: { line: number; column?: number; endColumn?: number },
   opts: { quiet?: boolean } = {},
 ): Promise<boolean> {
+  // A file reached through a link (F:\src -> E:\src) opens under its real
+  // path, the one the debugger reports, so a stop and a breakpoint land in
+  // the same tab. A tab already open under the given path stays.
+  if (!getDoc(path)) path = await ipc.fsResolve(path).catch(() => path);
   try {
     await openDocument(path);
   } catch (e) {

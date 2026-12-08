@@ -257,7 +257,11 @@ function Breakpoints(): JSX.Element {
         {(f) => (
           <For each={f.items}>
             {(b) => (
-              <div class="dbg-bp-row" data-bp={`${basename(f.path)}:${b.line}`}>
+              <div
+                class="dbg-bp-row"
+                data-bp={`${basename(f.path)}:${b.line}`}
+                data-verified={b.verified === undefined ? undefined : String(b.verified)}
+              >
                 <input
                   type="checkbox"
                   checked={b.enabled}

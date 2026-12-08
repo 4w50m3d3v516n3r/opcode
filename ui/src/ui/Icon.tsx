@@ -54,6 +54,7 @@ const PATHS = {
   clean: 'M14 4l6 6M12.5 5.5l6 6-7 7H6.5l-2-2a1.5 1.5 0 0 1 0-2.1zM9 9l6 6',
   cancel: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM8.5 8.5l7 7',
   nextStatement: 'M5 12h10M11 7.5l4.5 4.5-4.5 4.5M19 5v14',
+  trash: 'M4.5 6.5h15M9.5 6.5V4h5v2.5M6.5 6.5l1 13.5h9l1-13.5M10 10.5v6M14 10.5v6',
 } as const;
 
 export type IconName = keyof typeof PATHS;

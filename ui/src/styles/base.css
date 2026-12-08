@@ -193,6 +193,16 @@ button:disabled {
   background: var(--op-surface-hover);
   color: var(--op-text-primary);
 }
+/* A destructive action (Delete): red text on hover, as a warning before the click. */
+.btn-ghost.btn-danger:not(:disabled):hover {
+  color: var(--op-diag-error);
+  border-color: var(--op-diag-error);
+}
+.btn-ghost:disabled {
+  cursor: default;
+  background: none;
+  color: var(--op-text-disabled);
+}
 
 .btn-link {
   color: var(--op-accent-text);

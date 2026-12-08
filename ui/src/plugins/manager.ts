@@ -3,9 +3,11 @@
 import type { TestResult } from '@opcode/api';
 import type { UiCommand } from '../core/commands.ts';
 import { ipc } from '../core/ipc.ts';
+import { ZONES } from '../core/layout.ts';
 import { append } from '../core/log.ts';
 import { notify } from '../core/notifications.ts';
 import { settings } from '../core/settings.ts';
+import { layout, layoutActions } from '../workbench/layoutStore.ts';
 import { showInputBox, showQuickPick } from '../workbench/palette.ts';
 import { disabledPlugins, pluginHost, pluginViews } from './host.ts';
 
@@ -74,14 +76,31 @@ export async function setDisabled(id: string, disabled: boolean): Promise<void> 
   await rescan();
 }
 
+/**
+ * Delete an installed or development plugin for good (not just disable it):
+ * its folder and stored data go to the Recycle Bin, its permission grant and
+ * its entry in `plugins.disabled` are removed, its windows close. The core
+ * rescans, which stops the plugin and refreshes the plugin list.
+ */
 export async function uninstall(id: string): Promise<void> {
-  if (!(await confirm(`Uninstall '${id}'? Its folder goes to the Recycle Bin.`, 'Uninstall'))) return;
+  const p = pluginHost.list().find((x) => x.manifest.id === id);
+  const name = p?.manifest.name ?? id;
+  if (!(await confirm(`Delete '${name}' (${id})? Its folder and stored data go to the Recycle Bin.`, `Delete ${name}`)))
+    return;
   try {
     await ipc.pluginsUninstall(id);
-    notify({ message: `Uninstalled ${id}`, severity: 'info' });
   } catch (e) {
-    notify({ message: `Could not uninstall ${id}`, detail: msg(e), severity: 'error' });
+    notify({ message: `Could not delete ${name}`, detail: msg(e), severity: 'error' });
+    return;
   }
+  const open = ZONES.flatMap((z) => layout[z].groups.flatMap((g) => g.panels));
+  for (const panelId of open) if (panelId.startsWith(`plugin:${id}:`)) layoutActions.close(panelId);
+  if (disabledPlugins().includes(id))
+    await settings.set(
+      'plugins.disabled',
+      disabledPlugins().filter((x) => x !== id),
+    );
+  notify({ message: `Deleted ${name}`, severity: 'info' });
 }
 
 export async function runTests(id: string): Promise<TestResult[]> {
@@ -224,12 +243,12 @@ export const pluginManagerCommands: UiCommand[] = [
   },
   {
     id: 'plugins.uninstall',
-    title: 'Uninstall Plugin',
+    title: 'Delete Plugin…',
     category: 'Plugins',
     handler: async (args) => {
       const id =
         argId(args) ??
-        (await pick('Plugin to uninstall', (i) => !pluginHost.list().find((p) => p.manifest.id === i)?.bundled));
+        (await pick('Plugin to delete', (i) => !pluginHost.list().find((p) => p.manifest.id === i)?.bundled));
       if (id) await uninstall(id);
     },
   },

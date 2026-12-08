@@ -4,13 +4,15 @@ import { batch, createSignal } from 'solid-js';
 import { createStore, produce } from 'solid-js/store';
 import { buildApi } from '../build/api.ts';
 import { build, currentProfile, runBuild, startBefore } from '../build/build.ts';
+import { ipc } from '../core/ipc.ts';
 import { log } from '../core/log.ts';
 import { notify } from '../core/notifications.ts';
 import { settings } from '../core/settings.ts';
+import { keyOf } from '../editor/documents.ts';
 import { activeDoc } from '../editor/editorHost.ts';
 import { layoutActions } from '../workbench/layoutStore.ts';
-import { openFile } from '../workspace/workspace.ts';
-import { type DebugEvent, debugApi, type StackFrame } from './api.ts';
+import { basename, openFile } from '../workspace/workspace.ts';
+import { type DapBreakpoint, type DebugEvent, debugApi, type SourceBreakpoint, type StackFrame } from './api.ts';
 import {
   applyVerification,
   breakpoints,
@@ -187,14 +189,16 @@ function onEvent(e: DebugEvent): void {
     }
     case 'exited':
       appendConsole(`\nProgram exited with code ${b.exitCode ?? '?'}.\n`, 'info');
+      reportUnbound();
       break;
     case 'terminated':
-      finish(b.gdbExited ? 'The debugger exited.' : null);
+      // The program ended by itself: keep its output and exit code in view.
+      finish(b.gdbExited ? 'The debugger exited.' : null, true);
       break;
   }
 }
 
-function finish(message: string | null): void {
+function finish(message: string | null, showConsole = false): void {
   // Stop Debugging finishes at once; GDB's 'terminated' event follows.
   if (state.status === 'idle' || state.status === 'terminated') return;
   batch(() => {
@@ -205,7 +209,11 @@ function finish(message: string | null): void {
   if (message) appendConsole(`${message}\n`, 'info');
   void debugApi.stop().catch(() => {});
   // Back to the design layout, unless Restart starts again right away.
-  if (!restarting) layoutActions.setMode('design');
+  if (restarting) return;
+  layoutActions.setMode('design');
+  // Without this the debug windows flash up and vanish with the program's
+  // output when it runs to the end, and nothing says what happened.
+  if (showConsole) layoutActions.reveal('debug-console');
 }
 
 let listening = false;
@@ -222,20 +230,86 @@ export async function initDebug(): Promise<void> {
   });
 }
 
-async function pushFile(path: string): Promise<void> {
-  const f = enabledSourceBreakpoints().find((x) => x.path.toLowerCase() === path.toLowerCase()) ?? {
-    path,
-    breakpoints: [],
-  };
-  try {
-    const r = await debugApi.request<{ breakpoints: import('./api.ts').DapBreakpoint[] }>('setBreakpoints', {
-      source: { path },
-      breakpoints: f.breakpoints,
-    });
-    applyVerification(path, r.breakpoints ?? []);
-  } catch (e) {
-    log.error(`setBreakpoints ${path}: ${e}`);
+/** Real paths (links and junctions resolved), cached per path. */
+const realPaths = new Map<string, Promise<string>>();
+function realPath(path: string): Promise<string> {
+  const k = keyOf(path);
+  let p = realPaths.get(k);
+  if (!p) {
+    p = ipc.fsResolve(path).catch(() => path);
+    realPaths.set(k, p);
   }
+  return p;
+}
+
+/** The breakpoints of one source file as GDB knows it, and the files they were set in. */
+interface GdbSource {
+  path: string;
+  breakpoints: SourceBreakpoint[];
+  /** The files the breakpoints were set in, and how many each has, in order. */
+  parts: { path: string; count: number }[];
+}
+
+/**
+ * The enabled breakpoints grouped by the real path of their file. GDB knows a
+ * file by the path in the debug info, which is the real one: a breakpoint set
+ * in `F:\src\app\main.c`, where `F:\src` links to `E:\src`, must go to GDB as
+ * `E:\src\app\main.c`, or it never binds and the program runs through.
+ */
+async function gdbSources(only?: string): Promise<GdbSource[]> {
+  const groups = new Map<string, GdbSource>();
+  for (const f of enabledSourceBreakpoints()) {
+    const real = await realPath(f.path);
+    const k = keyOf(real);
+    if (only !== undefined && k !== keyOf(only)) continue;
+    let g = groups.get(k);
+    if (!g) {
+      g = { path: real, breakpoints: [], parts: [] };
+      groups.set(k, g);
+    }
+    g.parts.push({ path: f.path, count: f.breakpoints.length });
+    g.breakpoints.push(...f.breakpoints);
+  }
+  return [...groups.values()];
+}
+
+/** GDB's answer for one source, back on the files the breakpoints were set in. */
+function applyResults(source: GdbSource, results: DapBreakpoint[]): void {
+  let i = 0;
+  for (const p of source.parts) {
+    applyVerification(p.path, results.slice(i, i + p.count));
+    i += p.count;
+  }
+}
+
+/** The breakpoints of a file (by any of its paths) to GDB. */
+async function pushFile(path: string): Promise<void> {
+  const real = await realPath(path);
+  const source = (await gdbSources(real))[0] ?? { path: real, breakpoints: [], parts: [] };
+  try {
+    const r = await debugApi.request<{ breakpoints: DapBreakpoint[] }>('setBreakpoints', {
+      source: { path: source.path },
+      breakpoints: source.breakpoints,
+    });
+    applyResults(source, r.breakpoints ?? []);
+  } catch (e) {
+    log.error(`setBreakpoints ${source.path}: ${e}`);
+  }
+}
+
+/**
+ * When the program has ended: a Debug Console line for each enabled breakpoint
+ * GDB never bound, so a run that did not stop says why. (Before the program
+ * starts, GDB reports every breakpoint as pending, so this waits for the end.)
+ */
+function reportUnbound(): void {
+  for (const f of Object.values(breakpoints.files))
+    for (const b of f.items)
+      if (b.enabled && b.verified === false)
+        appendConsole(
+          `Breakpoint ${basename(f.path)}:${b.line} was never bound, so execution did not stop there${b.message ? ` (${b.message})` : ''}.\n`,
+          'info',
+        );
 }
 
 async function pushGlobal(): Promise<void> {
@@ -297,12 +371,13 @@ export async function startDebugging(
           'info',
         );
     }
+    const sources = await gdbSources();
     const r = await debugApi.start({
       profile: currentProfile(),
       file: activeDoc()?.path,
       pid: opts.pid,
       args,
-      breakpoints: enabledSourceBreakpoints(),
+      breakpoints: sources.map(({ path, breakpoints }) => ({ path, breakpoints })),
       functionBreakpoints: breakpoints.functions.filter((f) => f.enabled).map((f) => ({ name: f.name })),
       instructionBreakpoints: breakpoints.instructions
         .filter((b) => b.enabled)
@@ -318,7 +393,10 @@ export async function startDebugging(
       setState({ session: r.session, title: r.title, arch: r.arch });
       if (state.status === 'starting') setState('status', 'running');
     });
-    for (const f of r.breakpoints) applyVerification(f.path, f.result.breakpoints ?? []);
+    // Results come back in the order the sources went out.
+    sources.forEach((s, i) => {
+      applyResults(s, r.breakpoints[i]?.result.breakpoints ?? []);
+    });
     if (args)
       appendConsole(
         `Arguments: ${args.map(quoteArg).join(' ')}

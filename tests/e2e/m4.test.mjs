@@ -6,7 +6,7 @@
 // that cannot bind, and a missing toolchain for the architecture.
 // Needs MSYS2 UCRT64 with GCC, NASM, CMake, Ninja and GDB.
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { after, before, describe, it } from 'node:test';
 import { Keys, launch, waitUntil } from './harness.mjs';
@@ -142,6 +142,21 @@ describe('M4 debugging', { skip: !HAVE && 'no MSYS2 UCRT64 toolchain with GDB' }
     );
   });
 
+  it('binds a breakpoint set in a file opened through a link to the project folder', async () => {
+    // F:\src -> E:\src: the debug info names the real path. A junction needs no admin rights.
+    const link = join(app.home, 'linked');
+    symlinkSync(root, link, 'junction');
+    const viaLink = join(link, 'src', 'main.cpp');
+    await d.run('debug.toggleBreakpoint', { path: viaLink, line: 19 });
+    await d.run('debug.showBreakpoints');
+    await waitUntil(
+      async () =>
+        d.execute(() => document.querySelector('[data-bp="main.cpp:19"]')?.getAttribute('data-verified') === 'true'),
+      { message: 'the breakpoint set through the link never bound' },
+    );
+    await d.run('debug.toggleBreakpoint', { path: viaLink, line: 19 });
+  });
+
   it('steps by source line from C++ into NASM; the call stack is correct inside it', async () => {
     await step(d, 'debug.stepInto');
     assert.deepEqual((await frames(d)).slice(0, 2), ['map_sum_nasm', 'main']);
@@ -274,7 +289,16 @@ describe('M4 debugging', { skip: !HAVE && 'no MSYS2 UCRT64 toolchain with GDB' }
     }
     await d.fire('debug.continue');
     await waitStatus(d, 'terminated', 30_000);
-    await d.run('debug.showConsole');
+    // Back in the normal layout, the Debug Console stays in front with the output.
+    await waitUntil(
+      async () =>
+        d.execute(
+          () =>
+            document.querySelector('[data-group="bottom.output"] .dock-tab.active')?.getAttribute('data-panel') ===
+            'debug-console',
+        ),
+      { message: 'the Debug Console is not shown after the program ended' },
+    );
     const out = await text(d, '[data-debug-console]');
     assert.match(out, /map_sum_nasm\(1\.\.10, square\) = 385/);
     assert.match(out, /Program exited with code 0/);

@@ -45,6 +45,19 @@ impl Workspace {
     }
 }
 
+/// The real path of a file or folder: symbolic links, junctions and `..`
+/// resolved. The compiler writes the real path into the debug info, because
+/// an opened folder is resolved too. A file reached through a link to
+/// another drive (`F:\src` → `E:\src`) otherwise names a file GDB does not
+/// know. Network shares (`\\?\UNC\...`) and paths that cannot be resolved
+/// come back unchanged.
+pub fn resolve_path(path: &Path) -> PathBuf {
+    match std::fs::canonicalize(path).map(strip_verbatim) {
+        Ok(p) if !p.starts_with(r"\\?\") => p,
+        _ => path.to_path_buf(),
+    }
+}
+
 /// `canonicalize` on Windows returns `\\?\C:\...`; tools and users expect `C:\...`.
 fn strip_verbatim(p: PathBuf) -> PathBuf {
     let s = p.to_string_lossy();
@@ -116,6 +129,12 @@ pub fn workspace_open(
 #[tauri::command]
 pub fn fs_list(path: PathBuf) -> Result<Vec<DirEntry>, String> {
     workspace::list_dir(&path).map_err(|e| e.to_string())
+}
+
+/// The real path of `path` (see [`resolve_path`]).
+#[tauri::command]
+pub fn fs_resolve(path: PathBuf) -> PathBuf {
+    resolve_path(&path)
 }
 
 #[tauri::command]

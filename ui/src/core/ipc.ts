@@ -117,6 +117,8 @@ export interface TerminalSpawnOptions {
 export const ipc = {
   workspaceOpen: (path: string) => invoke<WorkspaceInfo>('workspace_open', { path }),
   fsList: (path: string) => invoke<FsEntry[]>('fs_list', { path }),
+  /** The real path: links and junctions resolved; unchanged when it cannot be. */
+  fsResolve: (path: string) => invoke<string>('fs_resolve', { path }),
   fsRead: (path: string) => invoke<{ text: string; encoding: string }>('fs_read', { path }),
   fsWrite: (path: string, text: string, encoding: string) => invoke<void>('fs_write', { path, text, encoding }),
   fsCreate: (path: string, dir: boolean) => invoke<void>('fs_create', { path, dir }),

@@ -266,6 +266,7 @@ fn main() {
             workspace::workspace_open,
             workspace::fs_list,
             workspace::fs_read,
+            workspace::fs_resolve,
             workspace::fs_write,
             workspace::fs_create,
             workspace::fs_rename,

@@ -120,11 +120,20 @@ function Card(props: { p: DiscoveredPlugin }): JSX.Element {
         <button type="button" class="btn-ghost" onClick={act(() => setDisabled(id(), !disabled()))}>
           {disabled() ? 'Enable' : 'Disable'}
         </button>
-        <Show when={!props.p.bundled && props.p.source !== 'dev'}>
-          <button type="button" class="btn-ghost" onClick={act(() => uninstall(id()))}>
-            Uninstall
-          </button>
-        </Show>
+        <button
+          type="button"
+          class="btn-ghost btn-danger"
+          data-action="delete"
+          disabled={props.p.bundled}
+          title={
+            props.p.bundled
+              ? 'Bundled plugins come with Opcode and cannot be deleted: disable it instead'
+              : 'Delete this plugin for good: its folder and stored data go to the Recycle Bin'
+          }
+          onClick={act(() => uninstall(id()))}
+        >
+          <Icon name="trash" size={13} /> Delete
+        </button>
       </div>
     </li>
   );
