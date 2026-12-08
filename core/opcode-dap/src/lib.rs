@@ -379,6 +379,9 @@ impl Session {
                 .await?;
                 Ok(json!({}))
             }
+            // Program output reaches the Debug Console as it is written, not
+            // when the program ends (see unbuffer_output in opcode_gdb.py).
+            "opcode/unbufferOutput" => self.py("unbuffer_output()").await,
             "opcode/justMyCode" => {
                 // Step over code in these folders (toolchain headers and
                 // libraries) and MinGW's runtime sources.

@@ -213,6 +213,14 @@ pub async fn debug_start(
         }
         (None, None) => unreachable!("spec exists without a pid"),
     };
+    // GDB reads the program's output from a pipe, which the C runtime fully
+    // buffers: printf output would show only when the program ends. (An
+    // external console is a real console and needs nothing.) GDB handles
+    // requests in order, so the program is loaded by now. Best effort: if it
+    // fails, the output still arrives, only later.
+    if args.pid.is_none() && !args.external_console {
+        let _ = session.custom("opcode/unbufferOutput", &json!({})).await;
+    }
     let mut bp_results = vec![];
     for sb in &args.breakpoints {
         let r = session

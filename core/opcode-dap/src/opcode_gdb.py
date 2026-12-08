@@ -428,3 +428,71 @@ def line_address(path, line):
         _out({"address": "0x%x" % addr})
     else:
         _out({"error": text.strip()})
+
+
+# ---- program output without delay ----
+#
+# In DAP mode GDB reads the program's output from a pipe. The C runtime
+# fully buffers stdout on a pipe (4 KB blocks), so printf output reached the
+# Debug Console only when the program ended, not while it is stopped at a
+# breakpoint. When the program enters main, setvbuf(_IONBF) makes stdout and
+# stderr unbuffered. It runs from the condition of an internal breakpoint
+# that never stops, so the user sees no extra stop.
+
+_IONBF = 4  # Windows' value of _IONBF (UCRT and msvcrt)
+
+
+def _stream_calls(fd):
+    size_t = "unsigned long long" if _is64() else "unsigned int"
+    setvbuf = "((int(*)(void*,char*,int,%s))setvbuf)" % size_t
+    file_size = 48 if _is64() else 32  # sizeof(FILE) in msvcrt
+    return (
+        # UCRT (MSYS2 UCRT64, CLANG64): stdout is __acrt_iob_func(1).
+        "%s(((void*(*)(unsigned))__acrt_iob_func)(%d), 0, %d, 0)" % (setvbuf, fd, _IONBF),
+        # msvcrt (MSYS2 MINGW32/MINGW64): stdout is &_iob[1].
+        "%s(((char*(*)(void))__iob_func)() + %d, 0, %d, 0)" % (setvbuf, fd * file_size, _IONBF),
+    )
+
+
+class _Unbuffer(gdb.Function):
+    """$_opcode_unbuffer(): make stdout and stderr unbuffered; always 0."""
+
+    def __init__(self):
+        super().__init__("_opcode_unbuffer")
+        self.done = False
+
+    def invoke(self):
+        if self.done:
+            return 0
+        self.done = True
+        # A call that faults is undone instead of leaving the program inside it.
+        old = gdb.parameter("unwind-on-signal")
+        gdb.execute("set unwind-on-signal on", to_string=True)
+        try:
+            for fd in (1, 2):
+                for call in _stream_calls(fd):
+                    try:
+                        gdb.parse_and_eval(call)
+                        break
+                    except gdb.error:
+                        continue  # not this runtime, or no C runtime at all
+        finally:
+            gdb.execute("set unwind-on-signal %s" % ("on" if old else "off"), to_string=True)
+        return 0
+
+
+_unbuffer = None
+
+
+def unbuffer_output():
+    """Before the program runs: unbuffer its output when it enters main."""
+    global _unbuffer
+    if _unbuffer is None:
+        _unbuffer = _Unbuffer()
+    _unbuffer.done = False
+    try:
+        bp = gdb.Breakpoint("main", internal=True)
+        bp.condition = "$_opcode_unbuffer()"
+        _out({"ok": True, "pending": bp.pending})
+    except gdb.error as e:
+        _out({"ok": False, "error": str(e)})

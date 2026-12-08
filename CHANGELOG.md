@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+**Fixed**
+
+- The Debug Console showed the program's output only when the program
+  ended: while it was stopped at a breakpoint, its `printf` output was
+  missing. GDB reads the output from a pipe, which the C runtime fully
+  buffers. When the program enters `main`, Opcode now makes its stdout and
+  stderr unbuffered (UCRT and msvcrt; programs without the C runtime are
+  left alone), so the output appears as it is written.
+
 ## 0.2.1
 
 **Added**
