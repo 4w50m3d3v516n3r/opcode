@@ -752,6 +752,24 @@ export async function moveDefinitionAt(doc: Doc, position: LspPosition, to: 'sou
   else await showPlan(plan, false);
 }
 
+/** Move the function or class at `position` to the header `target`
+ * (ADR-022): always shown in the preview, since it changes the users too. */
+export async function moveToFileAt(doc: Doc, position: LspPosition, target: string): Promise<void> {
+  const task = startTask({ title: 'Move to file', message: 'Checking…' });
+  let plan: RefactorPlan;
+  try {
+    origin = activeDoc()?.path ?? origin;
+    plan = await refactorApi.moveToFile(doc.path, position, target, buffersFor());
+    task.finish('done');
+  } catch (e) {
+    task.finish('failed', message(e));
+    if (message(e) === 'no-engine') throw new Error('Moving a symbol to another file needs the refactoring engine.');
+    throw e;
+  }
+  lastRename = null;
+  await showPlan(plan, false);
+}
+
 /** Create the matching source or header of `doc` (ADR-022): always shown
  * in the preview, since it creates a file. */
 export async function createMatchingFor(doc: Doc): Promise<void> {

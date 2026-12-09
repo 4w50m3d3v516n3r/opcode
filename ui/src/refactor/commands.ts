@@ -28,6 +28,7 @@ import {
   inlineAt,
   type LspCodeAction,
   moveDefinitionAt,
+  moveToFileAt,
   PREVIEW_PANEL,
   renameAt,
   renameFileTo,
@@ -170,6 +171,34 @@ async function moveDefinition(to: 'source' | 'header'): Promise<void> {
   }
 }
 
+/** Move the function or class at the cursor to another header, asked for
+ * relative to the folder; `<name>.h` next to the file is proposed. */
+async function moveToFile(): Promise<void> {
+  const h = here();
+  if (!h) return;
+  const pos = h.ed.getPosition();
+  const model = h.ed.getModel();
+  if (!pos || !model) return;
+  const word = model.getWordAtPosition(pos)?.word ?? 'moved';
+  const root = workspace()?.root;
+  const dir = relativePath(h.doc.path)
+    .replace(/\\/g, '/')
+    .replace(/[^/]*$/, '');
+  const input = await showInputBox({
+    prompt: root ? 'Header to move it to, relative to the folder (created when missing)' : 'Header to move it to',
+    value: `${dir}${word.toLowerCase()}.h`,
+    validate: (v) => (/^[^<>"|?*]+\.(h|hh|hpp|hxx)$/i.test(v.trim()) ? null : 'Enter a header path, like src/shape.h'),
+  });
+  const next = input?.trim();
+  if (!next) return;
+  const to = root && !/^[A-Za-z]:/.test(next) ? `${root.replace(/[\\/]+$/, '')}\\${next.replace(/\//g, '\\')}` : next;
+  try {
+    await moveToFileAt(h.doc, { line: pos.lineNumber - 1, character: pos.column - 1 }, to);
+  } catch (e) {
+    fail(e);
+  }
+}
+
 /** Create the matching source or header of the active file. */
 async function createMatching(): Promise<void> {
   const h = here();
@@ -301,6 +330,7 @@ export const refactorCommands: UiCommand[] = [
     category: 'Refactor',
     handler: () => moveDefinition('header'),
   },
+  { id: 'refactor.moveToFile', title: 'Move to File…', category: 'Refactor', handler: () => moveToFile() },
   {
     id: 'refactor.createMatching',
     title: 'Create Matching Header/Source',

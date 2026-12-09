@@ -556,11 +556,13 @@ enum Matching {
     Move(opcode_refactor::text::Position, bool),
     /// Create the matching source or header.
     Create,
+    /// Move the function or class at the position to another header.
+    ToFile(opcode_refactor::text::Position, PathBuf),
 }
 
-/// Move a definition between a header and its source, or create the
-/// matching file; a new source is listed in the CMake target next to its
-/// header or a sibling.
+/// Move a definition between a header and its source, create the matching
+/// file, or move a symbol to another header; a new source is listed in the
+/// CMake target next to a file of its folder.
 async fn matching_plan(
     state: &AppState,
     ws: &Workspace,
@@ -578,9 +580,10 @@ async fn matching_plan(
     let map: BTreeMap<String, String> = overlays.iter().map(|(p, t)| (key(p), t.clone())).collect();
     let base = Buffers(&map);
     let exists_fn = |p: &Path| map.contains_key(&key(p)) || p.is_file();
-    let (target, exists) = match &op {
-        Matching::Move(_, to_source) => counterpart(&file, *to_source, &exists_fn)?,
-        Matching::Create => (new_counterpart(&file, &exists_fn)?, false),
+    let target = match &op {
+        Matching::Move(_, to_source) => counterpart(&file, *to_source, &exists_fn)?.0,
+        Matching::Create => new_counterpart(&file, &exists_fn)?,
+        Matching::ToFile(_, t) => t.clone(),
     };
     let header = if is_header(&file) {
         file.clone()
@@ -592,33 +595,45 @@ async fn matching_plan(
             .map(|n| n.to_string_lossy().into_owned())
             .unwrap_or_default()
     };
-    let header_name = name_of(&header);
+    let stem_of = |p: &Path| {
+        p.file_stem()
+            .map(|n| n.to_string_lossy().into_owned())
+            .unwrap_or_default()
+    };
 
-    // Candidates: the files that include the header (by name); CMake lists.
+    // Candidates: the files that include the header (by name); CMake lists
+    // that name a file of the same stem.
     let (files, cmake_files) = match ws.root() {
         Some(root) => {
-            let n = header_name.clone();
-            let stem = target
-                .file_stem()
-                .map(|s| s.to_string_lossy().into_owned())
-                .unwrap_or_default();
+            let n = name_of(&header);
+            let stems = [stem_of(&file), stem_of(&target)];
             tokio::task::spawn_blocking(move || {
-                (
-                    files_mentioning(&root, &n, false, CXX_GLOBS),
-                    if exists {
-                        vec![]
-                    } else {
-                        files_mentioning(&root, &stem, false, "CMakeLists.txt,*.cmake")
-                    },
-                )
+                let mut cmake = files_mentioning(&root, &stems[0], false, "CMakeLists.txt,*.cmake");
+                for c in files_mentioning(&root, &stems[1], false, "CMakeLists.txt,*.cmake") {
+                    if !cmake.contains(&c) {
+                        cmake.push(c);
+                    }
+                }
+                (files_mentioning(&root, &n, false, CXX_GLOBS), cmake)
             })
             .await
             .unwrap_or_default()
         }
         None => (vec![], vec![]),
     };
+    if files.len() > MAX_SEARCHED_FILES {
+        warnings.push(Note::new(
+            "partialSearch",
+            format!(
+                "{} files mention {}; only {MAX_SEARCHED_FILES} were checked.",
+                files.len(),
+                name_of(&header)
+            ),
+            None,
+        ));
+    }
     let position = match &op {
-        Matching::Move(p, _) => *p,
+        Matching::Move(p, _) | Matching::ToFile(p, _) => *p,
         Matching::Create => opcode_refactor::text::Position {
             line: 0,
             character: 0,
@@ -644,6 +659,15 @@ async fn matching_plan(
             "move/definition"
         }
         Matching::Create => "files/createMatching",
+        Matching::ToFile(..) => {
+            if let Ok((origin, true)) = counterpart(&file, true, &exists_fn) {
+                params["originSource"] = json!(origin);
+            }
+            if let Ok((source, _)) = counterpart(&target, true, &exists_fn) {
+                params["targetSource"] = json!(source);
+            }
+            "move/file"
+        }
     };
     let answer = engine
         .request(method, params)
@@ -651,10 +675,16 @@ async fn matching_plan(
         .map_err(engine_message)?;
     let mut answer: EngineRename = serde_json::from_value(answer).map_err(|e| e.to_string())?;
 
-    // A new file goes into the build next to its counterpart or a sibling.
-    if !exists {
-        let mut siblings = vec![file.clone()];
-        if let Some(dir) = target.parent()
+    // A new source goes into the build next to a file of its folder.
+    let created: Vec<PathBuf> = answer
+        .creates
+        .iter()
+        .filter(|c| !is_header(c))
+        .cloned()
+        .collect();
+    for new in created {
+        let mut siblings = vec![file.clone(), target.clone()];
+        if let Some(dir) = new.parent()
             && let Ok(rd) = std::fs::read_dir(dir)
         {
             siblings.extend(
@@ -667,15 +697,15 @@ async fn matching_plan(
             .iter()
             .filter_map(|c| {
                 let (text, _) = opcode_refactor::plan::BaseReader::read(&base, c);
-                filerename::cmake_add_source(c, &text?, &target, &siblings)
+                filerename::cmake_add_source(c, &text?, &new, &siblings)
             })
             .collect();
-        if added.is_empty() && target != header {
+        if added.is_empty() {
             warnings.push(Note::new(
                 "notInBuild",
                 format!(
-                    "{} is new and no CMake list names its header or a file next to it; add it to your build.",
-                    name_of(&target)
+                    "{} is new and no CMake list names a file next to it; add it to your build.",
+                    name_of(&new)
                 ),
                 None,
             ));
@@ -685,7 +715,7 @@ async fn matching_plan(
     let c = engine_rename::convert(&answer, &base)?;
     warnings.extend(c.warnings);
     let (kind, title) = match &op {
-        Matching::Move(..) => (
+        Matching::Move(..) | Matching::ToFile(..) => (
             "move",
             format!("Move '{}' to {}", answer.symbol.name, name_of(&target)),
         ),
@@ -713,6 +743,25 @@ async fn matching_plan(
         Err("a translation unit did not parse".to_string())
     };
     s.set_checked(plan.id, checked).ok_or_else(|| GONE.into())
+}
+
+/// Move the function or class at `position` in a header to the header
+/// `target` (created when missing); its definitions follow to the target's
+/// source, and its users include the target.
+#[tauri::command]
+#[allow(clippy::too_many_arguments)] // Tauri passes state as arguments.
+pub async fn refactor_move_to_file(
+    state: State<'_, AppState>,
+    ws: State<'_, Workspace>,
+    tc: State<'_, Toolchains>,
+    r: State<'_, Refactor>,
+    file: PathBuf,
+    position: opcode_refactor::text::Position,
+    target: PathBuf,
+    buffers: Vec<Buffer>,
+) -> Result<RefactorPlan, String> {
+    let op = Matching::ToFile(position, target);
+    matching_plan(&state, &ws, &tc, &r, file, op, buffers).await
 }
 
 /// Move the function definition at `position` to the matching source

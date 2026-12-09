@@ -124,6 +124,8 @@ export const refactorApi = {
     invoke<RefactorPlan>('refactor_inline', { file, position, all, buffers }),
   moveDefinition: (file: string, position: LspPosition, to: 'source' | 'header', buffers: Buffer[]) =>
     invoke<RefactorPlan>('refactor_move_definition', { file, position, to, buffers }),
+  moveToFile: (file: string, position: LspPosition, target: string, buffers: Buffer[]) =>
+    invoke<RefactorPlan>('refactor_move_to_file', { file, position, target, buffers }),
   createMatching: (file: string, buffers: Buffer[]) =>
     invoke<RefactorPlan>('refactor_create_matching', { file, buffers }),
   /** Rename or move a C/C++ file with its includes; rejects with 'no-engine'. */

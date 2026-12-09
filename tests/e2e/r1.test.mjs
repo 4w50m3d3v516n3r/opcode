@@ -521,6 +521,27 @@ describe('R1 engine rename', { skip: (!CLANGD || !existsSync(ENGINE)) && 'clangd
     });
   });
 
+  it('Refactor > Move to File moves an inline function to a new header; undo deletes it', async () => {
+    await open('src/timer.h', 'lap(int');
+    await d.fire('refactor.moveToFile');
+    await inputBox('src/laps.h');
+    await d.waitFor('.rf-preview .rf-name', { timeout: 60000 });
+    const s = await previewState();
+    assert.match(s.title, /Move 'lap' to laps\.h/);
+    await (await d.waitFor('[data-action="apply"]:not([disabled])', { timeout: 30000 })).click();
+    await waitUntil(() => (disk('src/laps.h') ?? '').includes('inline int lap(int t) { return t + 1; }'), {
+      message: 'the function did not arrive in laps.h',
+    });
+    await waitUntil(async () => !(await shown('src/timer.h')).includes('lap'), {
+      message: 'timer.h still has the function',
+    });
+    await d.run('refactor.undo');
+    await waitUntil(() => disk('src/laps.h') === null, { message: 'undo did not delete laps.h' });
+    await waitUntil(async () => (await shown('src/timer.h')).includes('inline int lap(int t)'), {
+      message: 'undo did not restore timer.h',
+    });
+  });
+
   it('Refactor > Rename or Move File moves a header to another folder with relative includes', async () => {
     await open('src/shape.h', 'int area');
     await d.fire('refactor.renameFile');
