@@ -103,6 +103,13 @@ pub struct Session {
 }
 
 impl Session {
+    pub fn new(guard: Guard) -> Self {
+        Self {
+            guard,
+            ..Default::default()
+        }
+    }
+
     pub fn plan(&self, id: u64) -> Option<&RefactorPlan> {
         self.plans.get(&id)
     }

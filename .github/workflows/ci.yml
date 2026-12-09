@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    branches: [master]
   pull_request:
 
 concurrency:
@@ -68,6 +68,33 @@ jobs:
       - run: mkdir ui\dist; echo "<!doctype html>" > ui\dist\index.html
         shell: pwsh
       - run: cargo check --workspace --target x86_64-pc-windows-gnu
+
+  refactor-golden:
+    # Refactoring golden tests (docs/specs/REFACTORING_SPEC.md §9): clangd
+    # produces each refactoring, opcode-refactor applies/undoes/redoes it,
+    # GCC checks that input and expected compile and behave alike.
+    name: Refactoring golden tests (clangd + GCC)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: msys2/setup-msys2@v2
+        id: msys2
+        with:
+          msystem: UCRT64
+          update: false
+          install: >-
+            mingw-w64-ucrt-x86_64-gcc
+            mingw-w64-ucrt-x86_64-clang-tools-extra
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with: { key: golden }
+      - name: Golden tests
+        shell: pwsh
+        run: |
+          $env:OPCODE_MSYS2_BIN = "${{ steps.msys2.outputs.msys2-location }}\ucrt64\bin"
+          $env:OPCODE_GOLDEN_REQUIRED = "1"
+          & "$env:OPCODE_MSYS2_BIN\clangd.exe" --version
+          cargo test -p opcode-refactor --test golden -- --nocapture
 
   build-e2e-perf:
     name: Build, E2E & startup benchmark

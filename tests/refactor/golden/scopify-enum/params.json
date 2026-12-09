@@ -1,0 +1,1 @@
+{"refactoring": "ScopifyEnum", "file": "main.cpp", "cursor": "enum Mode", "standards": ["c++17", "c++20"], "clangd": 22}
