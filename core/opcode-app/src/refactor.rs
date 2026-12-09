@@ -383,7 +383,18 @@ pub async fn refactor_extract_variable(
     new_name: String,
     buffers: Vec<Buffer>,
 ) -> Result<RefactorPlan, String> {
-    extract_plan(&state, &ws, &tc, &r, file, range, new_name, buffers, false).await
+    extract_plan(
+        &state,
+        &ws,
+        &tc,
+        &r,
+        file,
+        range,
+        new_name,
+        buffers,
+        AstOp::ExtractVariable,
+    )
+    .await
 }
 
 /// Extract the selected statements to a function named `new_name` through
@@ -401,7 +412,50 @@ pub async fn refactor_extract_function(
     new_name: String,
     buffers: Vec<Buffer>,
 ) -> Result<RefactorPlan, String> {
-    extract_plan(&state, &ws, &tc, &r, file, range, new_name, buffers, true).await
+    let op = AstOp::ExtractFunction;
+    extract_plan(&state, &ws, &tc, &r, file, range, new_name, buffers, op).await
+}
+
+/// Inline the local variable at `position`: every use (or, without `all`,
+/// the use at the cursor) becomes its initializer. Fails with the reason
+/// when it cannot be inlined, and with "no-engine" without the engine.
+#[tauri::command]
+#[allow(clippy::too_many_arguments)] // Tauri passes state as arguments.
+pub async fn refactor_inline(
+    state: State<'_, AppState>,
+    ws: State<'_, Workspace>,
+    tc: State<'_, Toolchains>,
+    r: State<'_, Refactor>,
+    file: PathBuf,
+    position: opcode_refactor::text::Position,
+    all: bool,
+    buffers: Vec<Buffer>,
+) -> Result<RefactorPlan, String> {
+    let range = opcode_refactor::text::Range {
+        start: position,
+        end: position,
+    };
+    let op = AstOp::Inline { all };
+    extract_plan(
+        &state,
+        &ws,
+        &tc,
+        &r,
+        file,
+        range,
+        String::new(),
+        buffers,
+        op,
+    )
+    .await
+}
+
+/// What [`extract_plan`] asks the engine for.
+#[derive(Clone, Copy)]
+enum AstOp {
+    ExtractVariable,
+    ExtractFunction,
+    Inline { all: bool },
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -414,7 +468,7 @@ async fn extract_plan(
     range: opcode_refactor::text::Range,
     new_name: String,
     buffers: Vec<Buffer>,
-    function: bool,
+    op: AstOp,
 ) -> Result<RefactorPlan, String> {
     let mut warnings = configure(&mut session(r), state, ws, tc);
     let Some(engine) = engine(r, tc, state).cloned() else {
@@ -424,7 +478,7 @@ async fn extract_plan(
     let map: BTreeMap<String, String> = overlays.iter().map(|(p, t)| (key(p), t.clone())).collect();
     let base = Buffers(&map);
     let (dbs, driver) = engine_context(&engine, ws.root().as_deref(), tc, state).await?;
-    let params = engine_rename::extract_params(
+    let mut params = engine_rename::extract_params(
         &file,
         range,
         &new_name,
@@ -433,10 +487,13 @@ async fn extract_plan(
         &dbs,
         driver.as_deref(),
     )?;
-    let (method, kind, what) = if function {
-        ("extract/function", "extractFunction", "function")
-    } else {
-        ("extract/variable", "extractVariable", "variable")
+    let (method, kind, title) = match op {
+        AstOp::ExtractFunction => ("extract/function", "extractFunction", "Extract function"),
+        AstOp::ExtractVariable => ("extract/variable", "extractVariable", "Extract variable"),
+        AstOp::Inline { all } => {
+            params["all"] = json!(all);
+            ("inline/plan", "inline", "Inline")
+        }
     };
     let answer = engine
         .request(method, params)
@@ -449,7 +506,7 @@ async fn extract_plan(
     let plan = s.plan_workspace_edit(
         PlanRequest {
             kind: kind.into(),
-            title: format!("Extract {what} '{}'", answer.symbol.name),
+            title: format!("{title} '{}'", answer.symbol.name),
             source: Source::Engine,
             params: json!({"newName": answer.symbol.name, "parsed": answer.parses.len()}),
             steps: vec![],

@@ -24,6 +24,7 @@ import {
   codeActionsAt,
   deleteAt,
   extractAt,
+  inlineAt,
   type LspCodeAction,
   PREVIEW_PANEL,
   renameAt,
@@ -127,6 +128,24 @@ async function safeDelete(): Promise<void> {
   }
   try {
     await deleteAt(h.doc, pos.lineNumber - 1, word.startColumn - 1, word.word);
+  } catch (e) {
+    fail(e);
+  }
+}
+
+/** Inline the local variable at the cursor: every use, or (`all` false)
+ * only the use at the cursor. */
+async function inline(all: boolean): Promise<void> {
+  const h = here();
+  if (!h) return;
+  const pos = h.ed.getPosition();
+  const word = pos ? h.doc.model.getWordAtPosition(pos) : null;
+  if (!pos || !word || !IDENTIFIER.test(word.word)) {
+    notify({ message: 'Place the cursor on a variable to inline it', severity: 'info', source: 'Refactoring' });
+    return;
+  }
+  try {
+    await inlineAt(h.doc, { line: pos.lineNumber - 1, character: word.startColumn - 1 }, word.word, all);
   } catch (e) {
     fail(e);
   }
@@ -238,6 +257,13 @@ export const refactorCommands: UiCommand[] = [
     title: 'Extract Function…',
     category: 'Refactor',
     handler: () => extract(true),
+  },
+  { id: 'refactor.inline', title: 'Inline Variable', category: 'Refactor', handler: () => inline(true) },
+  {
+    id: 'refactor.inlineHere',
+    title: 'Inline Variable Here Only',
+    category: 'Refactor',
+    handler: () => inline(false),
   },
   {
     id: 'refactor.undo',

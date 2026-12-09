@@ -307,6 +307,42 @@ describe('R1 engine rename', { skip: (!CLANGD || !existsSync(ENGINE)) && 'clangd
     await waitUntil(async () => !(await editorText(d)).includes('scaled'), { message: 'undo failed' });
   });
 
+  it('Ctrl+R Ctrl+I inlines an extracted variable back: the call is as before; undo restores both steps', async () => {
+    const call = 'area(Rect{3, 4}), scale(5), TWICE(6)';
+    await open('src/main.cpp', 'scale(5)', 0);
+    await keys(d, ...Array.from({ length: 'scale(5)'.length }, () => `${SHIFT}+${RIGHT}`));
+    await keys(d, `${CTRL}+r`, `${CTRL}+v`);
+    await inputBox('scaled');
+    await waitUntil(async () => (await editorText(d)).includes('auto scaled = scale(5);'), {
+      timeout: 60000,
+      message: 'the variable was not extracted',
+    });
+    // The declaration is on the line the call was on: "  auto scaled = ...".
+    const [line] = at('src/main.cpp', 'std::printf', 0);
+    await d.run('file.open', { path: join(ws, 'src/main.cpp'), line, column: '  auto '.length + 1 });
+    await keys(d, `${CTRL}+r`, `${CTRL}+i`);
+    await waitUntil(
+      async () => {
+        const t = await editorText(d);
+        return t.includes(call) && !t.includes('scaled');
+      },
+      { timeout: 60000, message: 'the variable was not inlined back' },
+    );
+    assert.equal(await d.execute(() => !!document.querySelector('.rf-preview .rf-name')), false, 'no preview');
+    await d.run('refactor.undo');
+    await waitUntil(async () => (await editorText(d)).includes('auto scaled = scale(5);'), {
+      message: 'undo of the inline failed',
+    });
+    await d.run('refactor.undo');
+    await waitUntil(
+      async () => {
+        const t = await editorText(d);
+        return t.includes(call) && !t.includes('scaled');
+      },
+      { message: 'undo of the extract failed' },
+    );
+  });
+
   it('Ctrl+R Ctrl+M extracts the selected return statement to a function; the call is returned', async () => {
     const statement = 'return 2 * area(r);';
     await open('src/main.cpp', statement, 0);

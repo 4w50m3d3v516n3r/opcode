@@ -21,7 +21,7 @@ import {
   saveDocument,
 } from '../editor/documents.ts';
 import { activeDoc } from '../editor/editorHost.ts';
-import type { LspClient, LspRange } from '../lsp/client.ts';
+import type { LspClient, LspPosition, LspRange } from '../lsp/client.ts';
 import { captureEdits, lspDiagnosticsFor, lspFileUri, pathFromUri, serversFor } from '../lsp/manager.ts';
 import { layoutActions } from '../workbench/layoutStore.ts';
 import { showQuickPick } from '../workbench/palette.ts';
@@ -704,6 +704,27 @@ export async function extractAt(doc: Doc, range: LspRange, name: string, fn = fa
     task.finish('failed', message(e));
     if (message(e) === 'no-engine')
       throw new Error(`Extract ${what} needs the refactoring engine; Refactor… offers clangd's Extract to ${what}.`);
+    throw e;
+  }
+  lastRename = null;
+  if (plan.confidence === 'safe' && plan.optional.length === 0) await applyPlan(plan);
+  else await showPlan(plan, false);
+}
+
+/** Inline the local variable at `position`: every use, or (without `all`)
+ * the use there. Applied at once when Safe and nothing else changes;
+ * otherwise the preview opens. */
+export async function inlineAt(doc: Doc, position: LspPosition, name: string, all = true): Promise<void> {
+  const task = startTask({ title: `Inline '${name}'`, message: 'Checking…' });
+  let plan: RefactorPlan;
+  try {
+    origin = activeDoc()?.path ?? origin;
+    plan = await refactorApi.inline(doc.path, position, all, buffersFor());
+    task.finish('done');
+  } catch (e) {
+    task.finish('failed', message(e));
+    if (message(e) === 'no-engine')
+      throw new Error("Inline needs the refactoring engine; Refactor… offers clangd's inlining.");
     throw e;
   }
   lastRename = null;

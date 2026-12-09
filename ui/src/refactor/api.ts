@@ -1,6 +1,6 @@
 /** Typed wrappers for the refactoring IPC (core/opcode-app/src/refactor.rs, ADR-017). */
 import { invoke } from '@tauri-apps/api/core';
-import type { LspRange } from '../lsp/client.ts';
+import type { LspPosition, LspRange } from '../lsp/client.ts';
 
 export type Confidence = 'safe' | 'needsReview' | 'unsafe';
 export type Level = 'parse' | 'build' | 'test';
@@ -120,6 +120,8 @@ export const refactorApi = {
   /** Extract the selected statements to a function; rejects with 'no-engine' or the reason. */
   extractFunction: (file: string, range: LspRange, newName: string, buffers: Buffer[]) =>
     invoke<RefactorPlan>('refactor_extract_function', { file, range, newName, buffers }),
+  inline: (file: string, position: LspPosition, all: boolean, buffers: Buffer[]) =>
+    invoke<RefactorPlan>('refactor_inline', { file, position, all, buffers }),
   /** Rename or move a C/C++ file with its includes; rejects with 'no-engine'. */
   renameFile: (from: string, to: string, buffers: Buffer[]) =>
     invoke<RefactorPlan>('refactor_rename_file', { from, to, buffers }),

@@ -63,6 +63,7 @@ const DEFAULT_KEYBINDINGS: Keybinding[] = [
   // Visual Studio's chords (Ctrl+Alt+letter is AltGr on many layouts).
   { key: 'ctrl+r ctrl+m', command: 'refactor.extractFunction', source: 'default' },
   { key: 'ctrl+r ctrl+v', command: 'refactor.extractVariable', source: 'default' },
+  { key: 'ctrl+r ctrl+i', command: 'refactor.inline', source: 'default' },
 ];
 
 /** Browser shortcuts that must never reach WebView2's default handling. */
