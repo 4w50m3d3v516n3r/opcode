@@ -3011,6 +3011,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "opcode-refactor"
+version = "0.2.2"
+dependencies = [
+ "opcode-lsp-host",
+ "serde",
+ "serde_json",
+ "tokio",
+ "toml 0.8.2",
+]
+
+[[package]]
 name = "opcode-toolchain"
 version = "0.2.2"
 dependencies = [
