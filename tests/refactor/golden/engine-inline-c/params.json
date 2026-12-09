@@ -1,0 +1,10 @@
+{
+  "refactoring": "engine.inline",
+  "file": "main.c",
+  "cursor": "padded =",
+  "standards": [
+    "c11"
+  ],
+  "clangd": 22,
+  "note": "C: a local used once, parenthesized in a product."
+}

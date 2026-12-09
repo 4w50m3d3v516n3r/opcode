@@ -1,0 +1,11 @@
+{
+  "refactoring": "engine.inline",
+  "file": "main.cpp",
+  "cursor": "size =",
+  "expectError": "inactive",
+  "standards": [
+    "c++17"
+  ],
+  "clangd": 22,
+  "note": "Negative: the name in an inactive #if branch would be left behind."
+}

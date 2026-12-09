@@ -1,0 +1,11 @@
+{
+  "refactoring": "engine.inline",
+  "file": "main.cpp",
+  "cursor": "total =",
+  "expectError": "is changed",
+  "standards": [
+    "c++17"
+  ],
+  "clangd": 22,
+  "note": "Negative: a variable changed after its declaration is not inlined."
+}

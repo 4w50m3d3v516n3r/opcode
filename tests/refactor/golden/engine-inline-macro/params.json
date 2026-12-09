@@ -1,0 +1,11 @@
+{
+  "refactoring": "engine.inline",
+  "file": "main.cpp",
+  "cursor": "side =",
+  "expectError": "used in a macro",
+  "standards": [
+    "c++17"
+  ],
+  "clangd": 22,
+  "note": "Negative: a use inside a macro argument is not rewritten."
+}

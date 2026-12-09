@@ -32,7 +32,9 @@ Run them with `cargo test -p opcode-refactor --test golden`. The harness is
 Cases with `"refactoring": "engine.rename"`, `"engine.renameFile"` or
 `"engine.delete"` (safe delete of the symbol at `cursor`) or
 `"engine.extractVariable"` / `"engine.extractFunction"` (the `select` text,
-occurrence `nth`, named `newName`) run the engine's own
+occurrence `nth`, named `newName`) or `"engine.inline"` (the local
+variable at `cursor`; every use, or with `"all": false` the use at the
+cursor) run the engine's own
 refactorings (`opcode-refactord`, ADR-019) instead of clangd. The harness writes one
 compile database per configuration, asks the engine for the plan, and checks
 the plan's warning and blocker codes exactly. A case that applies then

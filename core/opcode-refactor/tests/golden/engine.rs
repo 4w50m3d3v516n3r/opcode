@@ -177,14 +177,13 @@ async fn plan_rename(
 }
 
 /// Extract the selection (`select`, occurrence `nth`) to a variable or a
-/// function.
-async fn plan_extract(
+/// function, or inline the variable at the cursor (`cursor`, `nth`).
+async fn plan_ast(
     session: &mut Session,
     dbs: &[CompileDb],
     p: &Params,
     file: &Path,
     text: &str,
-    function: bool,
 ) -> Result<RefactorPlan, String> {
     let e = engine(&exe().expect("checked by the caller"));
     e.request(
@@ -193,27 +192,47 @@ async fn plan_extract(
     )
     .await
     .map_err(|e| e.to_string())?;
-    let select = p.select.as_deref().ok_or("select is required")?;
-    let (offset, _) = text
-        .match_indices(select)
-        .nth(p.nth - 1)
-        .ok_or_else(|| format!("'{select}' (occurrence {}) not found", p.nth))?;
-    let params = json!({
-        "file": file,
-        "offset": offset,
-        "length": select.len(),
-        "newName": p.new_name.as_deref().ok_or("newName is required")?,
-        "configs": dbs.iter().map(|c| &c.config).collect::<Vec<_>>(),
-    });
-    let answer = e
-        .request(
+    let configs: Vec<&String> = dbs.iter().map(|c| &c.config).collect();
+    let (method, kind, params) = if p.refactoring == "engine.inline" {
+        let cursor = p.cursor.as_deref().ok_or("cursor is required")?;
+        let (offset, _) = text
+            .match_indices(cursor)
+            .nth(p.nth - 1)
+            .ok_or_else(|| format!("'{cursor}' (occurrence {}) not found", p.nth))?;
+        (
+            "inline/plan",
+            "inline",
+            json!({"file": file, "offset": offset, "all": p.all, "configs": configs}),
+        )
+    } else {
+        let select = p.select.as_deref().ok_or("select is required")?;
+        let (offset, _) = text
+            .match_indices(select)
+            .nth(p.nth - 1)
+            .ok_or_else(|| format!("'{select}' (occurrence {}) not found", p.nth))?;
+        let function = p.refactoring == "engine.extractFunction";
+        (
             if function {
                 "extract/function"
             } else {
                 "extract/variable"
             },
-            params,
+            if function {
+                "extractFunction"
+            } else {
+                "extractVariable"
+            },
+            json!({
+                "file": file,
+                "offset": offset,
+                "length": select.len(),
+                "newName": p.new_name.as_deref().ok_or("newName is required")?,
+                "configs": configs,
+            }),
         )
+    };
+    let answer = e
+        .request(method, params)
         .await
         .map_err(|e| format!("engine: {e}"))?;
     let r: EngineRename = serde_json::from_value(answer).map_err(|e| e.to_string())?;
@@ -221,13 +240,8 @@ async fn plan_extract(
     let c = convert(&r, &Buffers(&none))?;
     let plan = session.plan_workspace_edit(
         PlanRequest {
-            kind: if function {
-                "extractFunction"
-            } else {
-                "extractVariable"
-            }
-            .into(),
-            title: format!("Extract '{}'", r.symbol.name),
+            kind: kind.into(),
+            title: format!("{kind} '{}'", r.symbol.name),
             source: Source::Engine,
             params: json!({}),
             steps: vec![],
@@ -334,7 +348,7 @@ pub async fn run_case(dir: &Path, bin: &Path, work: &Path, p: &Params) -> Result
     let file = work.join(&p.file);
     let renames_file = p.refactoring == "engine.renameFile";
     let deletes = p.refactoring == "engine.delete";
-    let extracts = p.refactoring.starts_with("engine.extract");
+    let extracts = p.refactoring.starts_with("engine.extract") || p.refactoring == "engine.inline";
     let (position, new_name) = if renames_file || extracts {
         (
             Position {
@@ -370,8 +384,7 @@ pub async fn run_case(dir: &Path, bin: &Path, work: &Path, p: &Params) -> Result
     });
 
     let planned = if extracts {
-        let function = p.refactoring == "engine.extractFunction";
-        plan_extract(&mut session, &dbs, p, &file, text, function).await
+        plan_ast(&mut session, &dbs, p, &file, text).await
     } else if renames_file {
         plan_file_rename(&mut session, work, &dbs, p, &file, &new_file).await
     } else {

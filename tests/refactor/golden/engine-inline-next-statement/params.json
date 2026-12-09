@@ -1,0 +1,10 @@
+{
+  "refactoring": "engine.inline",
+  "file": "main.cpp",
+  "cursor": "n =",
+  "standards": [
+    "c++17"
+  ],
+  "clangd": 22,
+  "note": "An initializer with side effects is inlined into its single use in the next statement."
+}

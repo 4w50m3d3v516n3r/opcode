@@ -96,6 +96,9 @@ struct Params {
     /// Rename back and compare with the input.
     #[serde(default = "yes")]
     round_trip: bool,
+    /// `engine.inline`: every use (else only the one at the cursor).
+    #[serde(default = "yes")]
+    all: bool,
 }
 
 #[derive(Debug, Clone, Deserialize)]

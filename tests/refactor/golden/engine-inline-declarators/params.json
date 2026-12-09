@@ -1,0 +1,11 @@
+{
+  "refactoring": "engine.inline",
+  "file": "main.cpp",
+  "cursor": "a =",
+  "expectError": "together with other variables",
+  "standards": [
+    "c++17"
+  ],
+  "clangd": 22,
+  "note": "Negative: a variable declared together with others."
+}

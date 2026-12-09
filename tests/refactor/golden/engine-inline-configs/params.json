@@ -1,0 +1,21 @@
+{
+  "refactoring": "engine.inline",
+  "file": "main.cpp",
+  "cursor": "scale =",
+  "configs": [
+    {
+      "name": "quiet"
+    },
+    {
+      "name": "verbose",
+      "defines": [
+        "VERBOSE"
+      ]
+    }
+  ],
+  "standards": [
+    "c++17"
+  ],
+  "clangd": 22,
+  "note": "A use only one configuration compiles (VERBOSE) is inlined too; the declaration goes."
+}
