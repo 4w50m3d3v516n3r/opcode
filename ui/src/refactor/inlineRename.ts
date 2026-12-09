@@ -1,23 +1,34 @@
 /**
- * Inline rename (refactoring spec §5): F2 opens an input over the name, every
- * occurrence in the file is highlighted, and a counter shows the uses in
- * other files. Enter applies when the engine rates the plan Safe (otherwise
- * the preview opens), Shift+Enter always opens the preview, Escape cancels.
- * Typing only touches the input, so a keystroke costs nothing (§6 budget).
+ * Inline rename (refactoring spec §5): F2 opens an input over the name, and
+ * every occurrence in the file follows as you type; a counter shows the uses
+ * in other files. Enter applies when the engine rates the plan Safe
+ * (otherwise the preview opens), Shift+Enter always opens the preview, Escape
+ * restores the file.
+ *
+ * The live occurrences are a transient edit outside the undo stack
+ * (`applyEdits`). It is reverted before the rename is planned or cancelled,
+ * so the plan, the undo history and the saved state only ever see the
+ * original text.
  */
 import type * as Monaco from 'monaco-editor/editor/editor.api.js';
 import { notify } from '../core/notifications.ts';
-import type { Doc } from '../editor/documents.ts';
-import { keyOf } from '../editor/documents.ts';
+import { type Doc, keepClean, keyOf } from '../editor/documents.ts';
 import { applyPlan, occurrencesAt, previewPlan, renameAt } from './refactor.ts';
 
 const IDENTIFIER = /^[A-Za-z_][A-Za-z0-9_]*$/;
+const HINT = 'Enter to rename, Shift+Enter to preview';
 
 let active: { close: () => void } | null = null;
 
-/** The open inline rename, if any (tests and the key handler). */
+/** The open inline rename, if any. */
 export function inlineRenameOpen(): boolean {
   return active !== null;
+}
+
+/** An occurrence: 1-based line and start column in the original text. */
+interface Spot {
+  line: number;
+  column: number;
 }
 
 export function startInlineRename(
@@ -28,9 +39,23 @@ export function startInlineRename(
   position: Monaco.Position,
 ): void {
   active?.close();
-  const line = position.lineNumber;
-  const start = word.startColumn;
+  const model = doc.model;
   const oldName = word.word;
+  const cursor: Spot = { line: position.lineNumber, column: word.startColumn };
+  let spots: Spot[] = [cursor];
+  /** The name the file shows now. */
+  let shown = oldName;
+  const wasClean = doc.savedVersion === model.getAlternativeVersionId();
+
+  /** Where `spot` starts while the file shows a name of length `len`. */
+  const at = (spot: Spot, len: number) => {
+    const before = spots.filter((s) => s.line === spot.line && s.column < spot.column).length;
+    return spot.column + before * (len - oldName.length);
+  };
+  const range = (spot: Spot, len: number) => {
+    const c = at(spot, len);
+    return new m.Range(spot.line, c, spot.line, c + len);
+  };
 
   const node = document.createElement('div');
   node.className = 'rf-inline-rename';
@@ -44,7 +69,7 @@ export function startInlineRename(
   count.textContent = 'Finding uses…';
   const hint = document.createElement('div');
   hint.className = 'rf-inline-hint';
-  hint.textContent = 'Enter to rename, Shift+Enter to preview';
+  hint.textContent = HINT;
   node.append(input, count, hint);
 
   const widget: Monaco.editor.IContentWidget = {
@@ -52,43 +77,59 @@ export function startInlineRename(
     getId: () => 'opcode.inlineRename',
     getDomNode: () => node,
     getPosition: () => ({
-      position: { lineNumber: line, column: start },
+      position: { lineNumber: cursor.line, column: at(cursor, shown.length) },
       preference: [m.editor.ContentWidgetPositionPreference.ABOVE, m.editor.ContentWidgetPositionPreference.BELOW],
     }),
   };
   ed.addContentWidget(widget);
-  const decorations = ed.createDecorationsCollection([
-    {
-      range: new m.Range(line, start, line, word.endColumn),
-      options: { className: 'rf-rename-occurrence' },
-    },
-  ]);
+  const decorations = ed.createDecorationsCollection();
+  const decorate = () =>
+    decorations.set(
+      spots.map((s) => ({ range: range(s, shown.length), options: { className: 'rf-rename-occurrence' } })),
+    );
+  decorate();
+
+  /** Show `name` at every occurrence in the file. */
+  const show = (name: string) => {
+    if (name === shown) return;
+    model.applyEdits(spots.map((s) => ({ range: range(s, shown.length), text: name })));
+    shown = name;
+    decorate();
+    ed.layoutContentWidget(widget);
+  };
 
   let closed = false;
   const close = () => {
     if (closed) return;
     closed = true;
+    show(oldName);
+    keepClean(doc, wasClean);
     decorations.clear();
     ed.removeContentWidget(widget);
     if (active?.close === close) active = null;
   };
   active = { close };
 
-  void occurrencesAt(doc, line - 1, start - 1).then(({ ranges, files }) => {
+  void occurrencesAt(doc, cursor.line - 1, cursor.column - 1).then(({ ranges, files }) => {
     if (closed) return;
-    if (ranges.length) {
-      decorations.set(
-        ranges.map((r) => ({
-          range: new m.Range(r.start.line + 1, r.start.character + 1, r.end.line + 1, r.end.character + 1),
-          options: { className: 'rf-rename-occurrence' },
-        })),
-      );
-    }
-    const here = Math.max(ranges.length, 1);
+    // Back to the original text to place the occurrences, then show the
+    // typed name again at all of them.
+    const typed = shown;
+    show(oldName);
+    const isName = (s: Spot) =>
+      model.getValueInRange(new m.Range(s.line, s.column, s.line, s.column + oldName.length)) === oldName;
+    const found = ranges
+      .filter((r) => r.start.line === r.end.line && r.end.character - r.start.character === oldName.length)
+      .map((r) => ({ line: r.start.line + 1, column: r.start.character + 1 }))
+      .filter((s) => !(s.line === cursor.line && s.column === cursor.column) && isName(s));
+    spots = [cursor, ...found].sort((a, b) => a.line - b.line || a.column - b.column);
+    show(typed);
+    decorate();
+
     const otherFiles = [...files.keys()].filter((k) => k !== keyOf(doc.path));
     const elsewhere = otherFiles.reduce((n, k) => n + (files.get(k) ?? 0), 0);
     count.textContent =
-      `${here} in this file` +
+      `${spots.length} in this file` +
       (otherFiles.length
         ? ` · ${elsewhere} in ${otherFiles.length} other file${otherFiles.length === 1 ? '' : 's'}`
         : '');
@@ -97,7 +138,11 @@ export function startInlineRename(
 
   const commit = async (preview: boolean) => {
     const newName = input.value.trim();
-    if (newName === oldName) return close();
+    if (newName === oldName) {
+      close();
+      ed.focus();
+      return;
+    }
     if (!IDENTIFIER.test(newName)) {
       node.classList.add('invalid');
       hint.textContent = 'Enter a C/C++ identifier';
@@ -105,8 +150,11 @@ export function startInlineRename(
     }
     input.disabled = true;
     hint.textContent = 'Checking…';
+    // The rename is planned on the original text.
+    show(oldName);
+    keepClean(doc, wasClean);
     try {
-      const plan = await renameAt(doc, line - 1, start - 1, oldName, newName, {}, false);
+      const plan = await renameAt(doc, cursor.line - 1, cursor.column - 1, oldName, newName, {}, false);
       close();
       ed.focus();
       if (!plan) return;
@@ -136,8 +184,12 @@ export function startInlineRename(
     }
   });
   input.addEventListener('input', () => {
+    if (input.disabled) return;
     node.classList.remove('invalid');
-    hint.textContent = 'Enter to rename, Shift+Enter to preview';
+    hint.textContent = HINT;
+    const name = input.value.trim();
+    // Only a valid identifier is shown in the file (never an empty name).
+    show(IDENTIFIER.test(name) ? name : oldName);
   });
   input.addEventListener('blur', () => {
     // Clicking elsewhere cancels, as in other editors.

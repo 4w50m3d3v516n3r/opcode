@@ -22,6 +22,8 @@ const FILES = {
 
 #define TWICE(v) (scale(v) * 2)
 
+int doubled(const Rect &r) { return 2 * area(r); }
+
 int main() {
   std::printf("%d %d %d\\n", area(Rect{3, 4}), scale(5), TWICE(6));
   return 0;
@@ -121,7 +123,7 @@ describe('R1 engine rename', { skip: (!CLANGD || !existsSync(ENGINE)) && 'clangd
     );
     await keys(d, `${CTRL}+a`);
     await d.typeKeys(newName);
-    await keys(d, ...submit);
+    if (submit.length) await keys(d, ...submit);
   }
 
   const previewState = () =>
@@ -156,17 +158,25 @@ describe('R1 engine rename', { skip: (!CLANGD || !existsSync(ENGINE)) && 'clangd
     });
   });
 
-  it('Escape cancels the inline rename and changes nothing', async () => {
+  it('every occurrence in the file follows the input; Escape restores the file, clean', async () => {
     await open('src/main.cpp', 'area(Rect');
-    await d.fire('refactor.renameInline');
-    await d.waitFor('.rf-inline-input');
-    await keys(d, `${CTRL}+a`);
-    await d.typeKeys('nothing');
+    const dirty = () => d.execute(() => document.querySelectorAll('.dirty').length);
+    const dirtyBefore = await dirty();
+    await inline('nothing');
+    await waitUntil(
+      async () => {
+        const t = await editorText(d);
+        return t.includes('nothing(Rect{3, 4})') && t.includes('2 * nothing(r)');
+      },
+      { message: 'the occurrences did not follow the input' },
+    );
     await keys(d, Keys.Escape);
     await waitUntil(async () => !(await d.execute(() => !!document.querySelector('.rf-inline-input'))), {
       message: 'Escape did not close the input',
     });
-    assert.match(await editorText(d), /area\(Rect\{3, 4\}\)/);
+    const t = await editorText(d);
+    assert.ok(t.includes('area(Rect{3, 4})') && t.includes('2 * area(r)'), t);
+    assert.equal(await dirty(), dirtyBefore, 'the restored file is as clean as before');
   });
 
   it('a name used in a macro body opens the preview with the flagged edit unchecked', async () => {
