@@ -1,0 +1,11 @@
+{
+  "refactoring": "engine.createMatching",
+  "file": "shape.h",
+  "newPath": "shape.cpp",
+  "expectError": "exists already",
+  "standards": [
+    "c++17"
+  ],
+  "clangd": 22,
+  "note": "Negative: the matching source exists already."
+}

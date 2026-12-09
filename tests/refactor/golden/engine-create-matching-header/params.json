@@ -1,0 +1,13 @@
+{
+  "refactoring": "engine.createMatching",
+  "file": "util.cpp",
+  "newPath": "util.h",
+  "expectWarnings": [
+    "notMoved"
+  ],
+  "standards": [
+    "c++17"
+  ],
+  "clangd": 22,
+  "note": "A header for a source: pad (its default argument moves into the declaration, in its namespace) and show are declared, with <string>; the static helper is skipped; value stays, its parameter type is declared in the source (notMoved)."
+}

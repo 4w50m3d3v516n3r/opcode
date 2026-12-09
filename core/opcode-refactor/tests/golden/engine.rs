@@ -199,7 +199,18 @@ async fn plan_ast(
         .filter(|k| !k.starts_with("build/") && HEADERS.iter().any(|x| k.ends_with(x)))
         .map(|k| work.join(k))
         .collect();
-    let (method, kind, params) = if p.refactoring.starts_with("engine.moveTo") {
+    let (method, kind, params) = if p.refactoring == "engine.createMatching" {
+        let target = work.join(
+            p.new_path
+                .as_deref()
+                .ok_or("newPath (the target) is required")?,
+        );
+        (
+            "files/createMatching",
+            "create",
+            json!({"file": file, "target": target, "configs": configs, "files": candidates}),
+        )
+    } else if p.refactoring.starts_with("engine.moveTo") {
         let cursor = p.cursor.as_deref().ok_or("cursor is required")?;
         let (offset, _) = text
             .match_indices(cursor)
@@ -386,7 +397,8 @@ pub async fn run_case(dir: &Path, bin: &Path, work: &Path, p: &Params) -> Result
     let deletes = p.refactoring == "engine.delete";
     let extracts = p.refactoring.starts_with("engine.extract")
         || p.refactoring == "engine.inline"
-        || p.refactoring.starts_with("engine.moveTo");
+        || p.refactoring.starts_with("engine.moveTo")
+        || p.refactoring == "engine.createMatching";
     let (position, new_name) = if renames_file || extracts {
         (
             Position {
