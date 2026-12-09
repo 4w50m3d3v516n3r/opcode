@@ -99,9 +99,9 @@ pipeline of spec §4.
    before large refactorings when the working tree is dirty.
 4. **File rename with `#include` fixup** (`includes/rename`): from the
    Explorer (Rename on a C/C++ file) and from the Refactor menu.
-5. **Safe delete:** refuses with the list of uses; deletes declaration and
+5. **Safe delete** (ADR-021): refuses with the list of uses; deletes declaration and
    definition when there are none.
-6. **Extract variable / extract function (engine):** for selections clangd
+6. **Extract variable / extract function (engine)** (ADR-021): for selections clangd
    rejects (expressions with side effects in conditions, several outputs via
    reference parameters, `return` inside the selection), with the same checks.
 7. **Inline** function, variable and typedef/alias.

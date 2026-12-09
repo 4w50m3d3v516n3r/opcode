@@ -1,0 +1,13 @@
+{
+  "refactoring": "engine.extractFunction",
+  "file": "main.cpp",
+  "newName": "log_name",
+  "select": "std::printf(\"%s\\n\", __func__);",
+  "expectError": "__func__",
+  "apply": false,
+  "standards": [
+    "c++17"
+  ],
+  "clangd": 22,
+  "note": "Negative: __func__ would name the new function."
+}

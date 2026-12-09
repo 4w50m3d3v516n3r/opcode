@@ -176,13 +176,15 @@ async fn plan_rename(
     })
 }
 
-/// Extract the selection (`select`, occurrence `nth`) to a variable.
-async fn plan_extract_variable(
+/// Extract the selection (`select`, occurrence `nth`) to a variable or a
+/// function.
+async fn plan_extract(
     session: &mut Session,
     dbs: &[CompileDb],
     p: &Params,
     file: &Path,
     text: &str,
+    function: bool,
 ) -> Result<RefactorPlan, String> {
     let e = engine(&exe().expect("checked by the caller"));
     e.request(
@@ -204,7 +206,14 @@ async fn plan_extract_variable(
         "configs": dbs.iter().map(|c| &c.config).collect::<Vec<_>>(),
     });
     let answer = e
-        .request("extract/variable", params)
+        .request(
+            if function {
+                "extract/function"
+            } else {
+                "extract/variable"
+            },
+            params,
+        )
         .await
         .map_err(|e| format!("engine: {e}"))?;
     let r: EngineRename = serde_json::from_value(answer).map_err(|e| e.to_string())?;
@@ -212,8 +221,13 @@ async fn plan_extract_variable(
     let c = convert(&r, &Buffers(&none))?;
     let plan = session.plan_workspace_edit(
         PlanRequest {
-            kind: "extractVariable".into(),
-            title: format!("Extract variable '{}'", r.symbol.name),
+            kind: if function {
+                "extractFunction"
+            } else {
+                "extractVariable"
+            }
+            .into(),
+            title: format!("Extract '{}'", r.symbol.name),
             source: Source::Engine,
             params: json!({}),
             steps: vec![],
@@ -320,7 +334,7 @@ pub async fn run_case(dir: &Path, bin: &Path, work: &Path, p: &Params) -> Result
     let file = work.join(&p.file);
     let renames_file = p.refactoring == "engine.renameFile";
     let deletes = p.refactoring == "engine.delete";
-    let extracts = p.refactoring == "engine.extractVariable";
+    let extracts = p.refactoring.starts_with("engine.extract");
     let (position, new_name) = if renames_file || extracts {
         (
             Position {
@@ -356,7 +370,8 @@ pub async fn run_case(dir: &Path, bin: &Path, work: &Path, p: &Params) -> Result
     });
 
     let planned = if extracts {
-        plan_extract_variable(&mut session, &dbs, p, &file, text).await
+        let function = p.refactoring == "engine.extractFunction";
+        plan_extract(&mut session, &dbs, p, &file, text, function).await
     } else if renames_file {
         plan_file_rename(&mut session, work, &dbs, p, &file, &new_file).await
     } else {

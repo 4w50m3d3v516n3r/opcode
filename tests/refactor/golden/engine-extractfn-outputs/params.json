@@ -1,0 +1,11 @@
+{
+  "refactoring": "engine.extractFunction",
+  "file": "main.cpp",
+  "newName": "accumulate",
+  "select": "for (int v : values) {\n    sum += v;\n    ++count;\n  }",
+  "standards": [
+    "c++17"
+  ],
+  "clangd": 22,
+  "note": "Several outputs: locals the selection changes are reference parameters; a container it only reads is const &."
+}

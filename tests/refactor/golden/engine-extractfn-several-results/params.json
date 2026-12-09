@@ -1,0 +1,13 @@
+{
+  "refactoring": "engine.extractFunction",
+  "file": "main.cpp",
+  "newName": "split",
+  "select": "int q = n / 3;\n  int r = n % 3;",
+  "expectError": "Several variables",
+  "apply": false,
+  "standards": [
+    "c++17"
+  ],
+  "clangd": 22,
+  "note": "Negative: two variables declared in the selection are used after it."
+}

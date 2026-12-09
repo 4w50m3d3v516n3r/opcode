@@ -1,0 +1,13 @@
+{
+  "refactoring": "engine.extractFunction",
+  "file": "main.cpp",
+  "newName": "bump",
+  "select": "count_ += step;",
+  "expectError": "members",
+  "apply": false,
+  "standards": [
+    "c++17"
+  ],
+  "clangd": 22,
+  "note": "Negative: the selection uses members (this)."
+}
