@@ -42,4 +42,18 @@ llvm::Expected<llvm::json::Value> planMoveDefinition(Engine &engine, const llvm:
 llvm::Expected<llvm::json::Value> planCreateMatching(Engine &engine, const llvm::json::Object &params,
                                                      const std::atomic<bool> &cancelled);
 
+/// move/file: `{file, offset, target, originSource?, targetSource?, files?,
+/// configs?, driver?, overlays?}`. The free function or class declared at
+/// the cursor in the header `file` moves to the header `target` (created
+/// when missing), in its namespaces, with the members defined outside the
+/// class and the includes they need; its definitions in `originSource` move
+/// to `targetSource` (created when missing). The origin includes the target
+/// when it still uses the symbol, or declares a class forward when it only
+/// names it through pointers and references; every candidate that uses it
+/// includes the target. Refused with the reason when the moved code uses
+/// something that stays behind, for main, macros, extern "C" blocks and
+/// unnamed namespaces. Checked like move/definition.
+llvm::Expected<llvm::json::Value> planMoveToFile(Engine &engine, const llvm::json::Object &params,
+                                                 const std::atomic<bool> &cancelled);
+
 } // namespace opcode
