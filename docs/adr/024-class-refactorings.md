@@ -1,0 +1,117 @@
+# ADR-024: Class refactorings
+
+Status: Accepted (R2)
+
+## Context
+
+Spec §2.2 lists the refactorings that change a class's members: make a
+member function `static` or `const` (only when proven), convert a member
+function to a free function and back, encapsulate a field (a getter and
+setter, const-correct, every access updated), extract a class, an
+interface or a superclass, and pull members up or push them down. Each one
+changes declarations in a header and uses in many files, like change
+signature (ADR-023), and each can silently change behaviour: a `static`
+member that used `this`, a getter that copies where a reference was
+expected, a member pulled up that now hides another.
+
+## Decision
+
+All of them are engine methods with the checks of ADR-021: every
+candidate translation unit (the files that mention the member's or the
+class's name) is parsed again in every configuration with the planned
+text; errors the change adds are a `compile` blocker, and the bodies that
+change keep their bindings (the binding check of ADR-023). Plans are
+atomic and always open the preview.
+
+1. **Make const / make static** reuse `signature/plan` (ADR-023):
+   `const: true` already changes every declaration and override in the
+   hierarchy. `static: true` is new: refused for virtual functions; a body
+   that uses `this` (written or implicit, as clang's `CXXThisExpr` sees
+   it) is a `usesThis` blocker naming the first use; `const`, `volatile`
+   and ref qualifiers are removed; `static` goes on the declaration in the
+   class only. Calls through an object stay valid C++ and are left as
+   written (the object is still evaluated); a pointer to the member
+   (`&C::f`) changes type and is an `addressTaken` blocker. "Proven" means
+   the compiler agrees: for `const`, every member write, call of a
+   non-const member and non-const reference to a member is a compile error
+   in the recheck, and the plan is blocked with the compiler's message.
+   `mutable` members and `const_cast` are accepted, as the language does.
+2. **Member → free function** (`member/toFree`): a non-virtual member
+   function of a class (not a template, not a constructor, destructor,
+   operator or conversion) becomes a free function in the class's
+   namespace, declared after the class. A non-static one gets a first
+   parameter `self` (`const C &` for a const member, else `C &`); in the
+   body `m` and `this->m` become `self.m`, `this` becomes `&self` and
+   `*this` becomes `self`. Calls: `o.f(a)` → `f(o, a)`, `p->f(a)` →
+   `f(*p, a)`, `f(a)` inside the class → `f(*this, a)`, `C::f(a)` for a
+   static one → `f(a)`. Members the body uses that are not public are a
+   `private` blocker naming them (no `friend` is added behind the user's
+   back).
+3. **Free → member function** (`member/fromFree`): a free function whose
+   first parameter is a class of the project by reference or pointer (or
+   none, for a static member) moves into that class, `const` when the
+   parameter is to const. In the body the parameter's member accesses lose
+   it (`c.m` and `c->m` → `this->m`), `c` alone becomes `*this` and `&c`
+   becomes `this`. Calls: `f(o, a)` → `o.f(a)`, `f(p, a)` → `p->f(a)`.
+   The declaration goes at the end of the class's public part (a `public:`
+   label is added when the class ends in another), the definition becomes
+   `R C::f(...)`.
+4. **Encapsulate field** (`field/encapsulate`): a non-static data member
+   becomes private and gets a getter and a setter, named by the user
+   (defaults `x()` / `setX()` with the field renamed `x_`, or `getX()` /
+   `setX()` keeping the name). The getter is `const` and returns by value
+   for scalars, pointers and enums, else `const T &`; the setter takes a
+   scalar by value, else `const T &` (and is left out for a `const`
+   field). Uses outside the class's own members: a read → the getter, a
+   plain assignment whose value is unused → the setter, `o.x += v` and
+   `++o.x` → `o.setX(o.x() + v)` only when `o` has no side effects, else a
+   blocker; the address taken, a non-const reference bound to it, or a
+   member pointer is a `reference` blocker naming the place. Uses in the
+   class's own members stay direct.
+5. **Extract interface** (`class/extractInterface`): chosen public member
+   functions are declared pure virtual in a new class (virtual destructor
+   included) before the class, which derives from it publicly; the
+   members get `override`. Nothing else changes, so no use breaks.
+6. **Extract superclass** (`class/extractSuperclass`): chosen members
+   (data and functions, with their access) move to a new base class
+   before the class; a member function that uses a member that stays is a
+   `staysBehind` blocker naming it (move it too, or make it virtual by
+   hand). Accesses do not change: the members are inherited.
+7. **Pull members up / push members down** (`class/pullUp`,
+   `class/pushDown`): a member moves from a class to its direct base, or
+   from a base to every direct derived class. Pull up: the member must not
+   use members of the derived class, the base must not already have a
+   member of that name, and the base's definition must be in the project.
+   Push down: no use of the member through the base (a `Base &` or
+   `Base *`) may remain, else a `usedThroughBase` blocker naming the use;
+   each derived class gets its own copy. Virtual-ness and access are kept;
+   a pure virtual declaration stays in the base when pushing down an
+   override's body.
+8. **Extract class** (`class/extractClass`): chosen data members, and the
+   member functions that use only them, move to a new class; the old class
+   holds it as a member named by the user (`part_`). Uses become
+   `part_.m` inside the class and `o.part_.m` outside, where the member was
+   public; a moved function that a caller reaches through the old class is
+   kept as a forwarding member when it was public.
+
+Where the new class or struct goes, and the includes and forward
+declarations of the code that moves, follow the moves (ADR-022): before
+the class in its header, or in a new header the user names.
+
+**Refused, with the reason:** templates and members of class templates,
+classes declared in a file the guard blocks, unions, members declared by a
+macro, and anything whose class has no definition in the project.
+
+## Consequences
+
+- One engine file per family (`members.cpp`, `fields.cpp`, `classes.cpp`)
+  reusing the collection, the edit list and the recheck of
+  `signature.cpp`: the recheck is the proof of make const and of the
+  access rules, so its messages must be readable on their own.
+- Calls through an object to a member made static are not rewritten: the
+  code stays as the user wrote it, and a later clang-tidy fix can do it.
+- Encapsulating a field used through a non-const reference cannot be done
+  without changing what the reference means; it is listed, never guessed.
+- Extract class and push down change the layout of objects (and their
+  size): code that depends on `sizeof` or `offsetof` is not detected beyond
+  the compile check, which is said in the preview's warning.
