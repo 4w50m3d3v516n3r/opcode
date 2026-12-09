@@ -1,0 +1,12 @@
+{
+  "refactoring": "engine.changeSignature",
+  "file": "main.cpp",
+  "cursor": "toMillis(1",
+  "signature": {
+    "toFree": true
+  },
+  "roundTrip": false,
+  "note": "Member to free function: self comes first (const, as the member was); the body reads members from self, *this becomes self and the static member gets Units::. Calls take the object first (*p through a pointer, *this in the class). twice() calls it in the class, so the declaration goes before the class after a forward declaration.",
+  "standards": ["c++17"],
+  "clangd": 22
+}

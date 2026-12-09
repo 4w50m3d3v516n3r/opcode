@@ -1,0 +1,13 @@
+{
+  "refactoring": "engine.changeSignature",
+  "file": "main.cpp",
+  "cursor": "area()",
+  "signature": {
+    "toFree": true,
+    "self": "rect"
+  },
+  "roundTrip": false,
+  "note": "A member defined in the class moves after it as an inline free function, its parameter named rect.",
+  "standards": ["c++17"],
+  "clangd": 22
+}

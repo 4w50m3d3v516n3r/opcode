@@ -1,0 +1,14 @@
+{
+  "refactoring": "engine.changeSignature",
+  "file": "main.cpp",
+  "cursor": "next()",
+  "signature": {
+    "toFree": true
+  },
+  "expectBlockers": ["private", "compile"],
+  "expectWarnings": ["newError"],
+  "apply": false,
+  "note": "Negative: the body uses a private member; no friend is added behind the user\u2019s back.",
+  "standards": ["c++17"],
+  "clangd": 22
+}

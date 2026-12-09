@@ -18,7 +18,9 @@
 #include <algorithm>
 #include <cctype>
 #include <map>
+#include <optional>
 #include <set>
+#include <tuple>
 
 namespace opcode {
 
@@ -78,6 +80,14 @@ struct ParamInfo {
   std::string decayed;          // the type after array and function decay, when it differs
 };
 
+/// A use of `this` in a body, and its text once the body is outside the
+/// class (member to free function, ADR-024): [begin, end) becomes `text`.
+struct ThisUse {
+  unsigned begin = 0, end = 0;
+  std::string text; // "self." for `m` or `this->m`, "&self" for `this`, "self" for `*this`, "C::" before a static
+  bool self = true; // `self` in `text` is the new parameter's name
+};
+
 /// One declaration or definition of a function, as written.
 struct FnDecl {
   std::string usr, name, qualified, file, path;
@@ -105,6 +115,14 @@ struct FnDecl {
   std::map<unsigned, std::string> bindings; // body: offset → what the name refers to
   std::vector<unsigned> throws;
   unsigned usesThis = 0; // the line of the body's first use of `this` (0: none)
+  // For member to free function (ADR-024): the class, where it ends (after
+  // its `};` line), the declaration's whole extent, the body, the comment.
+  std::string cls, clsKey; // `class` or `struct`
+  bool nestedClass = false;
+  unsigned classEnd = 0, declEnd = 0, bodyBegin = 0, bodyEnd = 0, commentBegin = 0;
+  bool hasComment = false, thisInMacro = false;
+  std::vector<ThisUse> thisUses;
+  std::vector<std::pair<std::string, unsigned>> nonPublic; // members the body uses that are not public
   // For a parameter object (ADR-023): the enclosing namespace, where a struct
   // goes before this declaration (or its outermost class), and which
   // parameters the body changes.
@@ -125,6 +143,11 @@ struct CallSite {
   unsigned at = 0, rparen = 0, line = 0;
   bool inMacro = false, written = true;
   std::vector<Arg> args; // the written ones
+  // The callee: 0 a name, 1 through an object (`o.f`, `p->f`), 2 a member
+  // through the implicit this.
+  int form = 0;
+  unsigned objBegin = 0, objEnd = 0;
+  bool arrow = false, objSideEffects = false;
 };
 
 struct Mention {
@@ -232,15 +255,64 @@ struct BodyNames : clang::RecursiveASTVisitor<BodyNames> {
   }
   bool VisitDeclRefExpr(clang::DeclRefExpr *r) {
     add(r->getDecl(), r->getLocation());
+    if (d_)
+      if (const clang::CXXRecordDecl *rec = recordOf(r->getDecl())) {
+        access(r->getDecl(), r->getLocation());
+        // A static member or an enumerator of the class, unqualified: once
+        // the body is outside the class, it needs the class's name.
+        if (!r->hasQualifier() && rec->getIdentifier())
+          if (auto w = here(r->getLocation()))
+            d_->thisUses.push_back({*w, *w, rec->getName().str() + "::", false});
+      }
     return true;
   }
   bool VisitMemberExpr(clang::MemberExpr *m) {
     add(m->getMemberDecl(), m->getMemberLoc());
+    if (!d_)
+      return true;
+    if (recordOf(m->getMemberDecl()))
+      access(m->getMemberDecl(), m->getMemberLoc());
+    const auto *t = llvm::dyn_cast<clang::CXXThisExpr>(m->getBase()->IgnoreParenImpCasts());
+    if (!t)
+      return true;
+    auto mw = here(m->getMemberLoc());
+    if (!mw)
+      return true;
+    if (t->isImplicit()) {
+      handled_.insert(t);
+      d_->thisUses.push_back({*mw, *mw, "self."});
+      return true;
+    }
+    auto tw = here(t->getLocation());
+    if (tw && llvm::StringRef(squeeze(text().substr(*tw, *mw - *tw))) == "this->") {
+      handled_.insert(t);
+      d_->thisUses.push_back({*tw, *mw, "self."});
+    }
+    return true;
+  }
+  bool VisitUnaryOperator(clang::UnaryOperator *u) {
+    if (!d_ || u->getOpcode() != clang::UO_Deref)
+      return true;
+    const auto *t = llvm::dyn_cast<clang::CXXThisExpr>(u->getSubExpr()->IgnoreParens());
+    if (!t || t->isImplicit())
+      return true;
+    auto ow = here(u->getOperatorLoc());
+    auto tw = here(t->getLocation());
+    if (ow && tw && squeeze(text().substr(*ow, *tw + 4 - *ow)) == "*this") {
+      handled_.insert(t);
+      d_->thisUses.push_back({*ow, *tw + 4, "self"});
+    }
     return true;
   }
   bool VisitCXXThisExpr(clang::CXXThisExpr *t) {
     if (d_ && !d_->usesThis)
       d_->usesThis = sm_.getPresumedLineNumber(sm_.getFileLoc(t->getLocation()));
+    if (d_ && !t->isImplicit() && !handled_.count(t)) {
+      if (auto w = here(t->getLocation()))
+        d_->thisUses.push_back({*w, *w + 4, "&self"});
+    } else if (d_ && t->isImplicit() && !handled_.count(t)) {
+      d_->thisInMacro = true; // an implicit this we cannot place
+    }
     return true;
   }
   bool VisitCXXThrowExpr(clang::CXXThrowExpr *t) {
@@ -250,11 +322,40 @@ struct BodyNames : clang::RecursiveASTVisitor<BodyNames> {
     return true;
   }
 
+  /// The class a member (or an enumerator of an unscoped enum in a class)
+  /// belongs to; null for anything else, and for local classes.
+  static const clang::CXXRecordDecl *recordOf(const clang::ValueDecl *v) {
+    if (llvm::isa<clang::ParmVarDecl>(v))
+      return nullptr;
+    const clang::DeclContext *dc = v->getDeclContext();
+    if (const auto *e = llvm::dyn_cast<clang::EnumDecl>(dc); e && !e->isScoped())
+      dc = e->getDeclContext();
+    const auto *rec = llvm::dyn_cast<clang::CXXRecordDecl>(dc);
+    return rec && !rec->isLocalClass() && !rec->isLambda() ? rec : nullptr;
+  }
+  void access(const clang::NamedDecl *v, clang::SourceLocation loc) {
+    clang::AccessSpecifier a = v->getAccess();
+    if (const auto *e = llvm::dyn_cast<clang::EnumConstantDecl>(v))
+      if (const auto *ed = llvm::dyn_cast<clang::EnumDecl>(e->getDeclContext()))
+        a = ed->getAccess();
+    if (a == clang::AS_private || a == clang::AS_protected)
+      d_->nonPublic.push_back({v->getNameAsString(), sm_.getPresumedLineNumber(sm_.getFileLoc(loc))});
+  }
+  std::optional<unsigned> here(clang::SourceLocation loc) {
+    auto w = placeOf(sm_, loc);
+    if (w && w->file == file_)
+      return w->offset;
+    d_->thisInMacro = true;
+    return std::nullopt;
+  }
+  llvm::StringRef text() { return sm_.getBufferData(sm_.getFileID(sm_.getFileLoc(f_->getLocation()))); }
+
   const clang::FunctionDecl *f_;
   const clang::SourceManager &sm_;
   std::string file_;
   FnDecl *d_;
   std::map<unsigned, std::string> &out_;
+  std::set<const clang::CXXThisExpr *> handled_;
 };
 
 class Visitor : public clang::RecursiveASTVisitor<Visitor> {
@@ -311,6 +412,7 @@ public:
       return true;
     const clang::Expr *callee = c->getCallee()->IgnoreParenImpCasts();
     const clang::NamedDecl *d = nullptr;
+    const clang::MemberExpr *member = nullptr;
     clang::SourceLocation at;
     if (const auto *r = llvm::dyn_cast<clang::DeclRefExpr>(callee)) {
       d = r->getDecl();
@@ -320,6 +422,7 @@ public:
       d = m->getMemberDecl();
       at = m->getMemberLoc();
       called_.insert(m);
+      member = m;
     }
     const auto *f = llvm::dyn_cast_or_null<clang::FunctionDecl>(d);
     if (!f || !named(f))
@@ -345,6 +448,20 @@ public:
       cs.written = false;
     else
       cs.rparen = rp->offset;
+    if (member && member->isImplicitAccess()) {
+      cs.form = 2;
+    } else if (member) {
+      cs.form = 1;
+      cs.arrow = member->isArrow();
+      cs.objSideEffects = member->getBase()->HasSideEffects(ctx_);
+      auto e = extentOf(sm_, lo_, member->getBase()->getSourceRange());
+      if (e && e->first.file == cs.file) {
+        cs.objBegin = e->first.offset;
+        cs.objEnd = e->second;
+      } else {
+        cs.written = false;
+      }
+    }
     for (unsigned i = 0; i < c->getNumArgs(); ++i) {
       const clang::Expr *a = c->getArg(i);
       if (llvm::isa<clang::CXXDefaultArgExpr>(a))
@@ -620,6 +737,39 @@ private:
     else
       d.declBegin = d.retBegin;
 
+    if (m && m->getParent()->getIdentifier()) {
+      d.cls = m->getParent()->getName().str();
+      d.clsKey = m->getParent()->isStruct() ? "struct" : "class";
+      d.nestedClass = m->getParent()->getDeclContext()->isRecord();
+    }
+    if (auto e = extentOf(sm_, lo_, f->getSourceRange()); e && e->first.file == d.file) {
+      unsigned k = e->second;
+      while (k < buf.size() && (buf[k] == ' ' || buf[k] == '\t'))
+        ++k;
+      d.declEnd = k < buf.size() && buf[k] == ';' ? k + 1 : e->second;
+    }
+    if (d.definition && f->getBody())
+      if (auto e = extentOf(sm_, lo_, f->getBody()->getSourceRange()); e && e->first.file == d.file) {
+        d.bodyBegin = e->first.offset;
+        d.bodyEnd = e->second;
+      }
+    if (const clang::RawComment *rc = ctx_.getRawCommentForDeclNoCache(f))
+      if (auto c = placeOf(sm_, rc->getBeginLoc()); c && c->file == d.file && c->offset < d.declBegin) {
+        d.hasComment = true;
+        d.commentBegin = c->offset;
+      }
+    if (m && d.first)
+      if (auto b = placeOf(sm_, m->getParent()->getBraceRange().getEnd()); b && b->file == d.file) {
+        unsigned k = b->offset + 1;
+        while (k < buf.size() && buf[k] != ';' && buf[k] != '\n')
+          ++k;
+        if (k < buf.size() && buf[k] == ';')
+          ++k;
+        while (k < buf.size() && buf[k] != '\n')
+          ++k;
+        d.classEnd = k < buf.size() ? k + 1 : k;
+      }
+
     if (d.definition && f->getBody()) {
       BodyNames names(f, sm_, d.file, &d, d.bindings);
       names.TraverseStmt(f->getBody());
@@ -629,7 +779,7 @@ private:
           d.mutated[i] = mutations.isMutated(f->getParamDecl(i));
       }
     }
-    if (d.first && !avoid_.empty()) {
+    if (d.first && (!avoid_.empty() || m)) {
       // A struct goes before the declaration, or before its outermost class,
       // and before the comment that documents it.
       const clang::Decl *top = f;
@@ -917,7 +1067,66 @@ struct NewParam {
 struct Change {
   unsigned offset, length;
   std::string text;
+  int nameIn = -1; // where the function's name is in `text`, for an inserted declaration
 };
+
+/// Where `C::` starts right before `at` (spaces allowed), if it is there.
+std::optional<unsigned> qualifierBefore(const std::string &text, unsigned at, const std::string &cls) {
+  auto space = [](char c) { return std::isspace(static_cast<unsigned char>(c)) != 0; };
+  unsigned k = at;
+  while (k > 0 && space(text[k - 1]))
+    --k;
+  if (k < 2 || text.compare(k - 2, 2, "::") != 0)
+    return std::nullopt;
+  k -= 2;
+  while (k > 0 && space(text[k - 1]))
+    --k;
+  unsigned e = k;
+  while (k > 0 && (std::isalnum(static_cast<unsigned char>(text[k - 1])) || text[k - 1] == '_'))
+    --k;
+  if (cls.empty() || e - k != cls.size() || text.compare(k, e - k, cls) != 0)
+    return std::nullopt;
+  return k;
+}
+
+std::string useText(const ThisUse &u, const std::string &self) {
+  if (!u.self)
+    return u.text;
+  if (u.text == "self.")
+    return self + ".";
+  if (u.text == "&self")
+    return "&" + self;
+  return self;
+}
+
+/// The uses of `this` once, in order.
+std::vector<ThisUse> sortedUses(std::vector<ThisUse> uses) {
+  std::sort(uses.begin(), uses.end(), [](const ThisUse &a, const ThisUse &b) {
+    return a.begin != b.begin ? a.begin < b.begin : a.end < b.end;
+  });
+  uses.erase(std::unique(uses.begin(), uses.end(),
+                         [](const ThisUse &a, const ThisUse &b) {
+                           return a.begin == b.begin && a.end == b.end && a.text == b.text;
+                         }),
+             uses.end());
+  return uses;
+}
+
+/// text[b, e) with the uses of `this` in it rewritten.
+std::string rewritten(const std::string &text, unsigned b, unsigned e, const std::vector<ThisUse> &uses,
+                      const std::string &self) {
+  std::string out;
+  unsigned at = b;
+  for (const ThisUse &u : uses) {
+    if (u.begin < at || u.end > e)
+      continue;
+    out.append(text, at, u.begin - at);
+    out += useText(u, self);
+    at = u.end;
+  }
+  out.append(text, at, e - at);
+  return out;
+}
 
 /// `type` with `name` in its place: `int x`, `char *s`, `int (*cb)(int)`,
 /// `int a[3]`.
@@ -1029,6 +1238,9 @@ llvm::Expected<json::Value> planSignature(Engine &engine, const json::Object &pa
   const FnDecl &R = *f.reference;
   const size_t n = R.params.size();
   json::Array notes;
+  // Member to free function (ADR-024): `self` first, unless it is static.
+  const bool toFree = params.getBoolean("toFree").value_or(false);
+  const std::string self = trim(params.getString("self").value_or("self"));
 
   // The target's defaults, and every function's own (where written).
   std::map<std::string, std::vector<std::optional<std::string>>> defaults; // usr → per parameter
@@ -1139,13 +1351,44 @@ llvm::Expected<json::Value> planSignature(Engine &engine, const json::Object &pa
       obj.home = &R;
     obj.ns = obj.home->ns;
     obj.indent = obj.home->indent;
+  } else if (toFree) {
+    if (!R.member || R.cls.empty())
+      return fail("'" + f.name + "' is not a member function of a named class.");
+    if (R.nestedClass)
+      return fail("'" + f.name + "' is a member of a nested class: converting it is not offered.");
+    if (std::any_of(f.decls.begin(), f.decls.end(), [](const FnDecl *d) { return d->isVirtual; }) ||
+        f.component.size() > 1)
+      return fail("'" + f.name + "' is virtual: a call through the base class cannot reach a free function.");
+    if (!isIdent(self))
+      return fail("'" + self + "' is not a parameter name.");
+    if (!R.isStatic) {
+      for (const ParamInfo &p : R.params)
+        if (p.name == self)
+          return fail("'" + f.name + "' already has a parameter named '" + self + "'.");
+      NewParam p;
+      p.name = self;
+      p.type = R.constMember ? "const " + R.cls + " &" : R.cls + " &";
+      p.valueKind = "self";
+      np.push_back(std::move(p));
+    }
+    for (unsigned i = 0; i < n; ++i) {
+      NewParam p;
+      p.from = i;
+      p.name = R.params[i].name;
+      p.type = R.params[i].type;
+      if (auto d = oldDefault(R.usr, i)) {
+        p.def = *d;
+        p.hasDef = true;
+      }
+      np.push_back(std::move(p));
+    }
   } else if (!list) {
     return fail("signature/plan needs parameters");
   }
   const json::Array none;
   std::set<unsigned> used;
   std::set<std::string> names;
-  for (const json::Value &v : po ? none : *list) {
+  for (const json::Value &v : po || toFree ? none : *list) {
     const json::Object *o = v.getAsObject();
     if (!o)
       return fail("a parameter must be an object");
@@ -1242,13 +1485,13 @@ llvm::Expected<json::Value> planSignature(Engine &engine, const json::Object &pa
     if (i != j)
       reordered = true;
   }
-  bool typeChanges = reordered || newReturn || newConst || newNoexcept || newStatic ||
+  bool typeChanges = reordered || newReturn || newConst || newNoexcept || newStatic || toFree ||
                      std::any_of(retyped.begin(), retyped.end(), [](bool b) { return b; });
   bool defaultsChange = false;
   for (size_t j = 0; j < m; ++j)
     if (np[j].from && oldDefault(R.usr, *np[j].from) != (np[j].hasDef ? std::optional(np[j].def) : std::nullopt))
       defaultsChange = true;
-  bool anything = typeChanges || defaultsChange || newNodiscard || newStatic ||
+  bool anything = typeChanges || defaultsChange || newNodiscard || newStatic || toFree ||
                   std::any_of(renamed.begin(), renamed.end(), [](bool b) { return b; });
   if (!anything)
     return fail("The signature is unchanged.");
@@ -1319,6 +1562,137 @@ llvm::Expected<json::Value> planSignature(Engine &engine, const json::Object &pa
       }
   }
 
+  // Member to free function: the declaration in the class moves after it,
+  // a definition outside loses `C::`; bodies read the members from `self`.
+  std::set<std::pair<std::string, unsigned>> moved;                 // definitions moved out of the class
+  std::vector<std::tuple<std::string, unsigned, unsigned>> movedBodies; // file, body
+  const std::string selfDecl = !toFree || R.isStatic ? "" : compose(np[0].type, self);
+  auto memberToFree = [&](const FnDecl &d, const std::string &text, std::vector<Change> &out) {
+    if (d.definition) {
+      if (d.thisInMacro)
+        blocker("macro",
+                "The body of '" + d.qualified + "' (" + where(d.path, d.line) +
+                    ") uses a member through a macro; change it by hand.",
+                d.path);
+      std::set<std::string> seen;
+      for (const auto &[name, line] : d.nonPublic)
+        if (seen.insert(name).second)
+          blocker("private",
+                  "The body of '" + d.qualified + "' uses '" + name + "' (" + where(d.path, line) +
+                      "), which is not public: a free function cannot. Make it public first.",
+                  d.path);
+    }
+    std::vector<ThisUse> uses = sortedUses(d.thisUses);
+    if (!d.first) {
+      // The definition outside the class.
+      auto q = qualifierBefore(text, d.nameAt, d.cls);
+      if (!q) {
+        blocker("macro",
+                "The definition of '" + d.qualified + "' at " + where(d.path, d.line) + " is not written as " +
+                    d.cls + "::" + d.name + "; change it by hand.",
+                d.path);
+        return;
+      }
+      out.push_back({*q, d.nameAt - *q, ""});
+      if (!selfDecl.empty()) {
+        if (d.voidList)
+          out.push_back({d.voidBegin, d.voidEnd - d.voidBegin, selfDecl});
+        else
+          out.push_back({d.lparen + 1, 0, selfDecl + (d.params.empty() && !d.variadic ? "" : ", ")});
+      }
+      if (d.qualEnd > d.rparen + 1)
+        out.push_back({d.rparen + 1, d.qualEnd - d.rparen - 1, ""});
+      for (const ThisUse &u : uses)
+        out.push_back({u.begin, u.end - u.begin, useText(u, self)});
+      return;
+    }
+    // The declaration in the class: after the class, without it.
+    if (!d.classEnd || !d.hasReturn || !d.declEnd) {
+      blocker("macro",
+              "The declaration of '" + d.qualified + "' at " + where(d.path, d.line) +
+                  " cannot be moved out of its class as written; change it by hand.",
+              d.path);
+      return;
+    }
+    unsigned from = d.hasComment ? d.commentBegin : d.declBegin;
+    unsigned ls = from;
+    while (ls > 0 && text[ls - 1] != '\n')
+      --ls;
+    std::string indent = text.substr(ls, from - ls);
+    bool own = indent.find_first_not_of(" \t") == std::string::npos;
+    unsigned delBegin = own ? ls : from, delEnd = d.declEnd;
+    for (unsigned k = delEnd; own && k < text.size() && (text[k] == ' ' || text[k] == '\t' || text[k] == '\n');
+         ++k)
+      if (text[k] == '\n') {
+        delEnd = k + 1;
+        break;
+      }
+    auto dedent = [&](const std::string &str) {
+      std::string o;
+      size_t pos = 0;
+      while (pos < str.size()) {
+        size_t nl = str.find('\n', pos);
+        std::string line = str.substr(pos, nl == std::string::npos ? std::string::npos : nl - pos + 1);
+        if (own && !indent.empty() && line.compare(0, indent.size(), indent) == 0)
+          line = line.substr(indent.size());
+        o += line;
+        if (nl == std::string::npos)
+          break;
+        pos = nl + 1;
+      }
+      return o;
+    };
+    std::string comment = d.hasComment ? dedent(text.substr(d.commentBegin, d.declBegin - d.commentBegin)) : "";
+    std::string spec = d.definition ? "inline " : "";
+    for (llvm::StringRef rest = llvm::StringRef(text).substr(d.declBegin, d.retBegin - d.declBegin); !rest.empty();) {
+      auto [word, tail] = rest.trim().split(' ');
+      rest = tail;
+      if (!word.empty() && word != "static" && word != "virtual" && word != "inline" && word != "explicit")
+        spec += word.str() + " ";
+    }
+    std::string head = text.substr(d.retBegin, d.lparen + 1 - d.retBegin);
+    std::string rest = d.voidList ? "" : trim(text.substr(d.lparen + 1, d.rparen - d.lparen - 1));
+    std::string plist = selfDecl.empty() ? rest : selfDecl + (rest.empty() ? "" : ", " + rest);
+    unsigned tailEnd = d.definition ? d.bodyBegin : (text[d.declEnd - 1] == ';' ? d.declEnd - 1 : d.declEnd);
+    std::string tail = tailEnd > d.qualEnd ? trim(text.substr(d.qualEnd, tailEnd - d.qualEnd)) : "";
+    std::string body = d.definition ? dedent(rewritten(text, d.bodyBegin, d.bodyEnd, uses, self)) : "";
+    std::string signature = head + plist + ")" + (tail.empty() ? "" : " " + tail);
+    // A call left in the class's own inline bodies must see the function:
+    // then it is declared before the class, after a forward declaration.
+    bool early = std::any_of(f.calls.begin(), f.calls.end(), [&](const CallSite *c) {
+      return c->file == d.file && d.topBegin <= c->at && c->at < d.classEnd;
+    });
+    if (early) {
+      std::string plain = spec.rfind("inline ", 0) == 0 ? spec.substr(7) : spec;
+      std::string fwd = d.indent + d.clsKey + " " + d.cls + ";\n";
+      std::string lead = fwd;
+      for (llvm::StringRef rest = comment; !rest.empty();) {
+        auto [line, tail2] = rest.split('\n');
+        lead += d.indent + line.str() + "\n";
+        rest = tail2;
+      }
+      lead += d.indent + plain;
+      Change c{d.topBegin, 0, lead + signature + ";\n\n"};
+      c.nameIn = static_cast<int>(lead.size() + (d.nameAt - d.retBegin));
+      out.push_back(c);
+      if (d.definition) {
+        Change def{d.classEnd, 0, "\n" + spec + signature + " " + body + "\n"};
+        def.nameIn = static_cast<int>(1 + spec.size() + (d.nameAt - d.retBegin));
+        out.push_back(def);
+      }
+    } else {
+      std::string decl = comment + spec + signature + (d.definition ? " " + body : ";");
+      Change c{d.classEnd, 0, "\n" + decl + "\n"};
+      c.nameIn = static_cast<int>(1 + comment.size() + spec.size() + (d.nameAt - d.retBegin));
+      out.push_back(c);
+    }
+    out.push_back({delBegin, delEnd - delBegin, ""});
+    if (d.definition) {
+      moved.insert({d.file, d.nameAt});
+      movedBodies.push_back({d.file, d.bodyBegin, d.bodyEnd});
+    }
+  };
+
   for (const FnDecl *dp : f.decls) {
     const FnDecl &d = *dp;
     paths[d.file] = d.path;
@@ -1333,6 +1707,10 @@ llvm::Expected<json::Value> planSignature(Engine &engine, const json::Object &pa
       blocker("signature", "The declaration of '" + d.qualified + "' at " + where(d.path, d.line) + " has " +
                                std::to_string(d.params.size()) + " parameters, not " + std::to_string(n) + ".",
               d.path);
+      continue;
+    }
+    if (toFree) {
+      memberToFree(d, text, out);
       continue;
     }
     bool home = isHome(d);
@@ -1482,6 +1860,68 @@ llvm::Expected<json::Value> planSignature(Engine &engine, const json::Object &pa
   for (const CallSite *cp : f.calls) {
     const CallSite &c = *cp;
     paths[c.file] = c.path;
+    if (toFree) {
+      // `o.f(a)` → `f(o, a)`, `p->f(a)` → `f(*p, a)`, `f(a)` in the class →
+      // `f(*this, a)` (`self` in its own body), `C::f(a)` → `f(a)`.
+      if (c.inMacro) {
+        blocker("macro",
+                "The call of '" + f.name + "' at " + where(c.path, c.line) + " is in the body of macro " + c.macro +
+                    "; change the macro by hand.",
+                c.path);
+        continue;
+      }
+      bool inMoved = std::any_of(movedBodies.begin(), movedBodies.end(), [&](const auto &b) {
+        return std::get<0>(b) == c.file && std::get<1>(b) <= c.at && c.at < std::get<2>(b);
+      });
+      bool nested = c.form == 1 && std::any_of(f.calls.begin(), f.calls.end(), [&](const CallSite *o) {
+                      return o != cp && o->file == c.file && o->at >= c.objBegin && o->at < c.objEnd;
+                    });
+      if (!c.written || inMoved || nested) {
+        blocker("macro",
+                "The call at " + where(c.path, c.line) +
+                    (inMoved ? " is in the body defined in the class; move the definition out of the class first."
+                             : " cannot be rewritten as written; change it by hand."),
+                c.path);
+        continue;
+      }
+      const std::string &text = textOf(c.file, c.path);
+      std::vector<Change> &out = changes[c.file];
+      bool inTarget = std::any_of(f.decls.begin(), f.decls.end(), [&](const FnDecl *d) {
+        return d->definition && d->file == c.file && d->bodyBegin <= c.at && c.at < d->bodyEnd;
+      });
+      std::string obj;
+      if (c.form == 1) {
+        std::string ot = text.substr(c.objBegin, c.objEnd - c.objBegin);
+        if (R.isStatic) {
+          if (c.objSideEffects)
+            warning("sideEffects",
+                    "The call at " + where(c.path, c.line) + " is made through '" + ot +
+                        "', which has side effects and is no longer evaluated.",
+                    c.path);
+        } else if (squeeze(ot) == "this") {
+          obj = inTarget ? self : "*this";
+        } else {
+          obj = c.arrow ? "*" + ot : ot;
+        }
+        out.push_back({c.objBegin, c.at - c.objBegin, ""});
+      } else {
+        if (auto q = qualifierBefore(text, c.at, R.cls))
+          out.push_back({*q, c.at - *q, ""});
+        if (c.form == 2 && !R.isStatic)
+          obj = inTarget ? self : "*this";
+      }
+      if (!obj.empty()) {
+        unsigned lp = c.at + static_cast<unsigned>(f.name.size());
+        while (lp < text.size() && std::isspace(static_cast<unsigned char>(text[lp])))
+          ++lp;
+        if (lp >= text.size() || text[lp] != '(') {
+          blocker("macro", "The call at " + where(c.path, c.line) + " cannot be rewritten as written.", c.path);
+          continue;
+        }
+        out.push_back({lp + 1, 0, obj + (c.args.empty() ? "" : ", ")});
+      }
+      continue;
+    }
     const size_t w = c.args.size();
     struct Value {
       std::string text;
@@ -1646,6 +2086,7 @@ llvm::Expected<json::Value> planSignature(Engine &engine, const json::Object &pa
 
   // The planned texts, and the edits as planRename gives them.
   json::Array edits;
+  std::set<std::pair<std::string, unsigned>> inserted; // declarations the change writes, where their names are
   std::vector<Overlay> after = s->overlays;
   std::map<std::string, std::vector<Change>> sorted;
   for (auto &[key, cs] : changes) {
@@ -1667,6 +2108,8 @@ llvm::Expected<json::Value> planSignature(Engine &engine, const json::Object &pa
     size_t at = 0;
     for (const Change &c : cs) {
       out.append(text, at, c.offset - at);
+      if (c.nameIn >= 0)
+        inserted.insert({key, static_cast<unsigned>(out.size() + static_cast<size_t>(c.nameIn))});
       out += c.text;
       at = c.offset + c.length;
       edits.push_back(json::Object{{"path", paths[key]},
@@ -1701,7 +2144,7 @@ llvm::Expected<json::Value> planSignature(Engine &engine, const json::Object &pa
   std::map<std::string, std::map<unsigned, std::string>> expected;
   std::map<std::string, std::map<unsigned, std::string>> context; // file → offset → function
   for (const FnDecl *d : f.decls) {
-    if (!d->definition || !sorted.count(d->file))
+    if (!d->definition || !sorted.count(d->file) || moved.count({d->file, d->nameAt}))
       continue;
     for (const auto &[o, key] : d->bindings) {
       std::string k = key;
@@ -1719,9 +2162,10 @@ llvm::Expected<json::Value> planSignature(Engine &engine, const json::Object &pa
   }
 
   // Parse every candidate again in every configuration.
-  Places declsAfter;
+  Places declsAfter = inserted;
   for (const FnDecl *d : f.decls)
-    declsAfter.insert({d->file, shift(d->file, d->nameAt)});
+    if (!(toFree && d->first)) // the declaration in the class is gone
+      declsAfter.insert({d->file, shift(d->file, d->nameAt)});
   std::map<std::pair<std::string, unsigned>, const CallSite *> callAt;
   for (const CallSite *c : f.calls)
     callAt[{c->file, shift(c->file, c->at)}] = c;

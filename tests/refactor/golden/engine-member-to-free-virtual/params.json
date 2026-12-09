@@ -1,0 +1,13 @@
+{
+  "refactoring": "engine.changeSignature",
+  "file": "main.cpp",
+  "cursor": "sides()",
+  "signature": {
+    "toFree": true
+  },
+  "expectError": "virtual",
+  "apply": false,
+  "note": "Negative: a virtual function cannot become free.",
+  "standards": ["c++17"],
+  "clangd": 22
+}
