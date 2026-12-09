@@ -77,6 +77,7 @@ export const buildCommands: UiCommand[] = [
   { id: 'build.build', title: 'Build', category: 'Build', handler: () => runBuild('build') },
   { id: 'build.rebuild', title: 'Rebuild', category: 'Build', handler: () => runBuild('rebuild') },
   { id: 'build.clean', title: 'Clean', category: 'Build', handler: () => runBuild('clean') },
+  { id: 'build.test', title: 'Build and Run Tests (CTest)', category: 'Build', handler: () => runBuild('test') },
   { id: 'build.buildFile', title: 'Build Current File Only', category: 'Build', handler: () => runBuild('buildFile') },
   { id: 'build.cancel', title: 'Stop Build', category: 'Build', handler: () => cancelBuild() },
   {

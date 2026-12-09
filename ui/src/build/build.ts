@@ -140,6 +140,7 @@ const TITLES: Record<BuildAction, string> = {
   rebuild: 'Rebuild',
   clean: 'Clean',
   buildFile: 'Build file',
+  test: 'Build and test',
 };
 
 /** Run a build action; resolves with the summary (or null if it could not start). */

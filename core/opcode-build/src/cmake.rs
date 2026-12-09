@@ -244,6 +244,63 @@ pub fn build_args(build_dir: &Path, targets: &[String], clean_first: bool) -> Ve
     a
 }
 
+/// Where `ctest` writes its JUnit report for the build folder.
+pub fn ctest_report(build_dir: &Path) -> PathBuf {
+    build_dir.join("opcode-ctest.xml")
+}
+
+/// `ctest` for the configured build folder, with a JUnit report (CMake
+/// 3.21+). A project without tests passes.
+pub fn ctest_args(build_dir: &Path, config: &str) -> Vec<String> {
+    vec![
+        "--test-dir".into(),
+        build_dir.display().to_string(),
+        "-C".into(),
+        config.into(),
+        "--output-on-failure".into(),
+        "--no-tests=ignore".into(),
+        "--output-junit".into(),
+        ctest_report(build_dir).display().to_string(),
+    ]
+}
+
+/// The outcome of a `ctest` run.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TestResults {
+    pub total: usize,
+    /// Names of the tests that failed (or did not run).
+    pub failed: Vec<String>,
+}
+
+/// Read `ctest`'s JUnit report: every `<testcase>` with its `status`
+/// (`run` passed; `fail` or `notrun` did not).
+pub fn parse_junit(xml: &str) -> TestResults {
+    let attr = |tag: &str, name: &str| -> Option<String> {
+        let key = format!(" {name}=\"");
+        let start = tag.find(&key)? + key.len();
+        let len = tag[start..].find('"')?;
+        Some(
+            tag[start..start + len]
+                .replace("&quot;", "\"")
+                .replace("&apos;", "'")
+                .replace("&lt;", "<")
+                .replace("&gt;", ">")
+                .replace("&amp;", "&"),
+        )
+    };
+    let mut r = TestResults::default();
+    for chunk in xml.split("<testcase").skip(1) {
+        let tag = &chunk[..chunk.find('>').unwrap_or(chunk.len())];
+        r.total += 1;
+        let status = attr(tag, "status").unwrap_or_default();
+        if status != "run" {
+            r.failed.push(attr(tag, "name").unwrap_or_default());
+        }
+    }
+    r
+}
+
 pub fn clean_args(build_dir: &Path) -> Vec<String> {
     vec![
         "--build".into(),
@@ -487,6 +544,34 @@ pub fn publish_compile_commands(root: &Path, build_dir: &Path) -> std::io::Resul
 mod tests {
     use super::*;
     use opcode_toolchain::env::{Environment, Subsystem};
+
+    #[test]
+    fn reads_ctest_junit_reports() {
+        let xml = r#"<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="Linux-c++" tests="3" failures="1" disabled="0" skipped="1" hostname="" time="0" timestamp="2026-12-09T10:00:00">
+	<testcase name="adds" classname="adds" time="0.01" status="run">
+		<system-out>ok</system-out>
+	</testcase>
+	<testcase name="a &amp; b" classname="ab" time="0.02" status="fail">
+		<failure message="Failed"/>
+	</testcase>
+	<testcase name="missing" classname="missing" time="0" status="notrun">
+		<skipped message="Unable to find executable"/>
+	</testcase>
+</testsuite>
+"#;
+        let r = parse_junit(xml);
+        assert_eq!(r.total, 3);
+        assert_eq!(r.failed, vec!["a & b".to_string(), "missing".to_string()]);
+        assert_eq!(
+            parse_junit(r#"<testsuite tests="0"></testsuite>"#),
+            TestResults::default()
+        );
+        let a = ctest_args(Path::new("C:/p/build/Debug"), "Debug");
+        assert_eq!(a[0], "--test-dir");
+        assert!(a.contains(&"--no-tests=ignore".to_string()));
+        assert!(a.last().unwrap().ends_with("opcode-ctest.xml"));
+    }
     use opcode_toolchain::store::{ConfigStatus, Preferences, ToolEntry};
 
     fn cfg() -> ToolchainConfig {
