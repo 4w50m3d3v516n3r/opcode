@@ -33,6 +33,8 @@
   whole hierarchy and every call follow; a new parameter gets its default,
   a value or a TODO marker at the calls. It refuses when a call is in a
   macro, the function's address is taken, or a removed parameter is used.
+- **Introduce Parameter Object…**: the chosen parameters become a struct
+  that every call builds; the bodies read its members.
 - After applying, a rename, an extract function or a move builds the
   project and offers **Roll back** when it adds an error or breaks a test.
   Before changing five files or more in a git working tree with uncommitted

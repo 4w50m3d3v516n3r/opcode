@@ -60,6 +60,7 @@ async function keys(d, ...seq) {
   await d.cmd('DELETE', '/actions');
 }
 const TAB = '\uE004';
+const SPACE = '\uE00D';
 
 describe('R2 change signature', {
   skip: (!CLANGD || !existsSync(ENGINE)) && 'clangd or opcode-refactord missing',
@@ -199,5 +200,47 @@ describe('R2 change signature', {
     assert.ok(notes.includes('partial'), `notes: ${notes}`);
     await (await d.waitFor('[data-action="cancel"]')).click();
     assert.equal(disk('src/main.cpp'), FILES['src/main.cpp'], 'nothing was applied');
+  });
+
+  it('Introduce Parameter Object, by keyboard: both parameters into a struct, applied and undone', async () => {
+    await open('src/main.cpp', 'scale(2');
+    await d.fire('refactor.introduceParameterObject');
+    await d.waitFor('.sig-dialog', { timeout: 60000 });
+    const state = () =>
+      d.execute(() => ({
+        title: document.querySelector('.sig-title')?.textContent,
+        preview: document.querySelector('.sig-preview')?.textContent,
+        error: document.querySelector('.sig-error')?.textContent,
+      }));
+    await waitUntil(async () => (await d.execute(() => document.activeElement?.type)) === 'checkbox', {
+      message: 'the first parameter is not focused',
+    });
+    assert.equal((await state()).error, 'Choose the parameters that go into the struct.');
+    await keys(d, SPACE, TAB, SPACE); // value and factor
+    const s = await state();
+    assert.equal(s.title, 'Introduce Parameter Object: scale');
+    assert.equal(s.preview, 'struct ScaleArgs { int value; int factor; };\nint scale(const ScaleArgs &args)');
+    assert.equal(s.error, '');
+    await keys(d, Keys.Enter);
+    await d.waitFor('.rf-preview .rf-name', { timeout: 60000 });
+    assert.match(
+      await d.execute(() => document.querySelector('.rf-name')?.textContent),
+      /parameter object 'ScaleArgs'/,
+    );
+    await (await d.waitFor('[data-action="apply"]:not([disabled])', { timeout: 30000 })).click();
+    await waitUntil(() => disk('src/geometry.h').includes('int scale(const ScaleArgs &args);'), {
+      message: 'the header was not changed',
+    });
+    assert.match(disk('src/geometry.h'), /struct ScaleArgs \{\n {2}int value;\n {2}int factor;\n\};/);
+    await waitUntil(async () => (await shown('src/main.cpp')).includes('scale(ScaleArgs{2, 3})'), {
+      message: 'the calls do not build the struct',
+    });
+    await waitUntil(async () => (await shown('src/geometry.cpp')).includes('return args.value * args.factor;'), {
+      message: 'the body does not read the struct',
+    });
+    await d.run('refactor.undo');
+    await waitUntil(() => disk('src/geometry.h') === FILES['src/geometry.h'], {
+      message: 'undo did not restore the header',
+    });
   });
 });

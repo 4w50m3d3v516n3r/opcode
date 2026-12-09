@@ -906,7 +906,13 @@ pub async fn refactor_change_signature(
     let plan = s.plan_workspace_edit(
         PlanRequest {
             kind: "signature".into(),
-            title: format!("Change the signature of '{}'", answer.symbol.name),
+            title: match signature["parameterObject"]["type"].as_str() {
+                Some(t) => format!(
+                    "Introduce parameter object '{t}' for '{}'",
+                    answer.symbol.name
+                ),
+                None => format!("Change the signature of '{}'", answer.symbol.name),
+            },
             source: Source::Engine,
             params: json!({"signature": signature, "parsed": answer.parses.len()}),
             steps: vec![],

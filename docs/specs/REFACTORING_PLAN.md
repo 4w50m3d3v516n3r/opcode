@@ -144,9 +144,9 @@ budgets of spec §6 measured on a large project.
    choice (its default, a literal, or a flagged `/* TODO */` marker). Calls
    the engine cannot rewrite (macro bodies, the function's address taken,
    dependent calls in templates) are listed. A dialog edits the signature;
-   the preview follows.
+   the preview follows (done: 27 golden cases, E2E in tests/e2e/r2.test.mjs).
 2. **Introduce parameter object** (ADR-023): a struct from selected
-   parameters, built on change signature.
+   parameters, built on change signature (done: 6 golden cases, E2E).
 3. **Make static / make const** (ADR-024), only when proven: a member
    function that uses no `this` becomes `static`; one that writes no member
    and calls only const members becomes `const`. **Member ↔ free function**.

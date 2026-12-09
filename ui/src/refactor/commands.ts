@@ -27,6 +27,7 @@ import {
   deleteAt,
   extractAt,
   inlineAt,
+  introduceParameterObjectAt,
   type LspCodeAction,
   moveDefinitionAt,
   moveToFileAt,
@@ -228,8 +229,9 @@ async function moveToNamespace(): Promise<void> {
   }
 }
 
-/** Change the signature of the function at the cursor (ADR-023). */
-async function changeSignature(): Promise<void> {
+/** Change the signature of the function at the cursor (ADR-023), or put
+ * some of its parameters into a struct. */
+async function changeSignature(object = false): Promise<void> {
   const h = here();
   if (!h) return;
   const pos = h.ed.getPosition();
@@ -241,7 +243,8 @@ async function changeSignature(): Promise<void> {
     return;
   }
   try {
-    await changeSignatureAt(h.doc, { line: pos.lineNumber - 1, character: pos.column - 1 }, word);
+    const at = { line: pos.lineNumber - 1, character: pos.column - 1 };
+    await (object ? introduceParameterObjectAt : changeSignatureAt)(h.doc, at, word);
   } catch (e) {
     fail(e);
   }
@@ -390,6 +393,12 @@ export const refactorCommands: UiCommand[] = [
     title: 'Change Signature…',
     category: 'Refactor',
     handler: () => changeSignature(),
+  },
+  {
+    id: 'refactor.introduceParameterObject',
+    title: 'Introduce Parameter Object…',
+    category: 'Refactor',
+    handler: () => changeSignature(true),
   },
   {
     id: 'refactor.createMatching',

@@ -30,14 +30,16 @@ import {
   type Applied,
   type Buffer,
   type Note,
+  type ParameterObjectSpec,
   type PlanRequest,
   type RefactorPlan,
   type RenameOptions,
   type RenameRequest,
   refactorApi,
   type SignatureDescription,
+  type SignatureSpec,
 } from './api.ts';
-import { openSignatureDialog } from './signature.ts';
+import { openParameterObjectDialog, openSignatureDialog } from './signature.ts';
 import { newFailures } from './verify.ts';
 
 export const PREVIEW_PANEL = 'refactor-preview';
@@ -799,20 +801,36 @@ export async function moveToNamespaceAt(
  * ADR-023): describe it, let the user edit it in the dialog, then show the
  * plan in the preview (never applied at once). */
 export async function changeSignatureAt(doc: Doc, position: LspPosition, name: string): Promise<void> {
-  const reading = startTask({ title: 'Change signature', message: `Reading the signature of ${name}…` });
+  await signatureAt(doc, position, name, 'Change signature', openSignatureDialog);
+}
+
+/** Introduce a parameter object for the function at `position` (ADR-023):
+ * the chosen parameters become a struct; always shown in the preview. */
+export async function introduceParameterObjectAt(doc: Doc, position: LspPosition, name: string): Promise<void> {
+  await signatureAt(doc, position, name, 'Introduce parameter object', openParameterObjectDialog);
+}
+
+async function signatureAt(
+  doc: Doc,
+  position: LspPosition,
+  name: string,
+  title: string,
+  dialog: (d: SignatureDescription) => Promise<SignatureSpec | ParameterObjectSpec | undefined>,
+): Promise<void> {
+  const reading = startTask({ title, message: `Reading the signature of ${name}…` });
   let description: SignatureDescription;
   try {
     description = await refactorApi.describeSignature(doc.path, position, name, buffersFor());
     reading.finish('done');
   } catch (e) {
     reading.finish('failed', message(e));
-    if (message(e) === 'no-engine') throw new Error('Changing a signature needs the refactoring engine.');
+    if (message(e) === 'no-engine') throw new Error(`${title} needs the refactoring engine.`);
     throw e;
   }
-  const spec = await openSignatureDialog(description);
+  const spec = await dialog(description);
   if (!spec) return;
   const task = startTask({
-    title: 'Change signature',
+    title,
     message: `Changing ${description.calls} call${description.calls === 1 ? '' : 's'}…`,
   });
   let plan: RefactorPlan;

@@ -232,6 +232,11 @@ them is found too:
 | **Move to Namespace…**            |               | The declarations of a function or class are wrapped in a namespace, and its uses are qualified.                                                                                                                                                                 |
 | **Create Matching Header/Source** |               | For a source: a header that declares its functions. For a header: a source that gets the bodies of its inline functions.                                                                                                                                        |
 
+**Introduce Parameter Object…** puts the parameters you tick into a new
+struct, declared before the function (or its class), with their defaults
+as member initializers; the function takes the struct where the first of
+them was, and every call builds it: `scale(ScaleArgs{2, 3})`.
+
 In the Change Signature dialog, Tab moves between fields, Alt+Up and
 Alt+Down move the current parameter, Alt+A adds one, Alt+R removes it,
 Enter opens the preview and Escape cancels. The line under the table shows

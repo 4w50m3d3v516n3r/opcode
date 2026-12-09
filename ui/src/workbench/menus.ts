@@ -188,6 +188,7 @@ export const MENUS: Menu[] = [
           cmd('Extract Func&tion…', 'refactor.extractFunction', { enabled: hasDoc, key: 'ctrl+r ctrl+m' }),
           cmd('&Inline', 'refactor.inline', { enabled: hasDoc, key: 'ctrl+r ctrl+i' }),
           cmd('Change Si&gnature…', 'refactor.changeSignature', { enabled: hasDoc, key: 'ctrl+r ctrl+s' }),
+          cmd('Introduce Parameter O&bject…', 'refactor.introduceParameterObject', { enabled: hasDoc }),
           cmd('Move Definition to &Source', 'refactor.moveToSource', { enabled: hasDoc }),
           cmd('Move Definition to &Header', 'refactor.moveToHeader', { enabled: hasDoc }),
           cmd('Move to &File…', 'refactor.moveToFile', { enabled: hasDoc }),

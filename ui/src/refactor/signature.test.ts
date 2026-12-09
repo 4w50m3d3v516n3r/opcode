@@ -1,6 +1,17 @@
 import { describe, expect, it } from 'vitest';
 import type { SignatureDescription } from './api.ts';
-import { changed, compose, draftOf, preview, specOf, validate } from './signature.ts';
+import {
+  changed,
+  compose,
+  draftOf,
+  objectDraftOf,
+  objectPreview,
+  objectSpec,
+  preview,
+  specOf,
+  validate,
+  validateObject,
+} from './signature.ts';
 
 const scale: SignatureDescription = {
   name: 'scale',
@@ -88,5 +99,43 @@ describe('change signature dialog', () => {
     expect(compose('char *', 's')).toBe('char *s');
     expect(compose('char*', 's')).toBe('char* s');
     expect(compose('const std::string &', 'text')).toBe('const std::string &text');
+  });
+});
+
+describe('introduce parameter object dialog', () => {
+  const label: SignatureDescription = {
+    ...scale,
+    name: 'label',
+    qualifiedName: 'geo::label',
+    parameters: [
+      { name: 'text', type: 'const char *', default: '' },
+      { name: 'x', type: 'int', default: '' },
+      { name: 'y', type: 'int', default: '' },
+      { name: 'size', type: 'int', default: '12' },
+    ],
+  };
+
+  it('needs a member, names, and no clash with a parameter that stays', () => {
+    const d = objectDraftOf(label);
+    expect(d.type).toBe('LabelArgs');
+    expect(validateObject(label, d)).toBe('Choose the parameters that go into the struct.');
+    d.members = [false, true, true, true];
+    expect(validateObject(label, d)).toBeNull();
+    d.name = 'text';
+    expect(validateObject(label, d)).toBe("'label' already has a parameter named 'text'.");
+    d.name = 'at';
+    d.type = 'Label Place';
+    expect(validateObject(label, d)).toBe("'Label Place' is not a name for the struct.");
+  });
+
+  it('previews the struct and the signature, and asks the engine by index', () => {
+    const d = { members: [false, true, true, true], type: 'LabelPlace', name: 'at' };
+    expect(objectPreview(label, d)).toEqual({
+      struct: 'struct LabelPlace { int x; int y; int size = 12; };',
+      signature: 'int label(const char *text, const LabelPlace &at)',
+    });
+    expect(objectSpec(d)).toEqual({ parameterObject: { type: 'LabelPlace', name: 'at', members: [1, 2, 3] } });
+    const c = { ...label, language: 'c' as const };
+    expect(objectPreview(c, d).signature).toBe('int label(const char *text, struct LabelPlace at)');
   });
 });

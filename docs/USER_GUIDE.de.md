@@ -257,6 +257,11 @@ gefunden:
   Überschreibungen und Aufrufe folgen; die Vorschau öffnet sich immer.
   Tastatur: Tab wechselt das Feld, Alt+Auf/Ab verschiebt den Parameter,
   Alt+A fügt einen hinzu, Alt+R entfernt ihn, Enter zeigt die Vorschau.
+- **Introduce Parameter Object…**: die angekreuzten Parameter kommen in
+  eine neue Struktur, die vor der Funktion (oder ihrer Klasse) deklariert
+  wird, ihre Defaults als Initialisierer der Member; die Funktion nimmt die
+  Struktur an der Stelle des ersten, und jeder Aufruf baut sie:
+  `scale(ScaleArgs{2, 3})`.
 - **Move Definition to Source**: eine im Header definierte Funktion bekommt
   ihren Rumpf in der passenden Quelldatei (die bei Bedarf angelegt wird);
   der Header behält die Deklaration.

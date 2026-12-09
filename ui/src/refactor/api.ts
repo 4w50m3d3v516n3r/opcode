@@ -135,6 +135,12 @@ export interface SignatureSpec {
   nodiscard?: boolean;
 }
 
+/** Introduce parameter object: signature/plan with the chosen parameters
+ * (old indices) in a new struct `type`, passed as `name`. */
+export interface ParameterObjectSpec {
+  parameterObject: { type: string; name: string; members: number[] };
+}
+
 export const refactorApi = {
   plan: (request: PlanRequest, edit: unknown, buffers: Buffer[]) =>
     invoke<RefactorPlan>('refactor_plan', { request, edit, buffers }),
@@ -160,8 +166,13 @@ export const refactorApi = {
   /** The signature of the function at `position` (ADR-023); rejects with 'no-engine' or the reason. */
   describeSignature: (file: string, position: LspPosition, name: string, buffers: Buffer[]) =>
     invoke<SignatureDescription>('refactor_describe_signature', { file, position, name, buffers }),
-  changeSignature: (file: string, position: LspPosition, name: string, signature: SignatureSpec, buffers: Buffer[]) =>
-    invoke<RefactorPlan>('refactor_change_signature', { file, position, name, signature, buffers }),
+  changeSignature: (
+    file: string,
+    position: LspPosition,
+    name: string,
+    signature: SignatureSpec | ParameterObjectSpec,
+    buffers: Buffer[],
+  ) => invoke<RefactorPlan>('refactor_change_signature', { file, position, name, signature, buffers }),
   moveToNamespace: (file: string, position: LspPosition, name: string, namespace: string, buffers: Buffer[]) =>
     invoke<RefactorPlan>('refactor_move_to_namespace', { file, position, name, namespace, buffers }),
   createMatching: (file: string, buffers: Buffer[]) =>

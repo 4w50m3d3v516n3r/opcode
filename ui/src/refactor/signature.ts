@@ -1,7 +1,7 @@
 /** Change Signature (ADR-023): the dialog's rows, their checks, the
  * signature they make, and the dialog session. */
 import { createSignal } from 'solid-js';
-import type { SignatureDescription, SignatureSpec } from './api.ts';
+import type { ParameterObjectSpec, SignatureDescription, SignatureSpec } from './api.ts';
 
 export interface Row {
   /** The old parameter's index; absent for a new one. */
@@ -149,6 +149,92 @@ export function openSignatureDialog(description: SignatureDescription): Promise<
       description,
       resolve: (spec) => {
         setSession(null);
+        resolve(spec);
+      },
+    });
+  });
+}
+
+/** Introduce Parameter Object (ADR-023): which parameters go into the
+ * struct, its name, and the new parameter's name. */
+export interface ObjectDraft {
+  members: boolean[];
+  type: string;
+  name: string;
+}
+
+export function objectDraftOf(d: SignatureDescription): ObjectDraft {
+  const base = d.name.charAt(0).toUpperCase() + d.name.slice(1);
+  return { members: d.parameters.map(() => false), type: `${base}Args`, name: 'args' };
+}
+
+/** What is wrong with the draft, or null. */
+export function validateObject(d: SignatureDescription, draft: ObjectDraft): string | null {
+  const chosen = d.parameters.filter((_, i) => draft.members[i]);
+  if (!chosen.length) return 'Choose the parameters that go into the struct.';
+  const unnamed = chosen.find((p) => !p.name);
+  if (unnamed) return 'A parameter without a name cannot go into the struct; name it first.';
+  if (!IDENT.test(draft.type.trim())) return `'${draft.type.trim()}' is not a name for the struct.`;
+  const name = draft.name.trim();
+  if (!IDENT.test(name)) return `'${name}' is not a parameter name.`;
+  if (d.parameters.some((p, i) => !draft.members[i] && p.name === name))
+    return `'${d.name}' already has a parameter named '${name}'.`;
+  return null;
+}
+
+/** The struct and the signature as they will read (by const reference in
+ * C++; the engine passes it by value when a body changes a member). */
+export function objectPreview(d: SignatureDescription, draft: ObjectDraft): { struct: string; signature: string } {
+  const type = draft.type.trim();
+  const ref = d.language === 'c' ? `struct ${type}` : type;
+  const members = d.parameters
+    .filter((_, i) => draft.members[i])
+    .map((p) => `${compose(p.type, p.name)}${p.default && d.language !== 'c' ? ` = ${p.default}` : ''};`);
+  const params: string[] = [];
+  let placed = false;
+  d.parameters.forEach((p, i) => {
+    if (!draft.members[i]) {
+      params.push(compose(p.type, p.name) + (p.default ? ` = ${p.default}` : ''));
+    } else if (!placed) {
+      placed = true;
+      params.push(compose(d.language === 'c' ? ref : `const ${ref} &`, draft.name.trim()));
+    }
+  });
+  if (d.variadic) params.push('...');
+  return {
+    struct: `struct ${type} { ${members.join(' ')} };`,
+    signature: `${d.returnType} ${d.name}(${params.join(', ')})`,
+  };
+}
+
+/** The request for signature/plan. */
+export function objectSpec(draft: ObjectDraft): ParameterObjectSpec {
+  return {
+    parameterObject: {
+      type: draft.type.trim(),
+      name: draft.name.trim(),
+      members: draft.members.flatMap((on, i) => (on ? [i] : [])),
+    },
+  };
+}
+
+export interface ObjectSession {
+  description: SignatureDescription;
+  resolve: (spec: ParameterObjectSpec | undefined) => void;
+}
+
+const [objectSession, setObjectSession] = createSignal<ObjectSession | null>(null);
+export const parameterObjectSession = objectSession;
+
+/** Show the Introduce Parameter Object dialog; the request, or undefined
+ * when cancelled. */
+export function openParameterObjectDialog(description: SignatureDescription): Promise<ParameterObjectSpec | undefined> {
+  objectSession()?.resolve(undefined);
+  return new Promise((resolve) => {
+    setObjectSession({
+      description,
+      resolve: (spec) => {
+        setObjectSession(null);
         resolve(spec);
       },
     });

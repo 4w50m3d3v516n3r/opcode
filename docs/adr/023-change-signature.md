@@ -99,6 +99,23 @@ that mention the name, capped at the search limit with a `partialSearch`
 warning); the plan is atomic, so unchecking a call site in the preview
 makes it Unsafe.
 
+**Parameter object, as built:** `signature/plan` takes
+`parameterObject: {type, name, members}` in place of `parameters`. The
+struct goes at namespace scope before the first declaration of the
+hierarchy's root, before its outermost class when it is a member, and
+before the comment that documents it; its members are typed as written
+there and named as in the definition. The new parameter is a `const &`
+unless a body changes a member (clang's `ExprMutationAnalyzer`): then it is
+passed by value, like the parameters were. Calls write `S{...}`, qualified
+with the struct's namespace outside it; arguments the call left to their
+defaults are left out, so the member initializers apply. A declaration
+already named like the struct in its namespace, an enclosing or nested one,
+or in a class is a `clash` blocker; a local named like the new parameter is
+caught by the binding check. Known limits, refused by the compile check
+with the compiler's message: parameter types or defaults that name
+something of the member function's class (the struct is outside it), and
+arguments that narrow (braced initialization forbids it).
+
 ## Consequences
 
 - One missed call breaks the build; the parse check of every candidate unit
