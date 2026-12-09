@@ -1,0 +1,15 @@
+{
+  "refactoring": "engine.changeSignature",
+  "file": "main.cpp",
+  "cursor": "label(\"a\"",
+  "signature": {
+    "parameterObject": {
+      "type": "LabelPlace",
+      "name": "at",
+      "members": [1, 2, 3]
+    }
+  },
+  "standards": ["c++17"],
+  "note": "Introduce parameter object: x, y and size become struct LabelPlace in namespace geo, before the documented declaration; size keeps its default as a member initializer. The body reads at.x; calls pass geo::LabelPlace{...} (LabelPlace{...} inside geo), omitting the defaulted size where the call did.",
+  "clangd": 22
+}

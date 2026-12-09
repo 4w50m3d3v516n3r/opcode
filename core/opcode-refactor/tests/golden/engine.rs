@@ -735,6 +735,10 @@ async fn signature_back(
     none: &BTreeMap<String, String>,
 ) -> Result<(), String> {
     let sig = p.signature.as_ref().ok_or("signature is required")?;
+    if sig.get("parameterObject").is_some() {
+        // Its inverse, inlining the parameter object, is not a refactoring.
+        return Ok(());
+    }
     let forward = sig["parameters"]
         .as_array()
         .ok_or("signature.parameters is required")?;

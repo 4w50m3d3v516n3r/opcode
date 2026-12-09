@@ -1,0 +1,15 @@
+{
+  "refactoring": "engine.changeSignature",
+  "file": "main.cpp",
+  "cursor": "draw(1",
+  "signature": {
+    "parameterObject": {
+      "type": "Point",
+      "name": "at",
+      "members": [0, 1]
+    }
+  },
+  "standards": ["c++17"],
+  "note": "A virtual function: the struct goes before the class of the root, Shape; both declarations, the override's definition and the calls through the base and the derived class change.",
+  "clangd": 22
+}

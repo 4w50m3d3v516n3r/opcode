@@ -5,8 +5,10 @@
 
 #include <clang/AST/Attr.h>
 #include <clang/AST/ExprCXX.h>
+#include <clang/AST/RawCommentList.h>
 #include <clang/AST/RecursiveASTVisitor.h>
 #include <clang/AST/TypeLoc.h>
+#include <clang/Analysis/Analyses/ExprMutationAnalyzer.h>
 #include <clang/Frontend/CompilerInstance.h>
 #include <clang/Lex/Lexer.h>
 #include <clang/Lex/PPCallbacks.h>
@@ -73,6 +75,7 @@ struct ParamInfo {
   unsigned beforeDefault = 0;   // the end of the part without " = default"
   unsigned nameAt = 0;          // the name's offset (named parameters)
   bool hasDefault = false;      // written on this declaration
+  std::string decayed;          // the type after array and function decay, when it differs
 };
 
 /// One declaration or definition of a function, as written.
@@ -101,6 +104,12 @@ struct FnDecl {
   std::vector<bool> usedInMacro;
   std::map<unsigned, std::string> bindings; // body: offset → what the name refers to
   std::vector<unsigned> throws;
+  // For a parameter object (ADR-023): the enclosing namespace, where a struct
+  // goes before this declaration (or its outermost class), and which
+  // parameters the body changes.
+  std::string ns, indent;
+  unsigned topBegin = 0;
+  std::vector<bool> mutated;
 };
 
 struct Arg {
@@ -111,6 +120,7 @@ struct Arg {
 
 struct CallSite {
   std::string usr, file, path, macro;
+  std::string ns; // the namespace the call is in
   unsigned at = 0, rparen = 0, line = 0;
   bool inMacro = false, written = true;
   std::vector<Arg> args; // the written ones
@@ -123,6 +133,13 @@ struct Mention {
   std::vector<std::string> candidates; // a dependent call: what it may call
 };
 
+/// A declaration with the name of a new struct.
+struct Taken {
+  std::string ns, path;
+  unsigned line = 0;
+  bool member = false;
+};
+
 /// What one translation unit in one configuration says.
 struct Unit {
   std::string config, file;
@@ -133,6 +150,7 @@ struct Unit {
   std::vector<Mention> addresses, dependent;
   std::map<std::string, std::vector<std::pair<unsigned, unsigned>>> skipped;
   std::map<std::string, std::string> paths;
+  std::vector<Taken> taken;
   bool cxx = true;
   // At the cursor (the first parse).
   std::string target, targetName, refuse;
@@ -162,6 +180,19 @@ std::string refusal(const clang::FunctionDecl *f, const clang::SourceManager &sm
 }
 
 std::string trim(llvm::StringRef s) { return s.trim().str(); }
+
+/// The namespace `dc` is in, like `geo::detail` (anonymous ones left out:
+/// their names are visible outside).
+std::string nsOf(const clang::DeclContext *dc) {
+  std::vector<std::string> parts;
+  for (; dc; dc = dc->getParent())
+    if (const auto *n = llvm::dyn_cast<clang::NamespaceDecl>(dc); n && !n->isAnonymousNamespace())
+      parts.push_back(n->getName().str());
+  std::string out;
+  for (auto it = parts.rbegin(); it != parts.rend(); ++it)
+    out += (out.empty() ? "" : "::") + *it;
+  return out;
+}
 
 /// The keys of the names a body uses (offset → key): the function's
 /// parameters by index, its other locals by their declaration's offset,
@@ -222,13 +253,40 @@ struct BodyNames : clang::RecursiveASTVisitor<BodyNames> {
 
 class Visitor : public clang::RecursiveASTVisitor<Visitor> {
 public:
-  Visitor(clang::ASTContext &ctx, Unit &u, const std::string &name, std::optional<unsigned> cursor)
-      : ctx_(ctx), sm_(ctx.getSourceManager()), lo_(ctx.getLangOpts()), u_(u), name_(name), cursor_(cursor) {
+  Visitor(clang::ASTContext &ctx, Unit &u, const std::string &name, const std::string &avoid,
+          std::optional<unsigned> cursor)
+      : ctx_(ctx), sm_(ctx.getSourceManager()), lo_(ctx.getLangOpts()), u_(u), name_(name), avoid_(avoid),
+        cursor_(cursor) {
     if (auto entry = sm_.getFileEntryRefForID(sm_.getMainFileID())) {
       llvm::SmallString<256> path(entry->getName());
       sm_.getFileManager().makeAbsolutePath(path);
       main_ = fileKey(path);
     }
+  }
+
+  bool TraverseDecl(clang::Decl *d) {
+    auto *dc = llvm::dyn_cast_or_null<clang::DeclContext>(d);
+    if (dc)
+      contexts_.push_back(dc);
+    bool r = clang::RecursiveASTVisitor<Visitor>::TraverseDecl(d);
+    if (dc)
+      contexts_.pop_back();
+    return r;
+  }
+
+  // A declaration named like the new struct of a parameter object.
+  bool VisitNamedDecl(clang::NamedDecl *d) {
+    if (avoid_.empty() || d->isImplicit() || !d->getDeclName().isIdentifier() || d->getName() != avoid_ ||
+        sm_.isInSystemHeader(d->getLocation()))
+      return true;
+    Taken t;
+    t.member = d->getDeclContext()->isRecord();
+    t.ns = nsOf(d->getDeclContext());
+    auto w = placeOf(sm_, sm_.getFileLoc(d->getLocation()));
+    t.path = w ? w->path : "";
+    t.line = sm_.getPresumedLineNumber(sm_.getFileLoc(d->getLocation()));
+    u_.taken.push_back(std::move(t));
+    return true;
   }
 
   bool VisitFunctionDecl(clang::FunctionDecl *f) {
@@ -262,6 +320,7 @@ public:
       return true;
     CallSite cs;
     cs.usr = declUsr(f);
+    cs.ns = contexts_.empty() ? "" : nsOf(contexts_.back());
     auto w = placeOf(sm_, at);
     if (!w) {
       cs.inMacro = true;
@@ -396,6 +455,8 @@ private:
       d.noexceptSpec = fpt->isNothrow();
     d.uses.resize(f->getNumParams());
     d.usedInMacro.resize(f->getNumParams());
+    d.mutated.resize(f->getNumParams());
+    d.ns = nsOf(f->getDeclContext());
     clang::PrintingPolicy policy(lo_);
     d.returnType = f->getReturnType().getAsString(policy);
 
@@ -464,6 +525,8 @@ private:
           --k;
         pi.beforeDefault = k;
       }
+      if (p->getOriginalType() != p->getType())
+        pi.decayed = p->getType().getAsString(policy);
       if (!pi.name.empty() && pi.nameAt >= pi.begin && pi.nameAt + pi.name.size() == pi.beforeDefault)
         pi.type = trim(buf.substr(pi.begin, pi.nameAt - pi.begin));
       else if (pi.name.empty())
@@ -554,6 +617,34 @@ private:
     if (d.definition && f->getBody()) {
       BodyNames names(f, sm_, d.file, &d, d.bindings);
       names.TraverseStmt(f->getBody());
+      if (!avoid_.empty()) {
+        clang::ExprMutationAnalyzer mutations(*f->getBody(), ctx_);
+        for (unsigned i = 0; i < f->getNumParams(); ++i)
+          d.mutated[i] = mutations.isMutated(f->getParamDecl(i));
+      }
+    }
+    if (d.first && !avoid_.empty()) {
+      // A struct goes before the declaration, or before its outermost class,
+      // and before the comment that documents it.
+      const clang::Decl *top = f;
+      for (const clang::DeclContext *dc = f->getLexicalDeclContext(); dc && dc->isRecord();
+           dc = dc->getLexicalParent())
+        top = llvm::cast<clang::Decl>(dc);
+      clang::SourceLocation tb = top->getBeginLoc();
+      if (const clang::RawComment *rc = ctx_.getRawCommentForDeclNoCache(top);
+          rc && sm_.isBeforeInTranslationUnit(rc->getBeginLoc(), tb))
+        tb = rc->getBeginLoc();
+      if (auto b = placeOf(sm_, tb); b && b->file == d.file) {
+        unsigned k = b->offset;
+        while (k > 0 && buf[k - 1] != '\n')
+          --k;
+        llvm::StringRef lead = buf.substr(k, b->offset - k);
+        bool blank = lead.find_first_not_of(" \t") == llvm::StringRef::npos;
+        d.topBegin = blank ? k : b->offset;
+        d.indent = blank ? lead.str() : "";
+      } else {
+        d.topBegin = d.declBegin;
+      }
     }
     return d;
   }
@@ -562,9 +653,10 @@ private:
   const clang::SourceManager &sm_;
   const clang::LangOptions &lo_;
   Unit &u_;
-  std::string name_, main_;
+  std::string name_, avoid_, main_;
   std::optional<unsigned> cursor_;
   std::set<const clang::Expr *> called_;
+  std::vector<const clang::DeclContext *> contexts_;
 };
 
 class Skipped : public clang::PPCallbacks {
@@ -588,19 +680,19 @@ private:
 
 class Collect : public clang::ASTConsumer {
 public:
-  Collect(clang::CompilerInstance &ci, Unit &u, std::string name, std::optional<unsigned> cursor)
-      : u_(u), name_(std::move(name)), cursor_(cursor) {
+  Collect(clang::CompilerInstance &ci, Unit &u, std::string name, std::string avoid, std::optional<unsigned> cursor)
+      : u_(u), name_(std::move(name)), avoid_(std::move(avoid)), cursor_(cursor) {
     ci.getPreprocessor().addPPCallbacks(std::make_unique<Skipped>(u, ci.getSourceManager()));
   }
   void HandleTranslationUnit(clang::ASTContext &ctx) override {
     u_.cxx = ctx.getLangOpts().CPlusPlus;
-    Visitor v(ctx, u_, name_, cursor_);
+    Visitor v(ctx, u_, name_, avoid_, cursor_);
     v.TraverseDecl(ctx.getTranslationUnitDecl());
   }
 
 private:
   Unit &u_;
-  std::string name_;
+  std::string name_, avoid_;
   std::optional<unsigned> cursor_;
 };
 
@@ -677,6 +769,7 @@ struct Setup {
   std::string file;
   unsigned offset = 0;
   std::vector<std::string> files; // the cursor's file first
+  std::string avoid;              // a parameter object's struct name
 };
 
 llvm::Expected<Setup> setup(Engine &engine, const json::Object &params) {
@@ -687,6 +780,8 @@ llvm::Expected<Setup> setup(Engine &engine, const json::Object &params) {
     return llvm::createStringError("signature/* needs file and offset");
   s.offset = static_cast<unsigned>(*offset);
   s.overlays = parseOverlays(params);
+  if (const json::Object *po = params.getObject("parameterObject"))
+    s.avoid = trim(po->getString("type").value_or(""));
   auto tasks = tasksFor(engine, params, s.fallback);
   if (!tasks)
     return tasks.takeError();
@@ -715,7 +810,7 @@ std::vector<Unit> collect(const Setup &s, const std::vector<Overlay> &overlays, 
         u.config = t.config;
         u.file = f;
         u.errors = run(t, f, overlays, [&](clang::CompilerInstance &ci) {
-          return std::make_unique<Collect>(ci, u, name, std::nullopt);
+          return std::make_unique<Collect>(ci, u, name, s.avoid, std::nullopt);
         });
       },
       cancelled);
@@ -739,7 +834,7 @@ llvm::Expected<Found> find(const Setup &s, const std::atomic<bool> &cancelled) {
   Found r;
   Unit at;
   run(s.tasks.front(), s.file, s.overlays, [&](clang::CompilerInstance &ci) {
-    return std::make_unique<Collect>(ci, at, "", s.offset);
+    return std::make_unique<Collect>(ci, at, "", "", s.offset);
   });
   if (cancelled)
     return fail("cancelled");
@@ -810,6 +905,7 @@ struct NewParam {
   std::string name, type, def;
   bool hasDef = false;
   std::string valueKind = "default", valueText;
+  bool object = false; // the parameter object
 };
 
 struct Change {
@@ -952,14 +1048,97 @@ llvm::Expected<json::Value> planSignature(Engine &engine, const json::Object &pa
     return it != defaults.end() && i < it->second.size() ? it->second[i] : std::nullopt;
   };
 
-  // The new signature.
+  // The new signature: as given, or the old one with a parameter object in
+  // place of the chosen parameters (ADR-023).
   std::vector<NewParam> np;
+  struct Object {
+    std::string type, name, ns, indent;
+    std::vector<unsigned> members;
+    bool byValue = false;
+    const FnDecl *home = nullptr; // the struct goes before it
+  } obj;
+  const json::Object *po = params.getObject("parameterObject");
   const json::Array *list = params.getArray("parameters");
-  if (!list)
+  if (po) {
+    obj.type = trim(po->getString("type").value_or(""));
+    obj.name = trim(po->getString("name").value_or(""));
+    if (!isIdent(obj.type))
+      return fail("'" + obj.type + "' is not a name for the struct.");
+    if (!isIdent(obj.name))
+      return fail("'" + obj.name + "' is not a parameter name.");
+    std::set<unsigned> in;
+    if (const json::Array *ms = po->getArray("members"))
+      for (const json::Value &v : *ms) {
+        auto i = v.getAsInteger();
+        if (!i || *i < 0 || static_cast<size_t>(*i) >= n || !in.insert(static_cast<unsigned>(*i)).second)
+          return fail("a member index is out of range or given twice");
+      }
+    if (in.empty())
+      return fail("Choose the parameters that go into the struct.");
+    obj.members.assign(in.begin(), in.end());
+    bool allDefaults = f.cxx;
+    for (unsigned i : obj.members) {
+      if (R.params[i].name.empty())
+        return fail("Parameter " + std::to_string(i + 1) + " of '" + f.name + "' has no name; name it first.");
+      if (!oldDefault(R.usr, i))
+        allDefaults = false;
+    }
+    for (unsigned i = 0; i < n; ++i) {
+      if (in.count(i)) {
+        if (i == obj.members.front()) {
+          NewParam p;
+          p.name = obj.name;
+          p.object = true;
+          p.hasDef = allDefaults;
+          p.def = "{}";
+          np.push_back(std::move(p));
+        }
+        continue;
+      }
+      if (R.params[i].name == obj.name)
+        return fail("'" + f.name + "' already has a parameter named '" + obj.name + "'.");
+      NewParam p;
+      p.from = i;
+      p.name = R.params[i].name;
+      p.type = R.params[i].type;
+      if (auto d = oldDefault(R.usr, i)) {
+        p.def = *d;
+        p.hasDef = true;
+      }
+      np.push_back(std::move(p));
+    }
+    // Passed by const reference, unless a body changes a member (or in C).
+    obj.byValue = !f.cxx;
+    for (const FnDecl *d : f.decls)
+      for (unsigned i : obj.members)
+        if (i < d->mutated.size() && d->mutated[i])
+          obj.byValue = true;
+    // The struct goes before the first declaration of the hierarchy's root.
+    std::string root = R.usr;
+    for (size_t guard = 0; guard < f.component.size(); ++guard) {
+      std::string up;
+      for (const Unit &u : f.units)
+        for (const auto &[a, b] : u.edges)
+          if (a == root && f.component.count(b))
+            up = b;
+      if (up.empty())
+        break;
+      root = up;
+    }
+    for (const FnDecl *d : f.decls)
+      if (d->usr == root && d->first && !obj.home)
+        obj.home = d;
+    if (!obj.home)
+      obj.home = &R;
+    obj.ns = obj.home->ns;
+    obj.indent = obj.home->indent;
+  } else if (!list) {
     return fail("signature/plan needs parameters");
+  }
+  const json::Array none;
   std::set<unsigned> used;
   std::set<std::string> names;
-  for (const json::Value &v : *list) {
+  for (const json::Value &v : po ? none : *list) {
     const json::Object *o = v.getAsObject();
     if (!o)
       return fail("a parameter must be an object");
@@ -1029,6 +1208,9 @@ llvm::Expected<json::Value> planSignature(Engine &engine, const json::Object &pa
   for (size_t j = 0; j < m; ++j) {
     if (!np[j].from) {
       reordered = true;
+      if (np[j].object)
+        for (unsigned i : obj.members)
+          newIndex[i] = static_cast<int>(j); // its uses become `obj.member`
       continue;
     }
     unsigned i = *np[j].from;
@@ -1077,6 +1259,43 @@ llvm::Expected<json::Value> planSignature(Engine &engine, const json::Object &pa
       it = texts.emplace(key, fileText(s->overlays, path)).first;
     return it->second;
   };
+  // The struct's name as written in namespace `from`.
+  auto structRef = [&](const std::string &from) {
+    if (!f.cxx)
+      return "struct " + obj.type;
+    if (obj.ns.empty() || from == obj.ns || llvm::StringRef(from).starts_with(obj.ns + "::"))
+      return obj.type;
+    return obj.ns + "::" + obj.type;
+  };
+
+  if (po) {
+    // The struct: the members typed as declared where it goes, named as in
+    // the definition, with the defaults as member initializers.
+    const FnDecl &h = *obj.home;
+    paths[h.file] = h.path;
+    if (h.params.size() == n) {
+      std::string text = obj.indent + "struct " + obj.type + " {\n";
+      for (unsigned i : obj.members) {
+        const ParamInfo &p = h.params[i];
+        std::string type = p.decayed.empty() ? p.type : p.decayed;
+        auto def = f.cxx ? oldDefault(R.usr, i) : std::nullopt;
+        text += obj.indent + "  " + compose(type, R.params[i].name) + (def ? " = " + *def : "") + ";\n";
+      }
+      text += obj.indent + "};\n\n";
+      changes[h.file].push_back({h.topBegin, 0, text});
+    }
+    for (const Unit &u : f.units)
+      for (const Taken &t : u.taken) {
+        bool related = obj.ns.empty() || t.member || t.ns.empty() || t.ns == obj.ns ||
+                       llvm::StringRef(obj.ns).starts_with(t.ns + "::") ||
+                       llvm::StringRef(t.ns).starts_with(obj.ns + "::");
+        if (related)
+          blocker("clash",
+                  "A declaration named '" + obj.type + "' already exists (" + where(t.path, t.line) +
+                      "); choose another name for the struct.",
+                  t.path);
+      }
+  }
 
   for (const FnDecl *dp : f.decls) {
     const FnDecl &d = *dp;
@@ -1104,6 +1323,24 @@ llvm::Expected<json::Value> planSignature(Engine &engine, const json::Object &pa
     for (size_t j = 0; j < m; ++j) {
       const NewParam &q = np[j];
       std::optional<std::string> def = home ? newDefault(d.usr, j) : std::nullopt;
+      if (q.object) {
+        std::string ref = structRef(d.ns);
+        nows.push_back(compose(obj.byValue ? ref : "const " + ref + " &", q.name) + (def ? " = " + *def : ""));
+        // In the body, each member's uses read it from the object.
+        if (d.definition)
+          for (unsigned i : obj.members) {
+            const ParamInfo &p = d.params[i];
+            if (d.usedInMacro[i])
+              blocker("macro",
+                      "'" + p.name + "' is used through a macro in the body of '" + d.qualified + "' (" +
+                          where(d.path, d.line) + "); it cannot become '" + q.name + "." + R.params[i].name +
+                          "' there.",
+                      d.path);
+            for (unsigned u : d.uses[i])
+              out.push_back({u, static_cast<unsigned>(p.name.size()), q.name + "." + R.params[i].name});
+          }
+        continue;
+      }
       if (!q.from) {
         nows.push_back(compose(q.type, q.name) + (def ? " = " + *def : ""));
         continue;
@@ -1227,6 +1464,20 @@ llvm::Expected<json::Value> planSignature(Engine &engine, const json::Object &pa
           break;
         }
         values.push_back({*od, nd && *nd == *od});
+        continue;
+      }
+      if (q.object) {
+        // The arguments it takes; omitted ones keep their member initializers.
+        std::vector<std::string> parts;
+        for (unsigned i : obj.members)
+          if (i < w)
+            parts.push_back(c.args[i].text);
+        if (parts.empty() && q.hasDef)
+          values.push_back({"{}", true});
+        else if (f.cxx)
+          values.push_back({structRef(c.ns) + "{" + joined(parts) + "}", false});
+        else
+          values.push_back({"(" + structRef("") + "){" + joined(parts) + "}", false});
         continue;
       }
       if (q.valueKind == "literal")
