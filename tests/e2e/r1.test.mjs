@@ -387,6 +387,28 @@ describe('R1 engine rename', { skip: (!CLANGD || !existsSync(ENGINE)) && 'clangd
     });
   });
 
+  it('Ctrl+R Ctrl+I on a call inlines the function from another file; a macro still uses it, so it is kept', async () => {
+    await open('src/main.cpp', 'scale(5)');
+    await keys(d, `${CTRL}+r`, `${CTRL}+i`);
+    await d.waitFor('.rf-preview .rf-name', { timeout: 60000 });
+    const s = await previewState();
+    assert.match(s.title, /Inline 'scale'/);
+    assert.deepEqual(
+      s.files.map((f) => f.split(/[\\/]/).pop()),
+      ['main.cpp'],
+      JSON.stringify(s),
+    );
+    await (await d.waitFor('[data-action="apply"]:not([disabled])', { timeout: 30000 })).click();
+    await waitUntil(async () => (await shown('src/main.cpp')).includes('area(Rect{3, 4}), 5 * 10, TWICE(6)'), {
+      message: 'the call was not inlined',
+    });
+    assert.ok((await shown('src/shape.cpp')).includes('int scale(int v)'), 'the function is kept');
+    await d.run('refactor.undo');
+    await waitUntil(async () => (await shown('src/main.cpp')).includes('area(Rect{3, 4}), scale(5), TWICE(6)'), {
+      message: 'undo did not restore the call',
+    });
+  });
+
   it('Ctrl+R Ctrl+M extracts the selected return statement to a function; the call is returned', async () => {
     const statement = 'return 2 * area(r);';
     await open('src/main.cpp', statement, 0);
