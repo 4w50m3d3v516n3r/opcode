@@ -28,4 +28,19 @@ namespace opcode {
 llvm::Expected<llvm::json::Value> planExtractVariable(Engine &engine, const llvm::json::Object &params,
                                                       const std::atomic<bool> &cancelled);
 
+/// extract/function: `{file, offset, length, newName, configs?, driver?,
+/// overlays?}` → a `static` function before the enclosing one with the
+/// selected statements, and the call in their place. Locals the selection
+/// reads are parameters by value (const T & for classes), locals it may
+/// change are T & (T * in C, the uses rewritten to (*x)). One variable
+/// declared in the selection and used after it is returned. A `return` in
+/// the selection: at the end of the function the call is returned; in the
+/// middle, a void function returns bool (`if (f(...)) return;`), another
+/// std::optional (C++17). Fails with the reason for members (this),
+/// __func__, break/continue/case/goto leaving the selection, static locals,
+/// several variables used after it, templates and variadic arguments. Notes:
+/// `clash`, `compile` and `newError` as for extract/variable, `configs`.
+llvm::Expected<llvm::json::Value> planExtractFunction(Engine &engine, const llvm::json::Object &params,
+                                                      const std::atomic<bool> &cancelled);
+
 } // namespace opcode
