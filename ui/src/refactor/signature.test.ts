@@ -24,6 +24,7 @@ const scale: SignatureDescription = {
   ],
   variadic: false,
   member: false,
+  static: false,
   const: false,
   noexcept: false,
   nodiscard: false,

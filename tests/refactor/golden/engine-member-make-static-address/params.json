@@ -1,0 +1,21 @@
+{
+  "refactoring": "engine.changeSignature",
+  "file": "units.cpp",
+  "cursor": "toMillis(int",
+  "signature": {
+    "parameters": [
+      {
+        "from": 0,
+        "name": "seconds",
+        "type": "int"
+      }
+    ],
+    "static": true
+  },
+  "expectBlockers": ["addressTaken", "compile"],
+  "expectWarnings": ["newError"],
+  "apply": false,
+  "note": "Negative: a pointer to the member changes type when the function becomes static.",
+  "standards": ["c++17"],
+  "clangd": 22
+}

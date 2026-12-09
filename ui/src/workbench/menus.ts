@@ -189,6 +189,14 @@ export const MENUS: Menu[] = [
           cmd('&Inline', 'refactor.inline', { enabled: hasDoc, key: 'ctrl+r ctrl+i' }),
           cmd('Change Si&gnature…', 'refactor.changeSignature', { enabled: hasDoc, key: 'ctrl+r ctrl+s' }),
           cmd('Introduce Parameter O&bject…', 'refactor.introduceParameterObject', { enabled: hasDoc }),
+          {
+            kind: 'submenu',
+            label: 'C&lass Members',
+            items: () => [
+              cmd('Make &Static', 'refactor.makeStatic', { enabled: hasDoc }),
+              cmd('Make &Const', 'refactor.makeConst', { enabled: hasDoc }),
+            ],
+          },
           cmd('Move Definition to &Source', 'refactor.moveToSource', { enabled: hasDoc }),
           cmd('Move Definition to &Header', 'refactor.moveToHeader', { enabled: hasDoc }),
           cmd('Move to &File…', 'refactor.moveToFile', { enabled: hasDoc }),

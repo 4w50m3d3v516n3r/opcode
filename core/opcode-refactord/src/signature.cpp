@@ -104,6 +104,7 @@ struct FnDecl {
   std::vector<bool> usedInMacro;
   std::map<unsigned, std::string> bindings; // body: offset → what the name refers to
   std::vector<unsigned> throws;
+  unsigned usesThis = 0; // the line of the body's first use of `this` (0: none)
   // For a parameter object (ADR-023): the enclosing namespace, where a struct
   // goes before this declaration (or its outermost class), and which
   // parameters the body changes.
@@ -235,6 +236,11 @@ struct BodyNames : clang::RecursiveASTVisitor<BodyNames> {
   }
   bool VisitMemberExpr(clang::MemberExpr *m) {
     add(m->getMemberDecl(), m->getMemberLoc());
+    return true;
+  }
+  bool VisitCXXThisExpr(clang::CXXThisExpr *t) {
+    if (d_ && !d_->usesThis)
+      d_->usesThis = sm_.getPresumedLineNumber(sm_.getFileLoc(t->getLocation()));
     return true;
   }
   bool VisitCXXThrowExpr(clang::CXXThrowExpr *t) {
@@ -1000,6 +1006,7 @@ llvm::Expected<json::Value> describeSignature(Engine &engine, const json::Object
       {"parameters", std::move(ps)},
       {"variadic", r.variadic},
       {"member", r.member && !r.isStatic},
+      {"static", r.isStatic},
       {"const", r.constMember},
       {"noexcept", r.noexceptSpec},
       {"nodiscard", r.nodiscardAttr},
@@ -1201,6 +1208,21 @@ llvm::Expected<json::Value> planSignature(Engine &engine, const json::Object &pa
   }
   if (auto c = params.getBoolean("nodiscard"); c && *c != R.nodiscardAttr)
     newNodiscard = *c;
+  // Make static (ADR-024): a member function that does not use `this`.
+  bool newStatic = false;
+  if (auto c = params.getBoolean("static"); c && *c != R.isStatic) {
+    if (!*c)
+      return fail("Only making a member function static is offered, not the reverse.");
+    if (!R.member)
+      return fail("'" + f.name + "' is not a member function.");
+    if (std::any_of(f.decls.begin(), f.decls.end(), [](const FnDecl *d) { return d->isVirtual; }) ||
+        f.component.size() > 1)
+      return fail("'" + f.name + "' is virtual: a static member function cannot be.");
+    if (newConst && *newConst)
+      return fail("A static member function cannot be const.");
+    newConst.reset();
+    newStatic = true;
+  }
 
   std::vector<int> newIndex(n, -1);
   std::vector<bool> retyped(n), renamed(n);
@@ -1220,13 +1242,13 @@ llvm::Expected<json::Value> planSignature(Engine &engine, const json::Object &pa
     if (i != j)
       reordered = true;
   }
-  bool typeChanges = reordered || newReturn || newConst || newNoexcept ||
+  bool typeChanges = reordered || newReturn || newConst || newNoexcept || newStatic ||
                      std::any_of(retyped.begin(), retyped.end(), [](bool b) { return b; });
   bool defaultsChange = false;
   for (size_t j = 0; j < m; ++j)
     if (np[j].from && oldDefault(R.usr, *np[j].from) != (np[j].hasDef ? std::optional(np[j].def) : std::nullopt))
       defaultsChange = true;
-  bool anything = typeChanges || defaultsChange || newNodiscard ||
+  bool anything = typeChanges || defaultsChange || newNodiscard || newStatic ||
                   std::any_of(renamed.begin(), renamed.end(), [](bool b) { return b; });
   if (!anything)
     return fail("The signature is unchanged.");
@@ -1429,6 +1451,24 @@ llvm::Expected<json::Value> planSignature(Engine &engine, const json::Object &pa
                     ") has a throw expression: if it throws out of a noexcept function, the program terminates.",
                 d.path);
     }
+    if (newStatic) {
+      if (d.usesThis)
+        blocker("usesThis",
+                "The body of '" + d.qualified + "' uses this (" + where(d.path, d.usesThis) +
+                    "): it cannot be static.",
+                d.path);
+      // The qualifiers after ')' go: `const`, `volatile`, `&`, `&&`.
+      if (d.qualEnd > d.rparen + 1)
+        out.push_back({d.rparen + 1, d.qualEnd - d.rparen - 1, ""});
+      if (d.first) {
+        if (d.hasReturn)
+          out.push_back({d.retBegin, 0, "static "});
+        else
+          blocker("macro", "The return type of '" + d.qualified + "' at " + where(d.path, d.line) +
+                               " is not written where `static` can go.",
+                  d.path);
+      }
+    }
     if (newNodiscard) {
       if (*newNodiscard && d.first)
         out.push_back({d.declBegin, 0, "[[nodiscard]] "});
@@ -1575,7 +1615,7 @@ llvm::Expected<json::Value> planSignature(Engine &engine, const json::Object &pa
                 dm.path);
     }
   }
-  if (reordered || defaultsChange || newReturn || newConst || newNoexcept) {
+  if (reordered || defaultsChange || newReturn || newConst || newNoexcept || newStatic) {
     // In the candidates and the files that declare the function.
     std::set<std::string> scanned;
     for (const std::string &c : s->files)

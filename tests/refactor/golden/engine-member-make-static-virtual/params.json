@@ -1,0 +1,20 @@
+{
+  "refactoring": "engine.changeSignature",
+  "file": "main.cpp",
+  "cursor": "sides(0",
+  "signature": {
+    "parameters": [
+      {
+        "from": 0,
+        "name": "n",
+        "type": "int"
+      }
+    ],
+    "static": true
+  },
+  "expectError": "virtual",
+  "apply": false,
+  "note": "Negative: a virtual function cannot be static.",
+  "standards": ["c++17"],
+  "clangd": 22
+}

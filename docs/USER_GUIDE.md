@@ -237,6 +237,12 @@ struct, declared before the function (or its class), with their defaults
 as member initializers; the function takes the struct where the first of
 them was, and every call builds it: `scale(ScaleArgs{2, 3})`.
 
+**Class Members > Make Static** makes a member function `static` when its
+body does not use `this` (the engine names the first use otherwise);
+**Make Const** makes it `const` in the whole hierarchy, and only when the
+compiler agrees: a body that changes a member is refused with the
+compiler's message.
+
 In the Change Signature dialog, Tab moves between fields, Alt+Up and
 Alt+Down move the current parameter, Alt+A adds one, Alt+R removes it,
 Enter opens the preview and Escape cancels. The line under the table shows

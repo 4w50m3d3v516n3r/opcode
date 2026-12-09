@@ -262,6 +262,11 @@ gefunden:
   wird, ihre Defaults als Initialisierer der Member; die Funktion nimmt die
   Struktur an der Stelle des ersten, und jeder Aufruf baut sie:
   `scale(ScaleArgs{2, 3})`.
+- **Class Members > Make Static / Make Const**: eine Memberfunktion wird
+  `static`, wenn ihr Rumpf `this` nicht verwendet (sonst nennt die Engine
+  die erste Verwendung), oder `const` in der ganzen Hierarchie, und nur,
+  wenn der Compiler zustimmt: ändert der Rumpf einen Member, wird mit der
+  Meldung des Compilers abgelehnt.
 - **Move Definition to Source**: eine im Header definierte Funktion bekommt
   ihren Rumpf in der passenden Quelldatei (die bei Bedarf angelegt wird);
   der Header behält die Deklaration.

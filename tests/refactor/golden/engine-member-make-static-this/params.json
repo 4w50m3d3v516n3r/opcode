@@ -1,0 +1,21 @@
+{
+  "refactoring": "engine.changeSignature",
+  "file": "main.cpp",
+  "cursor": "toMillis(3",
+  "signature": {
+    "parameters": [
+      {
+        "from": 0,
+        "name": "seconds",
+        "type": "int"
+      }
+    ],
+    "static": true
+  },
+  "expectBlockers": ["usesThis", "compile"],
+  "expectWarnings": ["newError"],
+  "apply": false,
+  "note": "Negative: the body reads a member through the implicit this.",
+  "standards": ["c++17"],
+  "clangd": 22
+}

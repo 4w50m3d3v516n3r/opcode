@@ -33,6 +33,7 @@ import {
   moveToFileAt,
   moveToNamespaceAt,
   PREVIEW_PANEL,
+  qualifyAt,
   renameAt,
   renameFileTo,
   runCodeAction,
@@ -229,9 +230,9 @@ async function moveToNamespace(): Promise<void> {
   }
 }
 
-/** Change the signature of the function at the cursor (ADR-023), or put
- * some of its parameters into a struct. */
-async function changeSignature(object = false): Promise<void> {
+/** Change the signature of the function at the cursor (ADR-023), put some
+ * of its parameters into a struct, or make it static or const (ADR-024). */
+async function changeSignature(how: 'dialog' | 'object' | 'static' | 'const' = 'dialog'): Promise<void> {
   const h = here();
   if (!h) return;
   const pos = h.ed.getPosition();
@@ -244,7 +245,9 @@ async function changeSignature(object = false): Promise<void> {
   }
   try {
     const at = { line: pos.lineNumber - 1, character: pos.column - 1 };
-    await (object ? introduceParameterObjectAt : changeSignatureAt)(h.doc, at, word);
+    if (how === 'object') await introduceParameterObjectAt(h.doc, at, word);
+    else if (how === 'static' || how === 'const') await qualifyAt(h.doc, at, word, how);
+    else await changeSignatureAt(h.doc, at, word);
   } catch (e) {
     fail(e);
   }
@@ -398,8 +401,10 @@ export const refactorCommands: UiCommand[] = [
     id: 'refactor.introduceParameterObject',
     title: 'Introduce Parameter Object…',
     category: 'Refactor',
-    handler: () => changeSignature(true),
+    handler: () => changeSignature('object'),
   },
+  { id: 'refactor.makeStatic', title: 'Make Static', category: 'Refactor', handler: () => changeSignature('static') },
+  { id: 'refactor.makeConst', title: 'Make Const', category: 'Refactor', handler: () => changeSignature('const') },
   {
     id: 'refactor.createMatching',
     title: 'Create Matching Header/Source',

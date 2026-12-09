@@ -114,6 +114,7 @@ export interface SignatureDescription {
   variadic: boolean;
   /** A member function that is not static: it can be const. */
   member: boolean;
+  static: boolean;
   const: boolean;
   noexcept: boolean;
   nodiscard: boolean;
@@ -133,6 +134,8 @@ export interface SignatureSpec {
   const?: boolean;
   noexcept?: boolean;
   nodiscard?: boolean;
+  /** Make a member function static (ADR-024); only true is offered. */
+  static?: boolean;
 }
 
 /** Introduce parameter object: signature/plan with the chosen parameters

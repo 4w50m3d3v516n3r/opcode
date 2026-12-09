@@ -35,6 +35,9 @@
   macro, the function's address is taken, or a removed parameter is used.
 - **Introduce Parameter Object…**: the chosen parameters become a struct
   that every call builds; the bodies read its members.
+- **Class Members > Make Static** and **Make Const**, only when proven: a
+  body that uses `this`, or that changes a member, is refused with the
+  place.
 - After applying, a rename, an extract function or a move builds the
   project and offers **Roll back** when it adds an error or breaks a test.
   Before changing five files or more in a git working tree with uncommitted

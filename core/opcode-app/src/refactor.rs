@@ -911,6 +911,9 @@ pub async fn refactor_change_signature(
                     "Introduce parameter object '{t}' for '{}'",
                     answer.symbol.name
                 ),
+                None if signature["static"] == true => {
+                    format!("Make '{}' static", answer.symbol.name)
+                }
                 None => format!("Change the signature of '{}'", answer.symbol.name),
             },
             source: Source::Engine,

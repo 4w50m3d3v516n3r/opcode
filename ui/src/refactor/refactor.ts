@@ -39,7 +39,7 @@ import {
   type SignatureDescription,
   type SignatureSpec,
 } from './api.ts';
-import { openParameterObjectDialog, openSignatureDialog } from './signature.ts';
+import { draftOf, openParameterObjectDialog, openSignatureDialog, specOf } from './signature.ts';
 import { newFailures } from './verify.ts';
 
 export const PREVIEW_PANEL = 'refactor-preview';
@@ -808,6 +808,25 @@ export async function changeSignatureAt(doc: Doc, position: LspPosition, name: s
  * the chosen parameters become a struct; always shown in the preview. */
 export async function introduceParameterObjectAt(doc: Doc, position: LspPosition, name: string): Promise<void> {
   await signatureAt(doc, position, name, 'Introduce parameter object', openParameterObjectDialog);
+}
+
+/** Make the member function at `position` static or const (ADR-024): the
+ * signature stays, the qualifier changes in the whole hierarchy; the
+ * recheck proves it. Always shown in the preview. */
+export async function qualifyAt(
+  doc: Doc,
+  position: LspPosition,
+  name: string,
+  what: 'static' | 'const',
+): Promise<void> {
+  await signatureAt(doc, position, name, what === 'static' ? 'Make static' : 'Make const', async (d) => {
+    if (!d.member && !d.static) throw new Error(`'${d.qualifiedName}' is not a member function.`);
+    if (what === 'static' && d.static) throw new Error(`'${d.qualifiedName}' is static already.`);
+    if (what === 'const' && d.static) throw new Error(`'${d.qualifiedName}' is static: it cannot be const.`);
+    if (what === 'const' && d.const) throw new Error(`'${d.qualifiedName}' is const already.`);
+    const spec = specOf(d, { ...draftOf(d), isConst: what === 'const' ? true : d.const });
+    return what === 'static' ? { ...spec, const: undefined, static: true } : spec;
+  });
 }
 
 async function signatureAt(

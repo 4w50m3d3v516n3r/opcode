@@ -25,14 +25,22 @@ int scale(int value, int factor);
 
 int scale(int value, int factor) { return value * factor; }
 `,
+  'src/units.h': `#pragma once
+
+class Units {
+public:
+  int toMillis(int seconds) const { return seconds * 1000; }
+};
+`,
   'src/main.cpp': `#include <cstdio>
 
 #include "geometry.h"
+#include "units.h"
 
 int main() {
   int a = scale(2, 3);
   int b = scale(a, 10);
-  std::printf("%d %d\\n", a, b);
+  std::printf("%d %d %d\\n", a, b, Units().toMillis(b));
   return 0;
 }
 `,
@@ -241,6 +249,22 @@ describe('R2 change signature', {
     await d.run('refactor.undo');
     await waitUntil(() => disk('src/geometry.h') === FILES['src/geometry.h'], {
       message: 'undo did not restore the header',
+    });
+  });
+
+  it('Refactor > Class Members > Make Static: the const goes, static comes, undo restores it', async () => {
+    await open('src/units.h', 'toMillis');
+    await d.fire('refactor.makeStatic');
+    await d.waitFor('.rf-preview .rf-name', { timeout: 60000 });
+    assert.match(await d.execute(() => document.querySelector('.rf-name')?.textContent), /Make 'toMillis' static/);
+    await (await d.waitFor('[data-action="apply"]:not([disabled])', { timeout: 30000 })).click();
+    await waitUntil(
+      async () => (await shown('src/units.h')).includes('static int toMillis(int seconds) { return seconds * 1000; }'),
+      { message: 'toMillis was not made static' },
+    );
+    await d.run('refactor.undo');
+    await waitUntil(async () => (await shown('src/units.h')).includes('int toMillis(int seconds) const {'), {
+      message: 'undo did not restore units.h',
     });
   });
 });
