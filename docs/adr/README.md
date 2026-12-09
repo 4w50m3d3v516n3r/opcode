@@ -29,3 +29,4 @@ Superseded records stay in place with a pointer to the replacement.
 | [022](022-move.md)                             | Move: definitions, symbols, namespaces and matching files                | Accepted |
 | [023](023-change-signature.md)                 | Change signature and introduce parameter object                          | Accepted |
 | [024](024-class-refactorings.md)               | Class refactorings: static, const, member and free, fields, hierarchy    | Accepted |
+| [025](025-constants-and-c-refactorings.md)     | Named constants and the C refactorings: macros, const, linkage, opaque   | Accepted |
