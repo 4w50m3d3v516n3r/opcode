@@ -32,15 +32,25 @@ public:
   int toMillis(int seconds) const { return seconds * 1000; }
 };
 `,
+  'src/point.h': `#pragma once
+
+struct Point {
+  int x = 0;
+  int y = 0;
+};
+`,
   'src/main.cpp': `#include <cstdio>
 
 #include "geometry.h"
+#include "point.h"
 #include "units.h"
 
 int main() {
   int a = scale(2, 3);
   int b = scale(a, 10);
-  std::printf("%d %d %d\\n", a, b, Units().toMillis(b));
+  Point pt;
+  pt.x = b;
+  std::printf("%d %d %d %d\\n", a, b, Units().toMillis(b), pt.x);
   return 0;
 }
 `,
@@ -290,6 +300,29 @@ describe('R2 change signature', {
     await d.run('refactor.undo');
     await waitUntil(async () => (await shown('src/units.h')).includes('int toMillis(int seconds) const {'), {
       message: 'undo did not restore units.h',
+    });
+  });
+
+  it('Class Members > Encapsulate Field: the dialog names the accessors; uses go through them', async () => {
+    await open('src/point.h', 'x = 0');
+    await d.fire('refactor.encapsulateField');
+    await d.waitFor('.sig-dialog', { timeout: 30000 });
+    const preview = await d.execute(() => document.querySelector('.sig-preview')?.textContent);
+    assert.equal(preview, 'x() const, setX(value); private x_');
+    await keys(d, Keys.Enter);
+    await d.waitFor('.rf-preview .rf-name', { timeout: 60000 });
+    assert.match(await d.execute(() => document.querySelector('.rf-name')?.textContent), /Encapsulate field 'x'/);
+    await (await d.waitFor('[data-action="apply"]:not([disabled])', { timeout: 30000 })).click();
+    await waitUntil(async () => (await shown('src/main.cpp')).includes('pt.setX(b);'), {
+      message: 'the assignment does not go through the setter',
+    });
+    assert.ok((await shown('src/main.cpp')).includes('pt.x()'), 'the read goes through the getter');
+    await waitUntil(async () => (await shown('src/point.h')).includes('int x() const { return x_; }'), {
+      message: 'the getter is missing',
+    });
+    await d.run('refactor.undo');
+    await waitUntil(async () => (await shown('src/point.h')).includes('  int x = 0;'), {
+      message: 'undo did not restore point.h',
     });
   });
 });

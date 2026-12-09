@@ -210,7 +210,7 @@ async fn plan_ast(
             "create",
             json!({"file": file, "target": target, "configs": configs, "files": candidates}),
         )
-    } else if p.refactoring == "engine.changeSignature" {
+    } else if p.refactoring == "engine.changeSignature" || p.refactoring == "engine.encapsulateField" {
         let cursor = p.cursor.as_deref().ok_or("cursor is required")?;
         let (offset, _) = text
             .match_indices(cursor)
@@ -227,7 +227,11 @@ async fn plan_ast(
         o.insert("offset".into(), json!(offset));
         o.insert("configs".into(), json!(configs));
         o.insert("files".into(), json!(candidates));
-        ("signature/plan", "signature", params)
+        if p.refactoring == "engine.encapsulateField" {
+            ("field/encapsulate", "encapsulateField", params)
+        } else {
+            ("signature/plan", "signature", params)
+        }
     } else if p.refactoring == "engine.moveToNamespace" {
         let cursor = p.cursor.as_deref().ok_or("cursor is required")?;
         let (offset, _) = text
@@ -462,7 +466,8 @@ pub async fn run_case(dir: &Path, bin: &Path, work: &Path, p: &Params) -> Result
         || p.refactoring == "engine.createMatching"
         || p.refactoring == "engine.moveToFile"
         || p.refactoring == "engine.moveToNamespace"
-        || p.refactoring == "engine.changeSignature";
+        || p.refactoring == "engine.changeSignature"
+        || p.refactoring == "engine.encapsulateField";
     let (position, new_name) = if renames_file || extracts {
         (
             Position {

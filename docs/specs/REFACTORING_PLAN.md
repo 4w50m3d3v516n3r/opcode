@@ -153,7 +153,8 @@ budgets of spec §6 measured on a large project.
    done: on change signature, 4 golden cases, E2E). **Member ↔ free function**
    (done: 9 golden cases, E2E).
 4. **Encapsulate field** (ADR-024): a getter and setter, const-correct;
-   every access outside the class goes through them.
+   every access outside the class goes through them (done: 6 golden cases,
+   E2E).
 5. **Extract class / interface / superclass, pull members up / push members
    down** (ADR-024), keeping access and virtual-ness.
 6. **Magic number or string → named constant** (ADR-025): `constexpr`,

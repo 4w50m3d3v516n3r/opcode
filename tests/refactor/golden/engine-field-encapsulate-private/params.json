@@ -1,0 +1,13 @@
+{
+  "refactoring": "engine.encapsulateField",
+  "file": "main.cpp",
+  "cursor": "count = 0",
+  "signature": {
+    "getter": "count",
+    "setter": "",
+    "field": "count_"
+  },
+  "note": "A private field gets only a getter (no setter asked for), in a public part added at the end; the member that uses it follows the new name.",
+  "standards": ["c++17"],
+  "clangd": 22
+}

@@ -41,6 +41,9 @@
 - **Class Members > Convert to Free Function** and **Convert to Member
   Function**: the object becomes the first parameter, or the first
   parameter becomes the object, at the definition and every call.
+- **Class Members > Encapsulate Field…**: a getter and a setter,
+  const-correct; every use outside the class goes through them, and what
+  cannot (its address, a non-const reference) is listed.
 - After applying, a rename, an extract function or a move builds the
   project and offers **Roll back** when it adds an error or breaks a test.
   Before changing five files or more in a git working tree with uncommitted

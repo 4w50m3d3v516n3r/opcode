@@ -3,6 +3,7 @@
 // long parse can be cancelled and the core never waits on a full pipe.
 #include "engine.h"
 #include "extract.h"
+#include "fields.h"
 #include "inline.h"
 #include "includes.h"
 #include "move.h"
@@ -122,7 +123,7 @@ private:
       return ch_.reply(r.id, json::Object{
                                  {"name", "opcode-refactord"},
                                  {"llvmVersion", OPCODE_LLVM_VERSION},
-                                 {"capabilities", json::Object{{"check", true}, {"rename", true}, {"includes", true}, {"delete", true}, {"extractVariable", true}, {"extractFunction", true}, {"inline", true}, {"moveDefinition", true}, {"createMatching", true}, {"moveToFile", true}, {"moveToNamespace", true}, {"changeSignature", true}}},
+                                 {"capabilities", json::Object{{"check", true}, {"rename", true}, {"includes", true}, {"delete", true}, {"extractVariable", true}, {"extractFunction", true}, {"inline", true}, {"moveDefinition", true}, {"createMatching", true}, {"moveToFile", true}, {"moveToNamespace", true}, {"changeSignature", true}, {"encapsulateField", true}}},
                              });
     if (r.method == "shutdown") {
       shutdown_ = true;
@@ -153,6 +154,13 @@ private:
       auto result = r.method == "signature/describe"
                         ? opcode::describeSignature(engine_, r.params, current_cancelled_)
                         : opcode::planSignature(engine_, r.params, current_cancelled_);
+      if (!result)
+        return ch_.error(r.id, current_cancelled_ ? opcode::kRequestCancelled : opcode::kInvalidParams,
+                         llvm::toString(result.takeError()));
+      return ch_.reply(r.id, std::move(*result));
+    }
+    if (r.method == "field/encapsulate") {
+      auto result = opcode::planEncapsulateField(engine_, r.params, current_cancelled_);
       if (!result)
         return ch_.error(r.id, current_cancelled_ ? opcode::kRequestCancelled : opcode::kInvalidParams,
                          llvm::toString(result.takeError()));

@@ -246,7 +246,12 @@ its class: the object becomes the first parameter `self`, and `o.f(a)`
 becomes `f(o, a)`; a body that uses private members is refused (no
 `friend` is added). **Convert to Member Function** does the opposite for a
 free function whose first parameter is a class of the project: `f(o, a)`
-becomes `o.f(a)`.
+becomes `o.f(a)`. **Encapsulate Field…** gives a data member a getter
+and a setter (the dialog names them; leave the setter empty for none) and
+makes it private; `o.x` becomes `o.x()`, `o.x = v` becomes `o.setX(v)` and
+`o.x += v` becomes `o.setX(o.x() + v)` everywhere outside the class. Its
+address, a non-const reference to it and aggregate initialization of the
+class are listed instead.
 
 In the Change Signature dialog, Tab moves between fields, Alt+Up and
 Alt+Down move the current parameter, Alt+A adds one, Alt+R removes it,

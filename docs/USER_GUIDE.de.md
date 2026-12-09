@@ -273,6 +273,12 @@ gefunden:
   wird abgelehnt; ein `friend` wird nicht ergänzt); umgekehrt zieht eine
   freie Funktion in die Klasse ihres ersten Parameters, `f(o, a)` wird
   `o.f(a)`.
+- **Class Members > Encapsulate Field…**: ein Datenmember bekommt Getter
+  und Setter (der Dialog benennt sie; ohne Namen kein Setter) und wird
+  privat; außerhalb der Klasse wird `o.x` zu `o.x()`, `o.x = v` zu
+  `o.setX(v)` und `o.x += v` zu `o.setX(o.x() + v)`. Seine Adresse, eine
+  nicht-konstante Referenz darauf und Aggregat-Initialisierung der Klasse
+  werden aufgelistet statt geändert.
 - **Move Definition to Source**: eine im Header definierte Funktion bekommt
   ihren Rumpf in der passenden Quelldatei (die bei Bedarf angelegt wird);
   der Header behält die Deklaration.

@@ -179,6 +179,14 @@ export const refactorApi = {
     signature: SignatureSpec | ParameterObjectSpec | ConvertSpec,
     buffers: Buffer[],
   ) => invoke<RefactorPlan>('refactor_change_signature', { file, position, name, signature, buffers }),
+  /** Encapsulate the data member at `position` (ADR-024); `setter` empty: none. */
+  encapsulateField: (
+    file: string,
+    position: LspPosition,
+    name: string,
+    names: { getter: string; setter: string; field: string },
+    buffers: Buffer[],
+  ) => invoke<RefactorPlan>('refactor_encapsulate_field', { file, position, name, ...names, buffers }),
   moveToNamespace: (file: string, position: LspPosition, name: string, namespace: string, buffers: Buffer[]) =>
     invoke<RefactorPlan>('refactor_move_to_namespace', { file, position, name, namespace, buffers }),
   createMatching: (file: string, buffers: Buffer[]) =>

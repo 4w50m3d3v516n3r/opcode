@@ -312,6 +312,7 @@ fn main() {
             refactor::refactor_move_to_namespace,
             refactor::refactor_describe_signature,
             refactor::refactor_change_signature,
+            refactor::refactor_encapsulate_field,
             refactor::refactor_rename_file,
             refactor::refactor_git_uncommitted,
             refactor::refactor_git_checkpoint,

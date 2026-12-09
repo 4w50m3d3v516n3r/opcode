@@ -71,7 +71,9 @@ struct Params {
     /// The case fails if both trees behave alike.
     expect_behaviour_change: Option<String>,
     /// `engine.changeSignature`: the new signature, as signature/plan takes
-    /// it (parameters, returnType, const, noexcept, nodiscard).
+    /// it (parameters, returnType, const, noexcept, nodiscard, or a mode:
+    /// parameterObject, static, toFree, toMember); `engine.encapsulateField`:
+    /// field/encapsulate's getter, setter and field.
     signature: Option<serde_json::Value>,
     /// Extra clangd arguments (e.g. `--hidden-features`).
     #[serde(default)]

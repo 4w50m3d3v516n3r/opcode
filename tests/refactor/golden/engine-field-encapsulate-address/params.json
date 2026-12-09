@@ -1,0 +1,15 @@
+{
+  "refactoring": "engine.encapsulateField",
+  "file": "point.h",
+  "cursor": "x = 0",
+  "signature": {
+    "getter": "getX",
+    "setter": "setX"
+  },
+  "expectBlockers": ["reference", "compile"],
+  "expectWarnings": ["newError"],
+  "apply": false,
+  "note": "Negative: its address is taken and a non-const reference binds to it; both are named, nothing is guessed.",
+  "standards": ["c++17"],
+  "clangd": 22
+}

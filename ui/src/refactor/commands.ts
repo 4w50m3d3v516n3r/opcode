@@ -26,6 +26,7 @@ import {
   convertAt,
   createMatchingFor,
   deleteAt,
+  encapsulateFieldAt,
   extractAt,
   inlineAt,
   introduceParameterObjectAt,
@@ -257,6 +258,25 @@ async function changeSignature(
   }
 }
 
+/** Encapsulate the data member at the cursor (ADR-024). */
+async function encapsulateField(): Promise<void> {
+  const h = here();
+  if (!h) return;
+  const pos = h.ed.getPosition();
+  const model = h.ed.getModel();
+  if (!pos || !model) return;
+  const word = model.getWordAtPosition(pos)?.word;
+  if (!word) {
+    notify({ message: 'Place the cursor on the name of a data member', severity: 'info', source: 'Refactoring' });
+    return;
+  }
+  try {
+    await encapsulateFieldAt(h.doc, { line: pos.lineNumber - 1, character: pos.column - 1 }, word);
+  } catch (e) {
+    fail(e);
+  }
+}
+
 /** Create the matching source or header of the active file. */
 async function createMatching(): Promise<void> {
   const h = here();
@@ -414,6 +434,12 @@ export const refactorCommands: UiCommand[] = [
     title: 'Convert to Free Function',
     category: 'Refactor',
     handler: () => changeSignature('free'),
+  },
+  {
+    id: 'refactor.encapsulateField',
+    title: 'Encapsulate Field…',
+    category: 'Refactor',
+    handler: () => encapsulateField(),
   },
   {
     id: 'refactor.toMemberFunction',

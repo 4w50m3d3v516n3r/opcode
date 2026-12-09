@@ -782,8 +782,9 @@ pub async fn refactor_move_to_namespace(
     matching_plan(&state, &ws, &tc, &r, file, op, buffers).await
 }
 
-/// signature/describe or signature/plan (ADR-023) for the function at
-/// `position`, named `name` (the files that mention it are the candidates).
+/// `method` (signature/describe, signature/plan or field/encapsulate, ADR-023
+/// and ADR-024) for the function or field at `position`, named `name` (the
+/// files that mention it are the candidates), with `extra` parameters.
 #[allow(clippy::too_many_arguments)]
 async fn signature_request(
     state: &AppState,
@@ -793,9 +794,10 @@ async fn signature_request(
     file: &Path,
     position: opcode_refactor::text::Position,
     name: &str,
-    signature: Option<serde_json::Value>,
+    request: (&str, Option<serde_json::Value>),
     buffers: Vec<Buffer>,
 ) -> Result<(serde_json::Value, Vec<Note>, BTreeMap<String, String>), String> {
+    let (method, extra) = request;
     let mut warnings = configure(&mut session(r), state, ws, tc);
     let Some(engine) = engine(r, tc, state).cloned() else {
         return Err(NO_ENGINE.into());
@@ -835,16 +837,15 @@ async fn signature_request(
             .take(MAX_SEARCHED_FILES)
             .collect::<Vec<_>>()
     );
-    let method = match signature {
-        Some(serde_json::Value::Object(sig)) => {
-            for (k, v) in sig {
+    match extra {
+        Some(serde_json::Value::Object(extra)) => {
+            for (k, v) in extra {
                 params[k] = v;
             }
-            "signature/plan"
         }
-        Some(_) => return Err("the signature must be an object".into()),
-        None => "signature/describe",
-    };
+        Some(_) => return Err("the request must be an object".into()),
+        None => {}
+    }
     let answer = engine
         .request(method, params)
         .await
@@ -866,8 +867,18 @@ pub async fn refactor_describe_signature(
     name: String,
     buffers: Vec<Buffer>,
 ) -> Result<serde_json::Value, String> {
-    let (answer, ..) =
-        signature_request(&state, &ws, &tc, &r, &file, position, &name, None, buffers).await?;
+    let (answer, ..) = signature_request(
+        &state,
+        &ws,
+        &tc,
+        &r,
+        &file,
+        position,
+        &name,
+        ("signature/describe", None),
+        buffers,
+    )
+    .await?;
     Ok(answer)
 }
 
@@ -886,7 +897,7 @@ pub async fn refactor_change_signature(
     signature: serde_json::Value,
     buffers: Vec<Buffer>,
 ) -> Result<RefactorPlan, String> {
-    let (answer, mut warnings, map) = signature_request(
+    let (answer, warnings, map) = signature_request(
         &state,
         &ws,
         &tc,
@@ -894,43 +905,65 @@ pub async fn refactor_change_signature(
         &file,
         position,
         &name,
-        Some(signature.clone()),
+        ("signature/plan", Some(signature.clone())),
         buffers,
     )
     .await?;
+    let name = answer["symbol"]["name"]
+        .as_str()
+        .unwrap_or_default()
+        .to_string();
+    let title = match signature["parameterObject"]["type"].as_str() {
+        Some(t) => format!("Introduce parameter object '{t}' for '{}'", name),
+        None if signature["static"] == true => {
+            format!("Make '{}' static", name)
+        }
+        None if signature["toFree"] == true => {
+            format!("Convert '{}' to a free function", name)
+        }
+        None if signature["toMember"] == true => {
+            format!("Convert '{}' to a member function", name)
+        }
+        None => format!("Change the signature of '{}'", name),
+    };
+    engine_plan(
+        &r,
+        answer,
+        warnings,
+        &map,
+        ("signature", title),
+        json!({ "signature": signature }),
+    )
+}
+
+/// The plan of an engine answer shaped like rename's: atomic, checked.
+fn engine_plan(
+    r: &Refactor,
+    answer: serde_json::Value,
+    mut warnings: Vec<Note>,
+    map: &BTreeMap<String, String>,
+    (kind, title): (&str, String),
+    mut params: serde_json::Value,
+) -> Result<RefactorPlan, String> {
     let answer: EngineRename = serde_json::from_value(answer).map_err(|e| e.to_string())?;
-    let base = Buffers(&map);
+    let base = Buffers(map);
     let c = engine_rename::convert(&answer, &base)?;
     warnings.extend(c.warnings);
-    let mut s = session(&r);
+    params["parsed"] = json!(answer.parses.len());
+    let mut s = session(r);
     let plan = s.plan_workspace_edit(
         PlanRequest {
-            kind: "signature".into(),
-            title: match signature["parameterObject"]["type"].as_str() {
-                Some(t) => format!(
-                    "Introduce parameter object '{t}' for '{}'",
-                    answer.symbol.name
-                ),
-                None if signature["static"] == true => {
-                    format!("Make '{}' static", answer.symbol.name)
-                }
-                None if signature["toFree"] == true => {
-                    format!("Convert '{}' to a free function", answer.symbol.name)
-                }
-                None if signature["toMember"] == true => {
-                    format!("Convert '{}' to a member function", answer.symbol.name)
-                }
-                None => format!("Change the signature of '{}'", answer.symbol.name),
-            },
+            kind: kind.into(),
+            title,
             source: Source::Engine,
-            params: json!({"signature": signature, "parsed": answer.parses.len()}),
+            params,
             steps: vec![],
             atomic: true,
             warnings,
             blockers: c.blockers,
         },
         &c.edit,
-        &map,
+        map,
     )?;
     s.mark(plan.id, &c.marks);
     let checked = if c.parsed {
@@ -939,6 +972,48 @@ pub async fn refactor_change_signature(
         Err("a translation unit did not parse".to_string())
     };
     s.set_checked(plan.id, checked).ok_or_else(|| GONE.into())
+}
+
+/// Encapsulate the data member at `position`, named `name` (ADR-024): a
+/// getter, a setter unless `setter` is empty, the field renamed to `field`;
+/// every use outside the class goes through them. Always a preview.
+#[tauri::command]
+#[allow(clippy::too_many_arguments)] // Tauri passes state as arguments.
+pub async fn refactor_encapsulate_field(
+    state: State<'_, AppState>,
+    ws: State<'_, Workspace>,
+    tc: State<'_, Toolchains>,
+    r: State<'_, Refactor>,
+    file: PathBuf,
+    position: opcode_refactor::text::Position,
+    name: String,
+    getter: String,
+    setter: String,
+    field: String,
+    buffers: Vec<Buffer>,
+) -> Result<RefactorPlan, String> {
+    let request = json!({"getter": getter, "setter": setter, "field": field});
+    let (answer, warnings, map) = signature_request(
+        &state,
+        &ws,
+        &tc,
+        &r,
+        &file,
+        position,
+        &name,
+        ("field/encapsulate", Some(request.clone())),
+        buffers,
+    )
+    .await?;
+    let title = format!("Encapsulate field '{name}'");
+    engine_plan(
+        &r,
+        answer,
+        warnings,
+        &map,
+        ("encapsulateField", title),
+        json!({ "field": request }),
+    )
 }
 
 /// Move the function or class at `position` in a header to the header

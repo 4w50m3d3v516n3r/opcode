@@ -34,6 +34,13 @@ llvm::Expected<llvm::json::Value> describeSignature(Engine &engine, const llvm::
 /// candidates are parsed again in every configuration: new errors are a
 /// `compile` blocker, a name in a changed body that would refer to another
 /// declaration a `clash` blocker. Result as planRename's.
+///
+/// Modes (ADR-023, ADR-024), in place of `parameters`:
+/// `parameterObject: {type, name, members}` puts the parameters at those
+/// indices into a new struct; `static: true` makes a member function static
+/// (`parameters` unchanged); `toFree: true` (and `self`) makes a member a
+/// free function taking the object first; `toMember: true` makes a free
+/// function a member of its first parameter's class.
 llvm::Expected<llvm::json::Value> planSignature(Engine &engine, const llvm::json::Object &params,
                                                 const std::atomic<bool> &cancelled);
 

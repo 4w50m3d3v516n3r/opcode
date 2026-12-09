@@ -40,6 +40,7 @@ import {
   type SignatureDescription,
   type SignatureSpec,
 } from './api.ts';
+import { openFieldDialog } from './field.ts';
 import { draftOf, openParameterObjectDialog, openSignatureDialog, specOf } from './signature.ts';
 import { newFailures } from './verify.ts';
 
@@ -846,6 +847,26 @@ export async function convertAt(doc: Doc, position: LspPosition, name: string, t
       return to === 'free' ? { toFree: true } : { toMember: true };
     },
   );
+}
+
+/** Encapsulate the data member at `position` (its name: `name`, ADR-024):
+ * the dialog names the accessors; always shown in the preview. */
+export async function encapsulateFieldAt(doc: Doc, position: LspPosition, name: string): Promise<void> {
+  const names = await openFieldDialog(name);
+  if (!names) return;
+  const task = startTask({ title: 'Encapsulate field', message: `Finding the uses of ${name}…` });
+  let plan: RefactorPlan;
+  try {
+    origin = activeDoc()?.path ?? origin;
+    plan = await refactorApi.encapsulateField(doc.path, position, name, names, buffersFor());
+    task.finish('done');
+  } catch (e) {
+    task.finish('failed', message(e));
+    if (message(e) === 'no-engine') throw new Error('Encapsulating a field needs the refactoring engine.');
+    throw e;
+  }
+  lastRename = null;
+  await showPlan(plan, false);
 }
 
 async function signatureAt(

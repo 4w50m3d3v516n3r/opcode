@@ -30,6 +30,7 @@ add_executable(opcode-refactord
   src/engine.cpp
   src/ast.cpp
   src/extract.cpp
+  src/fields.cpp
   src/inline.cpp
   src/inline_function.cpp
   src/move.cpp

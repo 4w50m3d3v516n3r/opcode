@@ -114,6 +114,20 @@ takes its comment and one blank line with it. Member → free adds a
 forward declaration and the function's declaration before the class when
 the class's own inline bodies call it.
 
+**Encapsulate field, as built:** `field/encapsulate` in `fields.cpp`. The
+user names the getter, the setter (none when empty) and the field; the
+three must differ, since a getter named like its field cannot exist
+beside it. A public field's line becomes the accessors (its comment stays
+above them) and the field moves to a private part at the end of the
+class; a protected or private field stays and gets the accessors in a
+public part at the end. Uses are classified through the parent map,
+overloaded `=`, `op=`, `++` and `--` of class types like the built-in
+ones; any other use that may write (a non-const member call, a
+non-const reference) is a `reference` blocker. Derived classes go through
+the accessors too; the class's own members, its constructor's initializer
+list and its out-of-line members follow a rename only. A field declared
+together with others (`int w, h;`), an array and a reference are refused.
+
 ## Consequences
 
 - One engine file per family (`members.cpp`, `fields.cpp`, `classes.cpp`)
