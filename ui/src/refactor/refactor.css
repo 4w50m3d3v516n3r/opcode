@@ -1,0 +1,136 @@
+/* Refactoring Preview (refactor/PreviewPanel.tsx) */
+.rf-preview {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+}
+.rf-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--op-border-subtle);
+}
+.rf-title {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  flex: 1;
+  min-width: 0;
+}
+.rf-name {
+  font-weight: 600;
+}
+.rf-meta,
+.rf-hint,
+.rf-dir {
+  color: var(--op-text-muted);
+  font-size: 12px;
+}
+.rf-actions {
+  display: flex;
+  gap: 8px;
+}
+.rf-badge {
+  display: inline-flex;
+  align-items: center;
+  height: 18px;
+  padding: 0 7px;
+  border-radius: 9px;
+  font-size: 11px;
+  font-weight: 600;
+  border: 1px solid currentColor;
+}
+.rf-safe {
+  color: var(--op-diag-success);
+}
+.rf-needsReview {
+  color: var(--op-diag-warning);
+}
+.rf-unsafe {
+  color: var(--op-diag-error);
+}
+.rf-ai {
+  color: var(--op-diag-info);
+}
+.rf-notes {
+  margin: 0;
+  padding: 6px 12px;
+  list-style: none;
+  border-bottom: 1px solid var(--op-border-subtle);
+}
+.rf-note {
+  padding: 2px 0 2px 18px;
+  position: relative;
+}
+.rf-note::before {
+  position: absolute;
+  left: 0;
+  font-weight: 700;
+}
+.rf-note-blocker::before {
+  content: "✕";
+  color: var(--op-diag-error);
+}
+.rf-note-warning::before {
+  content: "!";
+  left: 5px;
+  color: var(--op-diag-warning);
+}
+.rf-steps {
+  margin: 0;
+  padding: 6px 12px 6px 32px;
+  border-bottom: 1px solid var(--op-border-subtle);
+}
+.rf-body {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+.rf-tree {
+  width: 280px;
+  flex: none;
+  margin: 0;
+  padding: 4px 0;
+  overflow: auto;
+  list-style: none;
+  border-right: 1px solid var(--op-border-subtle);
+}
+.rf-edits {
+  margin: 0;
+  padding: 0 0 0 20px;
+  list-style: none;
+}
+.rf-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 8px;
+  min-height: 24px;
+}
+.rf-row.active {
+  background: var(--op-surface-selected);
+}
+.rf-row button {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  min-width: 0;
+  text-align: left;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.rf-row button:hover {
+  color: var(--op-accent-text);
+}
+.rf-line {
+  color: var(--op-text-muted);
+  font-variant-numeric: tabular-nums;
+}
+.rf-diff {
+  flex: 1;
+  min-width: 0;
+}

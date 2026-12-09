@@ -52,7 +52,12 @@ export class LspClient {
       capabilities: {
         general: { positionEncodings: ['utf-16'] },
         window: { workDoneProgress: true, showMessage: {} },
-        workspace: { configuration: true, workspaceFolders: true, applyEdit: true },
+        workspace: {
+          configuration: true,
+          workspaceFolders: true,
+          applyEdit: true,
+          workspaceEdit: { documentChanges: true, resourceOperations: ['create', 'rename', 'delete'] },
+        },
         textDocument: {
           synchronization: { didSave: true, dynamicRegistration: false },
           hover: { contentFormat: ['markdown', 'plaintext'] },
@@ -75,6 +80,23 @@ export class LspClient {
           declaration: { linkSupport: true },
           references: {},
           rename: { prepareSupport: false },
+          // Refactorings and fixes (refactoring spec §2.1): shown as a preview first.
+          codeAction: {
+            codeActionLiteralSupport: {
+              codeActionKind: {
+                valueSet: [
+                  '',
+                  'quickfix',
+                  'refactor',
+                  'refactor.extract',
+                  'refactor.inline',
+                  'refactor.rewrite',
+                  'source',
+                ],
+              },
+            },
+            isPreferredSupport: true,
+          },
           formatting: {},
           documentSymbol: { hierarchicalDocumentSymbolSupport: true },
           publishDiagnostics: { relatedInformation: false, codeDescriptionSupport: true },

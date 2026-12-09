@@ -214,6 +214,69 @@ dem Build (`compile_commands.json`), sodass es dieselben Include-Pfade und
 Defines sieht wie der Compiler. Vor dem ersten Build muss clangd raten, und
 manche Includes werden womöglich als fehlend markiert.
 
+### Refaktorisieren
+
+Jede Refaktorisierung zeigt ihre Änderungen, bevor etwas geschrieben wird.
+Es gibt vier Wege, eine zu starten:
+
+- **Edit > Refactor > Refactor…** (Strg+Umschalt+R)
+  listet, was am Cursor oder an der Auswahl möglich ist, Korrekturen zuerst.
+- Die Glühbirne neben der Zeile, oder Strg+., zeigt dieselbe Liste.
+- **Rename Symbol…** (F2) fragt nach dem neuen Namen.
+- Rechtsklick im Editor, dann **Refactor…** oder **Rename Symbol…**.
+
+Die Refaktorisierungen kommen von clangd:
+
+- Variable oder Funktion extrahieren;
+- einen Funktionsrumpf aus der Klasse heraus- oder zurückverschieben;
+- `auto` oder ein Makro ausschreiben;
+- fehlende `case`-Marken ergänzen;
+- eine `using`-Deklaration hinzufügen oder `using namespace` entfernen;
+- die speziellen Member deklarieren;
+- einen Konstruktor für alle Member erzeugen;
+- in ein Raw-String-Literal umwandeln;
+- Enums mit Gültigkeitsbereich;
+- die Korrekturen für Compiler- und clang-tidy-Warnungen.
+
+Welche angeboten werden, hängt vom Code am Cursor ab.
+
+Die **Refactoring Preview** zeigt:
+
+- den Titel und ein Vertrauens-Abzeichen: _Safe_ (sicher), _Needs review_
+  (prüfen) oder _Unsafe_ (unsicher);
+- Warnungen und Blocker, die das Anwenden verhindern;
+- jede geänderte Datei mit einem Kontrollkästchen pro Änderung, und einen
+  Vergleich nebeneinander für die gewählte Datei.
+
+Wer einen Teil einer Refaktorisierung abwählt, die nur als Ganzes
+funktioniert, macht sie _Unsafe_. **Apply** ändert alle Dateien in einem
+Schritt. Im Editor geöffnete Dateien erhalten die Änderung ungespeichert, wie
+jede Bearbeitung. Nicht geöffnete Dateien werden direkt geschrieben.
+
+**Rückgängig:** Direkt nach einer Refaktorisierung macht Strg+Z in einer
+geänderten Datei die ganze Refaktorisierung in allen Dateien rückgängig.
+**Edit > Refactor > Undo Refactoring** und **Redo Refactoring**
+funktionieren jederzeit, solange sich die Dateien seitdem nicht geändert
+haben. Hat sich eine Datei nach der Vorschau geändert, bricht das Anwenden
+ab und bittet darum, die Refaktorisierung neu zu starten; es wird nichts
+geändert.
+
+**Nie geändert werden:**
+
+- Dateien außerhalb des geöffneten Ordners;
+- die Header der Toolchain;
+- Build-Ausgaben;
+- Vendor-Ordner: standardmäßig `third_party`, `external` und `vendor`.
+  Weitere legt `refactor.excludedDirs` fest, oder `[paths] excluded` in
+  `.opcode/refactor.toml` im Projekt.
+
+Die Refaktorisierungs-Engine (`opcode-refactord`) parst das Ergebnis, bevor
+Sie es anwenden. Fehler, die die Änderung hinzufügen würde, erscheinen als
+Warnungen, und das Abzeichen zeigt _Needs review_. Ist die Engine nicht
+installiert oder gestoppt, funktionieren Refaktorisierungen trotzdem,
+ungeprüft. **Edit > Refactor > Restart Refactoring Engine**
+startet sie nach wiederholten Abstürzen neu.
+
 ### Assembler
 
 NASM und GAS (Intel und AT&T) werden nach Bedeutung eingefärbt:

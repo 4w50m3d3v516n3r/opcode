@@ -62,6 +62,43 @@ export function pathFromUri(uri: string): string {
 
 const SEVERITY: Problem['severity'][] = ['error', 'error', 'warning', 'info', 'hint'];
 
+export interface LspDiagnostic {
+  range: LspRange;
+  severity?: number;
+  message: string;
+  source?: string;
+  code?: string | number;
+}
+
+/** The servers' diagnostics as sent, by lower-case path: code actions need them back. */
+const rawDiagnostics = new Map<string, LspDiagnostic[]>();
+
+export function lspDiagnosticsFor(path: string): LspDiagnostic[] {
+  return rawDiagnostics.get(path.toLowerCase()) ?? [];
+}
+
+/** While set, `workspace/applyEdit` requests are collected here instead of applied. */
+let captured: unknown[] | null = null;
+
+/**
+ * Run `fn` (e.g. `workspace/executeCommand` of a clangd tweak) and collect
+ * the edits the server asks to apply, refusing them: Opcode shows a preview
+ * and applies through the refactoring engine (ADR-015 §1).
+ */
+export async function captureEdits(fn: () => Promise<unknown>): Promise<{ edits: unknown[]; error?: unknown }> {
+  const edits: unknown[] = [];
+  captured = edits;
+  try {
+    await fn();
+    return { edits };
+  } catch (error) {
+    // clangd reports the refused edit as an error of the command.
+    return { edits, error };
+  } finally {
+    captured = null;
+  }
+}
+
 export function setLanguageServers(plugins: DiscoveredPlugin[]): void {
   for (const p of plugins) {
     for (const contrib of p.manifest.contributes.languageServers ?? []) {
@@ -148,11 +185,9 @@ function onNotification(s: Server, method: string, params: unknown): void {
   switch (method) {
     case 'textDocument/publishDiagnostics': {
       if (client.disabled.has('diagnostics')) break;
-      const p = params as {
-        uri: string;
-        diagnostics: { range: LspRange; severity?: number; message: string; source?: string; code?: string | number }[];
-      };
+      const p = params as { uri: string; diagnostics: LspDiagnostic[] };
       const path = pathFromUri(p.uri);
+      rawDiagnostics.set(path.toLowerCase(), p.diagnostics);
       const items: Problem[] = p.diagnostics.map((d) => ({
         severity: SEVERITY[d.severity ?? 1] ?? 'error',
         message: d.message,
@@ -206,6 +241,10 @@ async function onRequest(s: Server, method: string, params: unknown): Promise<un
     case 'window/showMessageRequest':
       return null;
     case 'workspace/applyEdit': {
+      if (captured) {
+        captured.push((params as { edit: unknown }).edit);
+        return { applied: false, failureReason: 'Opcode shows a preview first' };
+      }
       const { applyWorkspaceEdit } = await import('./providers.ts');
       await applyWorkspaceEdit((params as { edit: unknown }).edit as never);
       return { applied: true };

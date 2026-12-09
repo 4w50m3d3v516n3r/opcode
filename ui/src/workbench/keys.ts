@@ -59,6 +59,7 @@ const DEFAULT_KEYBINDINGS: Keybinding[] = [
   { key: 'ctrl+shift+f10', command: 'debug.setNextStatement', source: 'default' },
   { key: 'ctrl+alt+i', command: 'debug.toggleInstructionStepping', source: 'default' },
   { key: 'ctrl+shift+n', command: 'project.new', source: 'default' },
+  { key: 'ctrl+shift+r', command: 'refactor.quickActions', source: 'default' },
 ];
 
 /** Browser shortcuts that must never reach WebView2's default handling. */

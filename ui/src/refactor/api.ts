@@ -1,0 +1,100 @@
+/** Typed wrappers for the refactoring IPC (core/opcode-app/src/refactor.rs, ADR-017). */
+import { invoke } from '@tauri-apps/api/core';
+import type { LspRange } from '../lsp/client.ts';
+
+export type Confidence = 'safe' | 'needsReview' | 'unsafe';
+export type Level = 'parse' | 'build' | 'test';
+
+export interface Note {
+  code: string;
+  message: string;
+  path: string | null;
+}
+
+export interface PlanEdit {
+  id: number;
+  range: LspRange;
+  newText: string;
+}
+
+export interface FileChange {
+  path: string;
+  origin: 'buffer' | 'disk';
+  /** null: the file does not exist before (created) / after (deleted). */
+  before: string | null;
+  after: string | null;
+  renamedFrom: string | null;
+  edits: PlanEdit[];
+}
+
+export interface RefactorPlan {
+  id: number;
+  kind: string;
+  title: string;
+  source: 'clangd' | 'engine' | 'ai';
+  params: unknown;
+  steps: string[];
+  atomic: boolean;
+  files: FileChange[];
+  warnings: Note[];
+  blockers: Note[];
+  confidence: Confidence;
+  verification: Level;
+  checked: boolean;
+  selected: number[] | null;
+}
+
+export interface PlanRequest {
+  kind: string;
+  title: string;
+  source: 'clangd' | 'engine' | 'ai';
+  params?: unknown;
+  steps?: string[];
+  atomic?: boolean;
+  warnings?: Note[];
+}
+
+export interface Outcome {
+  buffers: { path: string; text: string }[];
+  written: string[];
+  removed: string[];
+}
+
+export interface Applied {
+  title: string;
+  outcome: Outcome;
+}
+
+export interface History {
+  undo: string | null;
+  redo: string | null;
+  entries: string[];
+  undoPaths: string[];
+  redoPaths: string[];
+}
+
+export interface Buffer {
+  path: string;
+  text: string;
+}
+
+export interface EngineStatus {
+  installed: boolean;
+  status?: { running: boolean; disabled: boolean; starts: number; llvmVersion: string | null };
+  stderr?: string[];
+}
+
+export const refactorApi = {
+  plan: (request: PlanRequest, edit: unknown, buffers: Buffer[]) =>
+    invoke<RefactorPlan>('refactor_plan', { request, edit, buffers }),
+  select: (id: number, selected: number[] | null) => invoke<RefactorPlan>('refactor_select', { id, selected }),
+  check: (id: number, buffers: Buffer[]) => invoke<RefactorPlan>('refactor_check', { id, buffers }),
+  stale: (id: number, buffers: Buffer[]) => invoke<string[]>('refactor_stale', { id, buffers }),
+  discard: (id: number) => invoke<void>('refactor_discard', { id }),
+  apply: (id: number, buffers: Buffer[]) => invoke<Applied>('refactor_apply', { id, buffers }),
+  undo: (buffers: Buffer[]) => invoke<Applied | null>('refactor_undo', { buffers }),
+  redo: (buffers: Buffer[]) => invoke<Applied | null>('refactor_redo', { buffers }),
+  history: () => invoke<History>('refactor_history'),
+  engineStatus: () => invoke<EngineStatus>('refactor_engine_status'),
+  engineRestart: () => invoke<void>('refactor_engine_restart'),
+};

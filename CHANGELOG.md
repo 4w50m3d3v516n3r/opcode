@@ -2,6 +2,26 @@
 
 ## Unreleased
 
+**Added**
+
+- Refactoring with a preview (refactoring spec, milestone R0):
+  - **Starting one:** Edit > Refactor (Ctrl+Shift+R), the light bulb
+    (Ctrl+.), the editor's context menu, and Rename Symbol (F2) list clangd's
+    refactorings and fixes.
+  - **The preview** shows every change per file, with checkboxes, a
+    side-by-side diff, warnings, blockers and a confidence badge.
+  - **Apply and undo:** applying changes all files in one step, and one
+    undo reverts it everywhere.
+  - **Guards:** files outside the folder, toolchain headers, build output
+    and vendor folders are never changed.
+- `opcode-refactord`, the refactoring engine, parses a refactoring's result
+  before it is applied. It restarts with backoff after a crash.
+
+**Changed**
+
+- Rename (F2) now opens the Refactoring Preview instead of changing the
+  files at once.
+
 ## 0.2.2
 
 **Fixed**

@@ -201,6 +201,58 @@ formatting come from **clangd**. Opcode configures it from the build
 the compiler. Until the first build, clangd guesses, and some includes may
 be marked as missing.
 
+### Refactoring
+
+Every refactoring shows its changes before anything is written. You can
+start one in four ways:
+
+- **Edit > Refactor > Refactor…** (Ctrl+Shift+R) lists what is possible at
+  the cursor or selection, fixes first.
+- The light bulb next to the line, or Ctrl+., shows the same list.
+- **Rename Symbol…** (F2) asks for the new name.
+- Right-click in the editor and choose **Refactor…** or **Rename Symbol…**.
+
+The refactorings come from clangd: extract variable or function, move a
+function body out of the class or back (define outline/inline), expand
+`auto` or a macro, add the missing `case` labels, add a `using` declaration
+or remove `using namespace`, declare the special members, generate a
+memberwise constructor, convert to a raw string, scoped enums, and the fixes
+for compiler and clang-tidy warnings. The list depends on the code under the
+cursor.
+
+The **Refactoring Preview** shows:
+
+- the title and a confidence badge: _Safe_, _Needs review_ or _Unsafe_;
+- warnings, and blockers that prevent applying;
+- every changed file, with a checkbox for each change, and a side-by-side
+  diff of the selected file.
+
+Unchecking part of a refactoring that only works as a whole marks it
+_Unsafe_. **Apply** changes all files in one step. Files open in an editor
+get the change unsaved, like any edit. Files that are not open are written
+directly.
+
+**Undo:** right after a refactoring, Ctrl+Z in a changed file undoes the
+whole refactoring in every file. **Edit > Refactor > Undo Refactoring** and
+**Redo Refactoring** work at any time, as long as the files have not changed
+since. If a file changed after the preview, applying stops and asks you to
+run the refactoring again; nothing is changed.
+
+**Never changed:**
+
+- files outside the open folder;
+- the toolchain's headers;
+- build output;
+- vendor folders: `third_party`, `external` and `vendor` by default. Set
+  others in `refactor.excludedDirs` or in `[paths] excluded` of
+  `.opcode/refactor.toml` in the project.
+
+The refactoring engine (`opcode-refactord`) parses the result before you
+apply it. Errors the change would add appear as warnings and the badge
+shows _Needs review_. When the engine is not installed, or stopped,
+refactorings still work, unchecked. **Edit > Refactor > Restart Refactoring
+Engine** starts it again after repeated crashes.
+
 ### Assembly
 
 NASM and GAS (Intel and AT&T) are coloured by meaning: instruction family
