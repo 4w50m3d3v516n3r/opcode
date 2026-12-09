@@ -76,6 +76,8 @@ export interface Outcome {
   buffers: { path: string; text: string }[];
   written: string[];
   removed: string[];
+  /** Renamed files: an editor open on `from` opens `to`. */
+  moved?: { from: string; to: string }[];
 }
 
 export interface Applied {
@@ -109,6 +111,9 @@ export const refactorApi = {
   check: (id: number, buffers: Buffer[]) => invoke<RefactorPlan>('refactor_check', { id, buffers }),
   /** Rename through the engine; rejects with 'no-engine' when it is not installed. */
   rename: (request: RenameRequest, buffers: Buffer[]) => invoke<RefactorPlan>('refactor_rename', { request, buffers }),
+  /** Rename or move a C/C++ file with its includes; rejects with 'no-engine'. */
+  renameFile: (from: string, to: string, buffers: Buffer[]) =>
+    invoke<RefactorPlan>('refactor_rename_file', { from, to, buffers }),
   stale: (id: number, buffers: Buffer[]) => invoke<string[]>('refactor_stale', { id, buffers }),
   discard: (id: number) => invoke<void>('refactor_discard', { id }),
   apply: (id: number, buffers: Buffer[]) => invoke<Applied>('refactor_apply', { id, buffers }),

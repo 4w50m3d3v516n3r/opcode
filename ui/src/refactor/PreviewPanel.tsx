@@ -188,7 +188,7 @@ function RenameOptionsBar(): JSX.Element {
         type="checkbox"
         data-option={key}
         checked={opts()?.[key] ?? false}
-        disabled={preview.checking}
+        disabled={preview.checking || preview.replanning}
         onChange={(e) => void rerunRename({ [key]: e.currentTarget.checked })}
       />
       {label}

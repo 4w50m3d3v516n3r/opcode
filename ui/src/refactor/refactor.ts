@@ -16,7 +16,7 @@ import type { LspClient, LspRange } from '../lsp/client.ts';
 import { captureEdits, lspDiagnosticsFor, lspFileUri, pathFromUri, serversFor } from '../lsp/manager.ts';
 import { layoutActions } from '../workbench/layoutStore.ts';
 import { showQuickPick } from '../workbench/palette.ts';
-import { EDITOR_PREFIX, openFile } from '../workspace/workspace.ts';
+import { basename, EDITOR_PREFIX, openFile } from '../workspace/workspace.ts';
 import {
   type Applied,
   type Buffer,
@@ -43,6 +43,10 @@ interface PreviewState {
   /** The plan was applied: the preview shows its failed verification. */
   applied: boolean;
   verify: Verification | null;
+  /** An engine rename's options (the preview's toggles), and whether it is
+   * being planned again with changed options. */
+  renameOptions: RenameOptions | null;
+  replanning: boolean;
 }
 
 /** A verification after apply that found new failures (ADR-018). */
@@ -61,6 +65,8 @@ const [preview, setPreview] = createStore<PreviewState>({
   error: null,
   applied: false,
   verify: null,
+  renameOptions: null,
+  replanning: false,
 });
 
 export { preview };
@@ -119,6 +125,8 @@ async function showPlan(plan: RefactorPlan, check: boolean): Promise<void> {
     plan,
     applied: false,
     verify: null,
+    renameOptions:
+      plan.kind === 'rename' && plan.source === 'engine' && lastRename ? optionsOf(lastRename.request) : null,
     checking: check,
     applying: false,
     error: null,
@@ -171,6 +179,7 @@ export function discardPreview(): void {
     line: null,
     applied: false,
     verify: null,
+    renameOptions: null,
   });
 }
 
@@ -225,6 +234,7 @@ function replaceText(model: Monaco.editor.ITextModel, text: string): void {
 
 function applyOutcome(applied: Applied, rememberForUndo: boolean): void {
   const versions = new Map<string, number>();
+  const follow = (applied.outcome.moved ?? []).filter((m) => getDoc(m.from)).map((m) => m.to);
   for (const b of applied.outcome.buffers) {
     const doc = getDoc(b.path);
     if (!doc) continue;
@@ -238,6 +248,7 @@ function applyOutcome(applied: Applied, rememberForUndo: boolean): void {
     }
   }
   lastApplied = rememberForUndo ? versions : new Map();
+  for (const p of follow) void openFile(p);
 }
 
 export async function applyPreview(): Promise<void> {
@@ -551,9 +562,16 @@ export async function runCodeAction(doc: Doc, action: LspCodeAction): Promise<vo
 /** The last engine rename, so the preview can run it again with other options. */
 let lastRename: { request: RenameRequest; oldName: string } | null = null;
 
+/** The options of the engine rename shown in the preview (reactive). */
 export function lastRenameOptions(): RenameOptions | null {
-  return lastRename ? { ...lastRename.request } : null;
+  return preview.renameOptions;
 }
+
+const optionsOf = (r: RenameRequest): RenameOptions => ({
+  overloads: r.overloads,
+  comments: r.comments,
+  strings: r.strings,
+});
 
 /** Rename through the engine (ADR-019): clangd's references are the
  * candidate files; without the engine, clangd's own rename. Returns the plan
@@ -619,19 +637,60 @@ export async function renameAt(
   return preview.plan;
 }
 
+/** Rename or move a C/C++ file and fix the includes of it (R1). A rename
+ * that changes no other file is applied at once; otherwise the preview opens.
+ * Resolves false when the engine is not installed: the caller renames the
+ * file plainly. */
+export async function renameFileTo(from: string, to: string): Promise<boolean> {
+  const task = startTask({ title: `Rename ${basename(from)}`, message: 'Finding the includes…' });
+  let plan: RefactorPlan;
+  try {
+    origin = activeDoc()?.path ?? origin;
+    plan = await refactorApi.renameFile(from, to, buffersFor());
+    task.finish('done');
+  } catch (e) {
+    if (message(e) === 'no-engine') {
+      task.finish('done');
+      return false;
+    }
+    task.finish('failed', message(e));
+    throw e;
+  }
+  const others = plan.files.filter((f) => !f.renamedFrom && f.after !== null);
+  if (others.length === 0 && plan.blockers.length === 0 && plan.warnings.length === 0) await applyPlan(plan);
+  else await showPlan(plan, true);
+  return true;
+}
+
 /** Run the last engine rename again with other options (preview toggles). */
 export async function rerunRename(options: Partial<RenameOptions>): Promise<void> {
-  if (!lastRename) return;
+  if (!lastRename || preview.replanning) return;
   const { request, oldName } = lastRename;
   const doc = getDoc(request.file);
   if (!doc) return;
+  const shownId = preview.plan?.id;
+  const next = { ...optionsOf(request), ...options };
+  setPreview({ replanning: true, renameOptions: next });
   try {
-    await renameAt(doc, request.position.line, request.position.character, oldName, request.newName, {
-      ...request,
-      ...options,
-    });
+    const plan = await renameAt(
+      doc,
+      request.position.line,
+      request.position.character,
+      oldName,
+      request.newName,
+      next,
+      false,
+    );
+    // Show it only if the preview still shows the rename it replaces.
+    if (plan && shownId !== undefined && preview.plan?.id === shownId) {
+      await showPlan(plan, false);
+    } else if (plan) {
+      void refactorApi.discard(plan.id).catch(() => {});
+    }
   } catch (e) {
-    setPreview('error', message(e));
+    if (preview.plan?.id === shownId) setPreview('error', message(e));
+  } finally {
+    setPreview('replanning', false);
   }
 }
 

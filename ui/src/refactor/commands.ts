@@ -7,12 +7,13 @@
 import type * as Monaco from 'monaco-editor/editor/editor.api.js';
 import { run, type UiCommand } from '../core/commands.ts';
 import { notify } from '../core/notifications.ts';
-import { docForModel } from '../editor/documents.ts';
+import { docForModel, isDirty } from '../editor/documents.ts';
 import { activeDoc, editorIfCreated, onEditorCreated } from '../editor/editorHost.ts';
 import { loadMonaco } from '../editor/monaco.ts';
 import type { LspRange } from '../lsp/client.ts';
 import { layoutActions } from '../workbench/layoutStore.ts';
 import { showInputBox, showQuickPick } from '../workbench/palette.ts';
+import { relativePath, workspace } from '../workspace/workspace.ts';
 import { refactorApi } from './api.ts';
 import { startInlineRename } from './inlineRename.ts';
 import {
@@ -23,6 +24,7 @@ import {
   type LspCodeAction,
   PREVIEW_PANEL,
   renameAt,
+  renameFileTo,
   runCodeAction,
   smartUndo,
   undoRefactoring,
@@ -74,6 +76,41 @@ async function rename(): Promise<void> {
   if (!newName || newName === word.word) return;
   try {
     await renameAt(h.doc, pos.lineNumber - 1, word.startColumn - 1, word.word, newName);
+  } catch (e) {
+    fail(e);
+  }
+}
+
+/** Rename or move the active file: its includes and CMake lists follow. */
+async function renameFile(): Promise<void> {
+  const doc = activeDoc();
+  if (!doc) {
+    notify({ message: 'Open the file to rename or move', severity: 'info', source: 'Refactoring' });
+    return;
+  }
+  if (isDirty(doc.path)) {
+    notify({ message: 'Save the file before renaming it', severity: 'warning', source: 'Refactoring' });
+    return;
+  }
+  const root = workspace()?.root;
+  const rel = relativePath(doc.path);
+  const input = await showInputBox({
+    prompt: root ? 'New path, relative to the folder (another folder moves the file)' : 'New path of the file',
+    value: rel.replace(/\\/g, '/'),
+    validate: (v) =>
+      /^[^<>"|?*]+\.[A-Za-z0-9+]+$/.test(v.trim()) ? null : 'Enter a file path with an extension, like src/shape.h',
+  });
+  const next = input?.trim();
+  if (!next || next.replace(/\//g, '\\') === rel) return;
+  const to = root && !/^[A-Za-z]:/.test(next) ? `${root.replace(/[\\/]+$/, '')}\\${next.replace(/\//g, '\\')}` : next;
+  try {
+    if (!(await renameFileTo(doc.path, to)))
+      notify({
+        message: 'Renaming a file with its includes needs the refactoring engine',
+        detail: 'Use File > Rename to rename it only.',
+        severity: 'info',
+        source: 'Refactoring',
+      });
   } catch (e) {
     fail(e);
   }
@@ -137,6 +174,7 @@ export const refactorCommands: UiCommand[] = [
   { id: 'refactor.quickActions', title: 'Refactor…', category: 'Refactor', handler: quickActions },
   { id: 'refactor.rename', title: 'Rename Symbol…', category: 'Refactor', handler: rename },
   { id: 'refactor.renameInline', title: 'Rename Symbol in Place', category: 'Refactor', handler: inlineRename },
+  { id: 'refactor.renameFile', title: 'Rename or Move File…', category: 'Refactor', handler: renameFile },
   {
     id: 'refactor.undo',
     title: 'Undo Refactoring',

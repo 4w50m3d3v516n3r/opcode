@@ -6,6 +6,7 @@ import { getDoc, isDirty, saveAll, saveDocument } from '../editor/documents.ts';
 import { activeDoc, editorIfCreated } from '../editor/editorHost.ts';
 import { loadMonaco } from '../editor/monaco.ts';
 import { restartServers } from '../lsp/manager.ts';
+import { renameFileTo } from '../refactor/refactor.ts';
 import {
   basename,
   dirname,
@@ -19,6 +20,9 @@ import {
 } from '../workspace/workspace.ts';
 import { layoutActions } from './layoutStore.ts';
 import { showInputBox, showQuickPick } from './palette.ts';
+
+/** C and C++ files: renaming them fixes their includes. */
+const CXX_FILE = /\.(c|cc|cpp|cxx|c\+\+|h|hh|hpp|hxx|h\+\+|inl|ipp|tpp)$/i;
 
 function argString(args: unknown, key: string): string | undefined {
   if (args && typeof args === 'object' && key in args) {
@@ -141,10 +145,30 @@ export const editorCommands: UiCommand[] = [
       });
       if (!name || name === basename(path)) return;
       const to = joinPath(dirname(path), name);
+      // C and C++ files: through the refactoring, which fixes the includes.
+      let plain = false;
+      if (CXX_FILE.test(path) && workspace()?.root) {
+        try {
+          if (await renameFileTo(path, to)) return;
+          plain = true;
+        } catch (e) {
+          return notify({
+            message: `Could not rename ${basename(path)}`,
+            detail: e instanceof Error ? e.message : String(e),
+            severity: 'warning',
+          });
+        }
+      }
       const wasOpen = !!getDoc(path);
       if (wasOpen) await layoutActions.requestClose(EDITOR_PREFIX + path);
       await ipc.fsRename(path, to);
       if (wasOpen) await openFile(to);
+      if (plain)
+        notify({
+          message: `Renamed ${basename(path)}; includes of it were not updated`,
+          detail: 'The refactoring engine is not installed.',
+          severity: 'info',
+        });
     },
   },
   {

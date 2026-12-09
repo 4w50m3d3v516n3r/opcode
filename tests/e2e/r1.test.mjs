@@ -174,8 +174,13 @@ describe('R1 engine rename', { skip: (!CLANGD || !existsSync(ENGINE)) && 'clangd
     await waitUntil(async () => !(await d.execute(() => !!document.querySelector('.rf-inline-input'))), {
       message: 'Escape did not close the input',
     });
-    const t = await editorText(d);
-    assert.ok(t.includes('area(Rect{3, 4})') && t.includes('2 * area(r)'), t);
+    await waitUntil(
+      async () => {
+        const t = await editorText(d);
+        return t.includes('area(Rect{3, 4})') && t.includes('2 * area(r)');
+      },
+      { message: 'Escape did not restore the occurrences' },
+    );
     assert.equal(await dirty(), dirtyBefore, 'the restored file is as clean as before');
   });
 
@@ -208,13 +213,85 @@ describe('R1 engine rename', { skip: (!CLANGD || !existsSync(ENGINE)) && 'clangd
     assert.equal(s.files.length, 3, JSON.stringify(s.files));
     await d.execute(() => document.querySelector('.rf-options input[data-option="comments"]').click());
     await waitUntil(
-      () => d.execute(() => document.querySelector('.rf-options input[data-option="comments"]')?.checked === true),
+      () =>
+        d.execute(() => {
+          const box = document.querySelector('.rf-options input[data-option="comments"]');
+          return box?.checked === true && !box.disabled;
+        }),
       { timeout: 60000, message: 'the rename was not planned again with comments' },
     );
     s = await previewState();
     assert.match(s.title, /Rename 'area' to 'surface'/);
     await d.run('refactor.cancelPreview');
     assert.equal(readFileSync(join(ws, 'src/shape.cpp'), 'utf8'), FILES['src/shape.cpp']);
+  });
+  const inputBox = async (text) => {
+    const input = await d.waitFor('.palette-input', { timeout: 30000 });
+    await input.click();
+    await keys(d, `${CTRL}+a`);
+    await d.typeKeys(`${text}${Keys.Enter}`);
+  };
+  const disk = (rel) => (existsSync(join(ws, rel)) ? readFileSync(join(ws, rel), 'utf8') : null);
+  /** The text of a file as the editor shows it (open files keep changes unsaved). */
+  const shown = async (rel) => {
+    await d.run('file.open', { path: join(ws, rel) });
+    await waitUntil(async () => (await editorText(d)).length > 0, { message: `${rel} did not render` });
+    return editorText(d);
+  };
+
+  it('File > Rename on a header fixes the includes through the preview; the editor follows; undo restores', async () => {
+    await open('src/shape.h', 'int area');
+    await d.fire('file.rename', { path: join(ws, 'src/shape.h') });
+    await inputBox('geometry.h');
+    await d.waitFor('.rf-preview .rf-name', { timeout: 60000 });
+    const s = await previewState();
+    assert.match(s.title, /Rename src.shape\.h to geometry\.h/);
+    assert.deepEqual(
+      s.files.map((f) => f.split(/[\\/]/).pop()).sort(),
+      ['geometry.h', 'main.cpp', 'shape.cpp', 'shape.h'],
+      JSON.stringify(s.files),
+    );
+    await (await d.waitFor('[data-action="apply"]:not([disabled])', { timeout: 30000 })).click();
+    await waitUntil(() => disk('src/geometry.h') === FILES['src/shape.h'] && disk('src/shape.h') === null, {
+      message: 'the header was not renamed on disk',
+    });
+    await waitUntil(async () => (await shown('src/shape.cpp')).includes('#include "geometry.h"'), {
+      message: 'shape.cpp does not include geometry.h',
+    });
+    await waitUntil(
+      () =>
+        d.execute(() =>
+          [...document.querySelectorAll('.dock-tab, [role="tab"]')].some((t) => t.textContent.includes('geometry.h')),
+        ),
+      { message: 'the editor did not follow the renamed file' },
+    );
+    await d.run('refactor.undo');
+    await waitUntil(() => disk('src/shape.h') === FILES['src/shape.h'] && disk('src/geometry.h') === null, {
+      message: 'undo did not restore the header',
+    });
+    await waitUntil(async () => (await shown('src/shape.cpp')).includes('#include "shape.h"'), {
+      message: 'undo did not restore shape.cpp',
+    });
+  });
+
+  it('Refactor > Rename or Move File moves a header to another folder with relative includes', async () => {
+    await open('src/shape.h', 'int area');
+    await d.fire('refactor.renameFile');
+    await inputBox('include/shape.h');
+    await d.waitFor('.rf-preview .rf-name', { timeout: 60000 });
+    const s = await previewState();
+    assert.match(s.title, /Move src.shape\.h to include.shape\.h/);
+    await (await d.waitFor('[data-action="apply"]:not([disabled])', { timeout: 30000 })).click();
+    await waitUntil(() => disk('include/shape.h') !== null && disk('src/shape.h') === null, {
+      message: 'the header was not moved',
+    });
+    await waitUntil(async () => (await shown('src/shape.cpp')).includes('#include "../include/shape.h"'), {
+      message: 'shape.cpp does not include ../include/shape.h',
+    });
+    await d.run('refactor.undo');
+    await waitUntil(() => disk('src/shape.h') === FILES['src/shape.h'] && disk('include/shape.h') === null, {
+      message: 'undo did not move the header back',
+    });
   });
 });
 
