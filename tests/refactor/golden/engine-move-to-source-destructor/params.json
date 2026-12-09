@@ -1,0 +1,11 @@
+{
+  "refactoring": "engine.moveToSource",
+  "file": "shape.h",
+  "newPath": "shape.cpp",
+  "cursor": "~Shape",
+  "standards": [
+    "c++17"
+  ],
+  "clangd": 22,
+  "note": "A virtual destructor: virtual stays in the class; the source defines Shape::~Shape."
+}

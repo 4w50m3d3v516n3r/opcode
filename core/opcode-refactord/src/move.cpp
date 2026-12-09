@@ -273,10 +273,9 @@ private:
     const clang::SourceManager &sm = ctx.getSourceManager();
     std::string &why = d_.refuse;
     bool special = llvm::isa<clang::CXXConstructorDecl, clang::CXXDestructorDecl, clang::CXXConversionDecl>(f);
-    // The text starts at the return type (`auto` for a trailing one), or at
-    // the name of a constructor, destructor or conversion.
-    clang::SourceLocation startLoc = special ? f->getNameInfo().getBeginLoc() : f->getTypeSpecStartLoc();
-    auto start = placeOf(sm, startLoc);
+    // The text starts with the declaration; specifiers that belong to the
+    // declaration only (static, virtual, explicit, inline) are dropped below.
+    auto start = placeOf(sm, f->getBeginLoc());
     auto name = placeOf(sm, f->getNameInfo().getBeginLoc());
     if (!start || !name) {
       why = "its declarator is written by a macro";
@@ -364,8 +363,51 @@ private:
             --b;
           cs.push_back({b, e - b, ""});
         }
-    // The out-of-line text: [type start, body end) with the changes.
+    // The specifiers before the name: dropped from the definition; inline
+    // also from what stays in the header.
     unsigned from = start->second;
+    {
+      const char *begin = text_.data();
+      clang::Lexer lex(clang::SourceLocation(), ctx.getLangOpts(), begin, begin + from, begin + text_.size());
+      clang::Token tok;
+      auto offsetOf = [&] { return static_cast<unsigned>(lex.getBufferLocation() - begin) - tok.getLength(); };
+      for (;;) {
+        lex.LexFromRawLexer(tok);
+        unsigned at = offsetOf();
+        if (tok.is(clang::tok::eof) || at >= nameAt)
+          break;
+        if (!tok.is(clang::tok::raw_identifier))
+          continue;
+        llvm::StringRef word = tok.getRawIdentifier();
+        if (word != "static" && word != "virtual" && word != "explicit" && word != "inline")
+          continue;
+        if (word == "inline")
+          d_.inlineTokens.push_back(at);
+        unsigned end = at + tok.getLength();
+        if (word == "explicit") {
+          // explicit(condition): up to the matching ')'.
+          clang::Lexer peek(clang::SourceLocation(), ctx.getLangOpts(), begin, begin + end, begin + text_.size());
+          clang::Token next;
+          peek.LexFromRawLexer(next);
+          if (next.is(clang::tok::l_paren)) {
+            int depth = 1;
+            while (depth > 0) {
+              peek.LexFromRawLexer(next);
+              if (next.is(clang::tok::eof)) {
+                why = "its explicit specifier could not be read";
+                return;
+              }
+              depth += next.is(clang::tok::l_paren) ? 1 : next.is(clang::tok::r_paren) ? -1 : 0;
+            }
+            end = static_cast<unsigned>(peek.getBufferLocation() - begin);
+          }
+        }
+        while (end < text_.size() && (text_[end] == ' ' || text_[end] == '\t' || text_[end] == '\n' || text_[end] == '\r'))
+          ++end;
+        cs.push_back({at, end - at, ""});
+      }
+    }
+    // The out-of-line text: [declaration start, body end) with the changes.
     std::vector<Change> local;
     for (const Change &c : cs) {
       if (c.offset < from || c.offset + c.length > d_.bodyEnd) {
@@ -375,19 +417,6 @@ private:
       local.push_back({c.offset - from, c.length, c.text});
     }
     d_.outOfLine = applyChanges(text_.substr(from, d_.bodyEnd - from), local);
-    // "inline" to remove from what stays (specifiers before the name).
-    unsigned specBegin = d_.declBegin;
-    const char *begin = text_.data();
-    clang::Lexer lex(clang::SourceLocation(), ctx.getLangOpts(), begin, begin + specBegin, begin + text_.size());
-    clang::Token tok;
-    for (;;) {
-      lex.LexFromRawLexer(tok);
-      unsigned at = static_cast<unsigned>(lex.getBufferLocation() - begin) - tok.getLength();
-      if (tok.is(clang::tok::eof) || at >= nameAt)
-        break;
-      if (tok.is(clang::tok::raw_identifier) && tok.getRawIdentifier() == "inline")
-        d_.inlineTokens.push_back(at);
-    }
   }
 
   /// Moving a source's definition into its header: the header's declaration,
