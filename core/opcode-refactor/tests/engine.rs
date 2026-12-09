@@ -138,3 +138,30 @@ async fn a_dropped_request_is_cancelled_and_the_engine_keeps_working() {
     assert_eq!(engine.status().starts, 1);
     engine.shutdown().await;
 }
+
+#[tokio::test]
+async fn an_unreadable_reply_stops_the_engine_instead_of_hanging() {
+    let engine = Engine::new(config());
+    let r = tokio::time::timeout(
+        Duration::from_secs(5),
+        engine.request("debug/garbage", json!({})),
+    )
+    .await
+    .expect("the request must not hang");
+    assert_eq!(r, Err(EngineError::Stopped));
+    assert!(
+        engine
+            .stderr_tail()
+            .iter()
+            .any(|l| l.contains("protocol error")),
+        "{:?}",
+        engine.stderr_tail()
+    );
+    let r = engine
+        .request("debug/sleep", json!({"ms": 1}))
+        .await
+        .unwrap();
+    assert_eq!(r["slept"], 1);
+    assert_eq!(engine.status().starts, 2);
+    engine.shutdown().await;
+}

@@ -4,7 +4,7 @@
 //! `initialize` reports `FAKE_LLVM_VERSION` (default 22.1.4);
 //! `debug/sleep {ms}` answers after a delay; `debug/crash` exits with 3;
 //! `document/check` echoes the overlay paths it was given (after
-//! `FAKE_CHECK_DELAY_MS`).
+//! `OPCODE_REFACTORD_CHECK_DELAY_MS`).
 
 use std::io::{BufRead, BufReader, Write};
 
@@ -58,13 +58,21 @@ fn main() {
                 ));
                 Ok(json!({"slept": params["ms"]}))
             }
+            "debug/garbage" => {
+                // A frame whose body is not JSON (the engine's bug that sent
+                // freed memory), then the process keeps running.
+                let mut out = std::io::stdout().lock();
+                let _ = out.write_all(b"Content-Length: 4\r\n\r\n\xac\x88{]");
+                let _ = out.flush();
+                continue;
+            }
             "debug/crash" => {
                 eprintln!("crashing on request");
                 std::process::exit(3);
             }
             "document/check" => {
                 // Lets tests kill the engine while a check is running.
-                if let Some(ms) = std::env::var("FAKE_CHECK_DELAY_MS")
+                if let Some(ms) = std::env::var("OPCODE_REFACTORD_CHECK_DELAY_MS")
                     .ok()
                     .and_then(|v| v.parse().ok())
                 {
