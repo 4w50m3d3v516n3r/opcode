@@ -2,6 +2,7 @@
 // messages (and cancellations) while a worker answers requests in order, so a
 // long parse can be cancelled and the core never waits on a full pipe.
 #include "engine.h"
+#include "extract.h"
 #include "includes.h"
 #include "rename.h"
 #include "rpc.h"
@@ -118,7 +119,7 @@ private:
       return ch_.reply(r.id, json::Object{
                                  {"name", "opcode-refactord"},
                                  {"llvmVersion", OPCODE_LLVM_VERSION},
-                                 {"capabilities", json::Object{{"check", true}, {"rename", true}, {"includes", true}, {"delete", true}}},
+                                 {"capabilities", json::Object{{"check", true}, {"rename", true}, {"includes", true}, {"delete", true}, {"extractVariable", true}}},
                              });
     if (r.method == "shutdown") {
       shutdown_ = true;
@@ -140,6 +141,13 @@ private:
     }
     if (r.method == "includes/rename") {
       auto result = opcode::planIncludesRename(engine_, r.params, current_cancelled_);
+      if (!result)
+        return ch_.error(r.id, current_cancelled_ ? opcode::kRequestCancelled : opcode::kInvalidParams,
+                         llvm::toString(result.takeError()));
+      return ch_.reply(r.id, std::move(*result));
+    }
+    if (r.method == "extract/variable") {
+      auto result = opcode::planExtractVariable(engine_, r.params, current_cancelled_);
       if (!result)
         return ch_.error(r.id, current_cancelled_ ? opcode::kRequestCancelled : opcode::kInvalidParams,
                          llvm::toString(result.takeError()));

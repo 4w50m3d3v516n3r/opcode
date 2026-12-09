@@ -28,6 +28,7 @@ add_executable(opcode-refactord
   src/main.cpp
   src/rpc.cpp
   src/engine.cpp
+  src/extract.cpp
   src/includes.cpp
   src/rename.cpp
 )
