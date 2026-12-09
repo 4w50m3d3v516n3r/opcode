@@ -14,12 +14,12 @@ Measured on this machine (MSYS2 UCRT64, clang/llvm 22.1.4-4, GCC 16.1):
 MSYS2's LLVM is built with GCC (`libLLVM-22.dll` and `libclang-cpp.dll`
 import `libstdc++-6.dll`), so the UCRT64 GCC can build the sidecar.
 
-| File                          | Size     | xz -6    |
-| ----------------------------- | -------- | -------- |
-| `libLLVM-22.dll`              | 147.0 MB | 27.5 MB  |
-| `libclang-cpp.dll`            | 59.4 MB  | 12.5 MB  |
-| `libstdc++-6.dll`, `libgcc_s_seh-1.dll`, `libwinpthread-1.dll`, `libffi-8.dll`, `libxml2-16.dll`, `libiconv-2.dll`, `zlib1.dll`, `libzstd.dll` | ~6 MB | ~2 MB |
-| Opcode 0.2.2 installer today  |          | 6.3 MB   |
+| File                                                                                                                                           | Size     | xz -6   |
+| ---------------------------------------------------------------------------------------------------------------------------------------------- | -------- | ------- |
+| `libLLVM-22.dll`                                                                                                                               | 147.0 MB | 27.5 MB |
+| `libclang-cpp.dll`                                                                                                                             | 59.4 MB  | 12.5 MB |
+| `libstdc++-6.dll`, `libgcc_s_seh-1.dll`, `libwinpthread-1.dll`, `libffi-8.dll`, `libxml2-16.dll`, `libiconv-2.dll`, `zlib1.dll`, `libzstd.dll` | ~6 MB    | ~2 MB   |
+| Opcode 0.2.2 installer today                                                                                                                   |          | 6.3 MB  |
 
 ## Decision
 
@@ -51,5 +51,5 @@ import `libstdc++-6.dll`), so the UCRT64 GCC can build the sidecar.
 - Installer and installed size grow substantially (numbers above).
 - An LLVM upgrade is a deliberate change of one file, tested by CI, never a
   side effect of `pacman -Syu`.
-</content>
-</invoke>
+  </content>
+  </invoke>

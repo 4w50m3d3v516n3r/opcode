@@ -14,18 +14,18 @@ Run them with `cargo test -p opcode-refactor --test golden`. The harness is
 3. compiles `input/` and `expected/` with GCC at every standard in `standards`;
 4. compares the program's output and exit code when there is a `main`.
 
-| `params.json` key | Meaning |
-| --- | --- |
-| `refactoring` | A clangd tweak id (`ExtractVariable`, `DefineOutline`, …), `rename` or `fixit` |
-| `file` | The file the refactoring starts in |
-| `select` / `cursor` | Select this text, or place the cursor at its start |
-| `nth` | Which occurrence of that text (1-based, default 1) |
-| `newName` | `rename`: the new name |
-| `diagnostic`, `clangTidy` | `fixit`: the diagnostic code, and the clang-tidy checks to enable |
-| `standards` | For example `["c++17", "c++20"]` |
-| `clangd` | The clangd major version the case was recorded with |
-| `clangdArgs` | Extra clangd arguments |
-| `knownDefect` | The recorded clangd produces broken code here. The case passes only while the result still fails step 3 or 4, so a fixed clangd is noticed. |
+| `params.json` key         | Meaning                                                                                                                                     |
+| ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| `refactoring`             | A clangd tweak id (`ExtractVariable`, `DefineOutline`, …), `rename` or `fixit`                                                              |
+| `file`                    | The file the refactoring starts in                                                                                                          |
+| `select` / `cursor`       | Select this text, or place the cursor at its start                                                                                          |
+| `nth`                     | Which occurrence of that text (1-based, default 1)                                                                                          |
+| `newName`                 | `rename`: the new name                                                                                                                      |
+| `diagnostic`, `clangTidy` | `fixit`: the diagnostic code, and the clang-tidy checks to enable                                                                           |
+| `standards`               | For example `["c++17", "c++20"]`                                                                                                            |
+| `clangd`                  | The clangd major version the case was recorded with                                                                                         |
+| `clangdArgs`              | Extra clangd arguments                                                                                                                      |
+| `knownDefect`             | The recorded clangd produces broken code here. The case passes only while the result still fails step 3 or 4, so a fixed clangd is noticed. |
 
 To add a case:
 

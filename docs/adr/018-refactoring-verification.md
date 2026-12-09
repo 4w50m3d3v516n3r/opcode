@@ -16,21 +16,21 @@ Verification levels, chosen per refactoring kind and overridable in
 `refactor.verification` (settings) and `.opcode/refactor.toml`
 `[verification]`:
 
-| Level    | Steps                                                    |
-| -------- | -------------------------------------------------------- |
-| `parse`  | re-parse the changed TUs (sidecar, overlays): no new errors |
-| `build`  | `parse` + build the affected CMake targets (incremental) |
-| `test`   | `build` + `ctest` for the affected targets               |
+| Level   | Steps                                                       |
+| ------- | ----------------------------------------------------------- |
+| `parse` | re-parse the changed TUs (sidecar, overlays): no new errors |
+| `build` | `parse` + build the affected CMake targets (incremental)    |
+| `test`  | `build` + `ctest` for the affected targets                  |
 
 Defaults:
 
-| Kind                                                                                                          | Level   | Rollback on failure |
-| ------------------------------------------------------------------------------------------------------------- | ------- | ------------------- |
+| Kind                                                                                                                                                                           | Level   | Rollback on failure |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------- | ------------------- |
 | Local, single-file tweaks: extract variable, raw string, swap if-branches, swap operands, expand `auto`, populate switch, add/remove `using`, expand macro, diagnostic fix-its | `parse` | offered             |
-| Rename, extract function, define outline/inline, special members, memberwise constructor, scoped enum         | `build` | offered             |
-| Signature changes, moves, class/interface extraction (R1–R2)                                                  | `build` | offered             |
-| Batch modernization (R3), pattern application (R4–R5)                                                       | `test`  | automatic           |
-| AI-generated free-form edits (R5)                                                                             | `test`  | offered             |
+| Rename, extract function, define outline/inline, special members, memberwise constructor, scoped enum                                                                          | `build` | offered             |
+| Signature changes, moves, class/interface extraction (R1–R2)                                                                                                                   | `build` | offered             |
+| Batch modernization (R3), pattern application (R4–R5)                                                                                                                          | `test`  | automatic           |
+| AI-generated free-form edits (R5)                                                                                                                                              | `test`  | offered             |
 
 - "New" errors: diagnostics present after the change and not before
   (compared by file, message and the corresponding line); errors that

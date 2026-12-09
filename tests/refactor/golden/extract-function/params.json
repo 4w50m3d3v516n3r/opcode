@@ -1,1 +1,7 @@
-{"refactoring": "ExtractFunction", "file": "main.cpp", "select": "for (unsigned i = 0; i < v.size(); ++i) {\n    sum += v[i] * v[i];\n  }", "standards": ["c++17", "c++20"], "clangd": 22}
+{
+  "refactoring": "ExtractFunction",
+  "file": "main.cpp",
+  "select": "for (unsigned i = 0; i < v.size(); ++i) {\n    sum += v[i] * v[i];\n  }",
+  "standards": ["c++17", "c++20"],
+  "clangd": 22
+}

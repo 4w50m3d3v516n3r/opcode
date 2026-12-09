@@ -1,1 +1,9 @@
-{"refactoring": "SwapIfBranches", "file": "main.cpp", "cursor": "if (n", "clangdArgs": ["--hidden-features"], "knownDefect": "clangd hides SwapIfBranches (only with --hidden-features); it swaps the branches without negating the condition", "standards": ["c++17", "c++20"], "clangd": 22}
+{
+  "refactoring": "SwapIfBranches",
+  "file": "main.cpp",
+  "cursor": "if (n",
+  "clangdArgs": ["--hidden-features"],
+  "knownDefect": "clangd hides SwapIfBranches (only with --hidden-features); it swaps the branches without negating the condition",
+  "standards": ["c++17", "c++20"],
+  "clangd": 22
+}

@@ -12,6 +12,7 @@ You are the lead engineer adding a **professional-grade refactoring system for C
 The guiding rule for the whole engine is: **a refactoring that produces wrong code is worse than no refactoring.** If the engine can't prove an edit is safe (macros, inactive `#ifdef` branches, dependent template names, generated code), it must refuse that part, or flag it and leave it for the user to decide. It must never guess silently.
 
 How to work:
+
 1. **Read first.** Read `SPEC.md`, the existing architecture (Rust core crates, plugin host, LSP host, MCP server, Task/Progress API, UI) and the ADRs. Integrate with what exists. Do not build parallel infrastructure.
 2. **Plan, then build.** Before each milestone, write a short plan and an ADR for every non-obvious decision (`docs/adr/NNNN-*.md`). Check the current docs of clangd, Clang LibTooling and clang-tidy before you rely on an API, because they change between LLVM versions.
 3. **Milestone gates.** Stop after each milestone (R0–R5). Run the full test suite, show me a short demo script I can follow by hand, and list open risks. Don't start the next milestone without my OK.
@@ -23,17 +24,19 @@ How to work:
 ## 1. Architecture
 
 ### 1.1 Engine layers
-| Layer | Responsibility | Technology |
-|---|---|---|
-| **Finder** | Symbol resolution, find-all-references, call/type hierarchy, workspace symbols | **clangd** (already running) via LSP: `references`, `prepareRename`, `callHierarchy`, `typeHierarchy`, `workspace/symbol` |
-| **Quick actions** | Refactorings that clangd already does well | clangd **code actions/tweaks** (see 2.1) and **clang-tidy fix-its** |
-| **Transformer** | Everything clangd can't do: signature changes, moves, extract class/interface, pattern application, modernization | New C++ sidecar **`opcode-refactord`**, built on **Clang LibTooling** (`clang::tooling`, `clang::transformer`, `AtomicChange`, `Rewriter`, `Replacements`) |
-| **Orchestrator** | Plans multi-step refactorings, merges edits from all layers, conflict detection, preview, apply, undo, verification | New Rust crate **`opcode-refactor`** in the core |
-| **UI** | Menus, lightbulb, preview/diff, wizards, Insights panel | SolidJS + Monaco (diff editor) |
 
-Rationale: clangd already has a background index, so it should do the *finding*. LibTooling is the only robust way to do *semantic rewriting* of C++, and Rust bindings to libclang (C API) are too limited for rewriting. tree-sitter is **not** used for semantic edits. It may be used only for fast, tolerant syntax features (e.g. outline of a file that doesn't compile), and those must be labelled as syntax-only.
+| Layer             | Responsibility                                                                                                      | Technology                                                                                                                                                 |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Finder**        | Symbol resolution, find-all-references, call/type hierarchy, workspace symbols                                      | **clangd** (already running) via LSP: `references`, `prepareRename`, `callHierarchy`, `typeHierarchy`, `workspace/symbol`                                  |
+| **Quick actions** | Refactorings that clangd already does well                                                                          | clangd **code actions/tweaks** (see 2.1) and **clang-tidy fix-its**                                                                                        |
+| **Transformer**   | Everything clangd can't do: signature changes, moves, extract class/interface, pattern application, modernization   | New C++ sidecar **`opcode-refactord`**, built on **Clang LibTooling** (`clang::tooling`, `clang::transformer`, `AtomicChange`, `Rewriter`, `Replacements`) |
+| **Orchestrator**  | Plans multi-step refactorings, merges edits from all layers, conflict detection, preview, apply, undo, verification | New Rust crate **`opcode-refactor`** in the core                                                                                                           |
+| **UI**            | Menus, lightbulb, preview/diff, wizards, Insights panel                                                             | SolidJS + Monaco (diff editor)                                                                                                                             |
+
+Rationale: clangd already has a background index, so it should do the _finding_. LibTooling is the only robust way to do _semantic rewriting_ of C++, and Rust bindings to libclang (C API) are too limited for rewriting. tree-sitter is **not** used for semantic edits. It may be used only for fast, tolerant syntax features (e.g. outline of a file that doesn't compile), and those must be labelled as syntax-only.
 
 ### 1.2 `opcode-refactord` (C++ sidecar)
+
 - Built with the MSYS2 UCRT64 LLVM/Clang development packages (`mingw-w64-ucrt-x86_64-clang`, `…-clang-tools-extra`, `…-llvm`). Pin the LLVM major version in one place. Its runtime DLLs ship with the IDE. Note in an ADR how much this adds to the installer size and why it's worth it. (This is a tool dependency only. GCC stays the only compile toolchain.)
 - Protocol: JSON-RPC 2.0 over stdio, spawned and supervised by the Rust core with the same crash-isolation and restart-with-backoff rules as the LSP/DAP hosts.
 - Input: `compile_commands.json` from the CMake build directory (CMake already generates it; make sure `CMAKE_EXPORT_COMPILE_COMMANDS=ON`), **per configuration** (Debug/Release, x64/x86).
@@ -42,6 +45,7 @@ Rationale: clangd already has a background index, so it should do the *finding*.
 - Output is always a **list of text edits plus diagnostics/warnings**. It never writes to disk.
 
 ### 1.3 Edit model (shared by everything)
+
 ```
 RefactorPlan {
   id, kind, title, params,
@@ -53,6 +57,7 @@ RefactorPlan {
   verification: VerificationPlan
 }
 ```
+
 - Apply is **atomic** across files and is **one undo step** in the IDE (and redoable). If any file changed on disk since the preview, re-plan instead of applying stale edits.
 - Formatting: run **clang-format only on the changed ranges**, respecting the project's `.clang-format`. Never reformat untouched code.
 - Edits to files outside the project root, to system headers or to configured vendor dirs (`third_party/`, `external/`, `vendor/` by default, editable in settings) are **blocked**.
@@ -64,17 +69,21 @@ RefactorPlan {
 Every refactoring is available from: the **Refactor menu** (`Ctrl+Shift+R`, context-sensitive list), the **lightbulb**, the editor context menu, the command palette, and the MCP tools (Section 7). Every one goes through **preview → apply → verify**.
 
 ### 2.1 From clangd (wrap with preview and undo, don't reimplement)
+
 Rename symbol, extract variable, extract function, define outline / define inline, expand `auto`, expand macro, populate switch, add `using`, remove `using namespace`, declare special members, generate memberwise constructor, swap if-branches, raw string literal, plus every clang-tidy fix-it the project's `.clang-tidy` enables. Detect at runtime which tweaks the installed clangd offers and show only those.
 
 ### 2.2 Core refactorings (own engine)
+
 **Rename & structure**
-- **Rename** with full scope: overloads, overrides across the hierarchy, template specializations, constructors/destructors on class rename, macros that *name* the symbol (flag them), comments and strings (opt-in, shown separately), **file rename with `#include` fixup** everywhere.
+
+- **Rename** with full scope: overloads, overrides across the hierarchy, template specializations, constructors/destructors on class rename, macros that _name_ the symbol (flag them), comments and strings (opt-in, shown separately), **file rename with `#include` fixup** everywhere.
 - **Safe delete** (refuses if there are uses and lists them).
 - **Move** function / class / free function to another file or namespace, with header/source split, include fixup and forward declarations where possible.
 - **Move to header / move to source**, **create matching header/source** for a file.
 - **Inline function / inline variable / inline typedef**.
 
 **Signatures & classes**
+
 - **Change signature**: add/remove/reorder/rename parameters, change types, default values, `const`/`noexcept`/`[[nodiscard]]`. Updates all call sites, declarations, definitions and **all overrides in the hierarchy**. New parameters get a value at call sites, chosen by the user (default, literal, or "leave a `/*TODO*/` marker and flag").
 - **Introduce parameter object** (struct from a parameter list).
 - **Extract class**, **extract interface** (pure abstract base from selected members), **extract superclass**.
@@ -84,6 +93,7 @@ Rename symbol, extract variable, extract function, define outline / define inlin
 - **Replace magic number/string with named constant** (`constexpr`, `static const` or `#define` depending on C/C++ and the user's choice).
 
 **C-specific**
+
 - Function-like macro → `static inline` function (only when the macro is expression-safe; explain if not).
 - Object-like macros → `enum` / `static const` / `constexpr` (C23).
 - Add `const` to pointer parameters that are never written through.
@@ -91,6 +101,7 @@ Rename symbol, extract variable, extract function, define outline / define inlin
 - Struct + functions → opaque-handle ADT (see 3.3).
 
 ### 2.3 Modernization suite (C++)
+
 Each item can run on a selection, file, folder or the whole project, with a **dry-run report** before applying:
 `NULL`/`0` → `nullptr`, `typedef` → `using`, C-style casts → named casts, `enum` → `enum class` (with call-site fixes), index loops → range-for, raw arrays → `std::array`, `new`/`delete` ownership → `std::unique_ptr`/`std::shared_ptr` (**conservative**: only where ownership is provable, otherwise a report), out-parameters → return value / struct / `std::optional` / `std::expected`, `printf`-family → `std::format`/`std::print` (when the standard level allows), `override`/`final`/`= default`/`= delete`, `[[nodiscard]]` suggestions, rule-of-0/3/5 check and fix.
 
@@ -101,33 +112,38 @@ Every modernization respects the **language standard of each TU**, read from its
 ## 3. Design patterns & idioms
 
 ### 3.1 Three capabilities
-1. **Apply** a pattern to existing code through a **wizard**: pick pattern → pick variant → **map roles** to existing code (e.g. *Context = `OrderProcessor`*, *Strategy candidates = these three branches of the `switch` in `process()`*) or create new types → preview (generated code + a small class diagram) → apply. The wizard does more than paste a skeleton: it **moves the user's existing logic** into the new structure and rewires the call sites.
+
+1. **Apply** a pattern to existing code through a **wizard**: pick pattern → pick variant → **map roles** to existing code (e.g. _Context = `OrderProcessor`_, _Strategy candidates = these three branches of the `switch` in `process()`_) or create new types → preview (generated code + a small class diagram) → apply. The wizard does more than paste a skeleton: it **moves the user's existing logic** into the new structure and rewires the call sites.
 2. **Detect** patterns and anti-patterns in existing code and show them in the **Insights panel** (Section 5), each with a one-click suggested refactoring.
 3. **Explain**: every pattern has a built-in doc page (intent, roles, when not to use it, C/C++ trade-offs, cost: allocations, virtual calls, compile-time impact), shown in the wizard and on hover in Insights.
 
 ### 3.2 C++ patterns, each with variants
-| Pattern | Variants the wizard must offer |
-|---|---|
-| Strategy | virtual interface · template policy · `std::function` · `std::variant` + `std::visit` |
-| State | virtual state classes · `std::variant` state machine · table-driven |
-| Observer | interface + RAII connection handle · `std::function` signal/slot with `weak_ptr` lifetime safety |
-| Command | interface with undo/redo stack · `std::function`-based |
-| Visitor | classic double dispatch · `std::variant` + overloaded lambdas |
-| Factory Method / Abstract Factory | virtual · registry (string/enum → creator) · template |
-| Builder | fluent builder · designated-initializer struct (C++20) |
-| Prototype | `clone()` with covariant `unique_ptr` |
-| Singleton | Meyers singleton (thread-safe static) **with an explicit warning** and the suggestion of dependency injection instead |
-| Adapter, Facade, Proxy, Decorator, Composite, Bridge | classic, plus template/static variants where meaningful |
-| Template Method | classic · **NVI** |
-| Chain of Responsibility, Mediator, Memento, Iterator, Flyweight | classic. For Iterator: make a class work with range-for (`begin`/`end`, iterator traits / C++20 concepts) |
+
+| Pattern                                                         | Variants the wizard must offer                                                                                        |
+| --------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
+| Strategy                                                        | virtual interface · template policy · `std::function` · `std::variant` + `std::visit`                                 |
+| State                                                           | virtual state classes · `std::variant` state machine · table-driven                                                   |
+| Observer                                                        | interface + RAII connection handle · `std::function` signal/slot with `weak_ptr` lifetime safety                      |
+| Command                                                         | interface with undo/redo stack · `std::function`-based                                                                |
+| Visitor                                                         | classic double dispatch · `std::variant` + overloaded lambdas                                                         |
+| Factory Method / Abstract Factory                               | virtual · registry (string/enum → creator) · template                                                                 |
+| Builder                                                         | fluent builder · designated-initializer struct (C++20)                                                                |
+| Prototype                                                       | `clone()` with covariant `unique_ptr`                                                                                 |
+| Singleton                                                       | Meyers singleton (thread-safe static) **with an explicit warning** and the suggestion of dependency injection instead |
+| Adapter, Facade, Proxy, Decorator, Composite, Bridge            | classic, plus template/static variants where meaningful                                                               |
+| Template Method                                                 | classic · **NVI**                                                                                                     |
+| Chain of Responsibility, Mediator, Memento, Iterator, Flyweight | classic. For Iterator: make a class work with range-for (`begin`/`end`, iterator traits / C++20 concepts)             |
 
 **C++ idioms (first-class, same wizard):** RAII wrapper for C handles (`HANDLE`, `FILE*`, `SOCKET`, custom `create/destroy` pairs, using `unique_ptr` with a custom deleter or a dedicated class), **PIMPL**, **CRTP**, type erasure, policy-based design, rule of zero, copy-and-swap, scope guard, strong typedef, passkey, `enable_shared_from_this`.
 
 ### 3.3 C patterns
+
 Opaque handle / ADT (`typedef struct Foo Foo;` + `foo_create`/`foo_destroy`), **vtable of function pointers** (polymorphism in C), callback + `void* user_data`, init/cleanup pairs with single-exit `goto cleanup` error handling, X-macros (generate from an enum list), intrusive lists with `container_of`, table-driven state machine, ring buffer / fixed-size pool for embedded use.
 
 ### 3.4 Recipe format (patterns are data + code, and extensible)
+
 Each pattern lives in `refactor/patterns/<id>/`:
+
 ```
 recipe.toml        # id, name, category, languages (c/cpp), min standard, variants,
                    # roles (name, kind: class|function|field|branch-set, cardinality),
@@ -145,6 +161,7 @@ Add a plugin contribution point **`refactorPatterns`** (and **`refactorings`**) 
 ## 4. Safety & verification (non-negotiable)
 
 **Before apply:**
+
 - The affected TUs must parse. If they don't, only syntax-level actions are offered, clearly labelled.
 - **Macro check:** if a touched symbol appears inside a macro definition or expansion, list each occurrence. Edits inside macro bodies are never made silently.
 - **Configuration check:** check the plan against **every configured build configuration** (each `compile_commands.json`), so code in inactive `#ifdef` branches isn't missed. Occurrences found only in inactive regions are listed as warnings.
@@ -153,6 +170,7 @@ Add a plugin contribution point **`refactorPatterns`** (and **`refactorings`**) 
 - **Git:** if the working tree is dirty, offer "create checkpoint" (stash or WIP commit, user's choice) before large or batch refactorings.
 
 **After apply (verification, configurable per refactoring kind, sensible defaults):**
+
 1. Re-parse the changed TUs → must produce no new errors.
 2. Build the affected CMake targets (incremental, via the existing build service).
 3. Optionally run `ctest` (on by default for batch mode and pattern application).
@@ -180,7 +198,9 @@ Refactorings that are cheap and provably local (e.g. extract variable) may skip 
 ---
 
 ## 6. Performance budgets
+
 Measure these on a benchmark project of about 1,000 C++ files / 300k LOC (pick a suitable open-source project, document which, and add it to the perf benchmarks):
+
 - Refactor menu opens with ranked actions: **< 150 ms**.
 - Rename preview after the clangd index is ready: **< 3 s**. Inline rename in the current file: **< 50 ms per keystroke**.
 - Change signature with 200 call sites: preview **< 10 s**, cancellable, with progress.
@@ -190,20 +210,23 @@ Measure these on a benchmark project of about 1,000 C++ files / 300k LOC (pick a
 ---
 
 ## 7. Claude Code integration (extend the existing `opcode-mcp`)
+
 New MCP tools: `refactor_list_available` (for a location), `refactor_preview`, `refactor_apply` (requires user approval in the UI, like every mutating tool), `refactor_undo`, `insights_get`, `pattern_list`, `pattern_suggest`, `pattern_preview`, `pattern_apply`.
 
-Context actions in the editor: **"Ask Claude to refactor this"**. Claude must work as a *planner on top of the engine*: it first tries to express the change as a sequence of engine refactorings (deterministic, verifiable). Only for what the engine can't express may it produce free-form edits, and those go through the **same** preview → apply → verify pipeline, are badged **"AI-generated"**, and default to `NeedsReview`. Claude is also allowed to *author new pattern recipes* as plugins through the existing plugin flow.
+Context actions in the editor: **"Ask Claude to refactor this"**. Claude must work as a _planner on top of the engine_: it first tries to express the change as a sequence of engine refactorings (deterministic, verifiable). Only for what the engine can't express may it produce free-form edits, and those go through the **same** preview → apply → verify pipeline, are badged **"AI-generated"**, and default to `NeedsReview`. Claude is also allowed to _author new pattern recipes_ as plugins through the existing plugin flow.
 
 Update the `CLAUDE.md` template that the plugin workspace ships with so that it documents the new contribution points and MCP tools.
 
 ---
 
 ## 8. Settings
+
 Global settings plus project-level `.opcode/refactor.toml`: vendor/excluded dirs, verification policy per kind, Insights thresholds, preferred variants (e.g. "Strategy → variant by default"), naming conventions (used by generated code: `m_` prefix or trailing `_`, getter style, file naming), the clang-format behaviour, and whether comments/strings are included in rename.
 
 ---
 
 ## 9. Testing
+
 - **Golden tests** for every refactoring and every pattern variant: `input/` + `params.json` + `expected/`. The test harness checks that **input and expected output both compile with GCC** (at the standard levels the test declares) and, where the test has a `main`, that **behaviour is identical** (same stdout/exit code).
 - **Round-trip property tests:** rename A→B→A, move X there and back, and extract followed by inline must give byte-identical source (after formatting of the changed ranges).
 - **Real-world corpus:** a pinned set of open-source C and C++ projects (small to large, with heavy macro and template use among them; document the choice in an ADR). The CI job applies randomized safe refactorings (renames, extract function, modernizations), then builds and runs each project's tests. Every failure becomes a new golden test.
@@ -217,29 +240,30 @@ Global settings plus project-level `.opcode/refactor.toml`: vendor/excluded dirs
 
 **R0: Foundation**
 ADRs (sidecar, LLVM pin, edit model, verification policy). `opcode-refactor` crate, `opcode-refactord` skeleton with JSON-RPC and supervision, overlay VFS, per-config compile DB loading. Edit model, preview panel, atomic multi-file apply, single-step undo/redo. clangd tweaks and clang-tidy fix-its wrapped with preview.
-*Accept:* every clangd tweak from 2.1 works through preview with undo; the sidecar survives being killed mid-plan; golden-test harness runs in CI.
+_Accept:_ every clangd tweak from 2.1 works through preview with undo; the sidecar survives being killed mid-plan; golden-test harness runs in CI.
 
 **R1: Core refactorings I**
 Rename (full scope, inline UI, file rename + include fixup), safe delete, extract function/variable (own implementation where clangd is weaker), inline, move to file/namespace, header/source operations, all Section 4 safety checks, verification pipeline with rollback.
-*Accept:* rename over the corpus passes build + tests; all negative tests for macros, `#ifdef` and name clashes pass.
+_Accept:_ rename over the corpus passes build + tests; all negative tests for macros, `#ifdef` and name clashes pass.
 
 **R2: Core refactorings II**
 Change signature (with hierarchy), introduce parameter object, extract class/interface/superclass, pull up/push down, encapsulate field, member ↔ free function, make const/static, magic number → constant, C-specific refactorings.
-*Accept:* change signature on a virtual function with 3 overrides and 50+ call sites passes build + tests; performance budgets met.
+_Accept:_ change signature on a virtual function with 3 overrides and 50+ call sites passes build + tests; performance budgets met.
 
 **R3: Modernization & batch**
 Full modernization suite with standard-level awareness, batch runner, dry-run reports, Git checkpoints.
-*Accept:* batch modernization of one corpus project at C++17 and at C++20 builds and passes its tests; no fix exceeds the TU's standard level.
+_Accept:_ batch modernization of one corpus project at C++17 and at C++20 builds and passes its tests; no fix exceeds the TU's standard level.
 
 **R4: Pattern engine I**
 Recipe format, wizard with role mapping, `refactorPatterns` contribution point, explain pages. First set: **Strategy (all variants), Observer, Factory Method, Builder, Visitor (both variants), PIMPL, RAII wrapper, C opaque handle, C vtable of function pointers.**
-*Accept:* each recipe applied to realistic existing code (not only empty skeletons) compiles, behaves identically, and comes with golden tests per variant.
+_Accept:_ each recipe applied to realistic existing code (not only empty skeletons) compiles, behaves identically, and comes with golden tests per variant.
 
 **R5: Pattern engine II, Insights & Claude**
 Remaining patterns and idioms from 3.2/3.3, Insights panel (metrics, smells, clone detection, pattern detection) with suggested refactorings, MCP tools, "Ask Claude to refactor" flow, updated plugin `CLAUDE.md`.
-*Accept:* Insights on the corpus produces findings with a documented precision check (sample 50 findings, report how many are useful); Claude can complete a multi-step refactoring purely through engine tools, with verification green.
+_Accept:_ Insights on the corpus produces findings with a documented precision check (sample 50 findings, report how many are useful); Claude can complete a multi-step refactoring purely through engine tools, with verification green.
 
 ---
 
 ## 11. Out of scope for this spec
+
 Refactoring of assembly (NASM/GAS) code, cross-language refactoring between C/C++ and assembly (but rename **must warn** when a renamed `extern "C"` / C symbol is referenced from `.asm`/`.s`/`.S` files in the project), and refactoring inside generated files (detect and block them).
