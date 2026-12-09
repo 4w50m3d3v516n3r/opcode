@@ -121,7 +121,7 @@ private:
       return ch_.reply(r.id, json::Object{
                                  {"name", "opcode-refactord"},
                                  {"llvmVersion", OPCODE_LLVM_VERSION},
-                                 {"capabilities", json::Object{{"check", true}, {"rename", true}, {"includes", true}, {"delete", true}, {"extractVariable", true}, {"extractFunction", true}, {"inline", true}, {"moveDefinition", true}}},
+                                 {"capabilities", json::Object{{"check", true}, {"rename", true}, {"includes", true}, {"delete", true}, {"extractVariable", true}, {"extractFunction", true}, {"inline", true}, {"moveDefinition", true}, {"createMatching", true}}},
                              });
     if (r.method == "shutdown") {
       shutdown_ = true;
@@ -143,6 +143,13 @@ private:
     }
     if (r.method == "includes/rename") {
       auto result = opcode::planIncludesRename(engine_, r.params, current_cancelled_);
+      if (!result)
+        return ch_.error(r.id, current_cancelled_ ? opcode::kRequestCancelled : opcode::kInvalidParams,
+                         llvm::toString(result.takeError()));
+      return ch_.reply(r.id, std::move(*result));
+    }
+    if (r.method == "files/createMatching") {
+      auto result = opcode::planCreateMatching(engine_, r.params, current_cancelled_);
       if (!result)
         return ch_.error(r.id, current_cancelled_ ? opcode::kRequestCancelled : opcode::kInvalidParams,
                          llvm::toString(result.takeError()));

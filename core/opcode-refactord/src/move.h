@@ -28,4 +28,18 @@ namespace opcode {
 llvm::Expected<llvm::json::Value> planMoveDefinition(Engine &engine, const llvm::json::Object &params,
                                                      const std::atomic<bool> &cancelled);
 
+/// files/createMatching: `{file, target, files?, configs?, driver?,
+/// overlays?}`. Creates `target`, the matching source or header of `file`.
+///
+/// For a header: a source that includes it and gets the definitions of its
+/// non-template inline functions (as move/definition to the source; those
+/// that cannot move stay, named in a `notMoved` warning). For a source: a
+/// header with `#pragma once`, the includes its declarations need and a
+/// declaration of every function the source defines with external linkage
+/// that no other header declares (in its namespaces; default arguments move
+/// into the declaration); the source includes it first. Checked like
+/// move/definition. Fails when `target` exists.
+llvm::Expected<llvm::json::Value> planCreateMatching(Engine &engine, const llvm::json::Object &params,
+                                                     const std::atomic<bool> &cancelled);
+
 } // namespace opcode
