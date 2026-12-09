@@ -314,7 +314,11 @@ geändert.
 
 - Dateien außerhalb des geöffneten Ordners;
 - die Header der Toolchain;
-- Build-Ausgaben;
+- Build-Ausgaben: `build`, `cmake-build-*` und jeder Ordner mit einer
+  `CMakeCache.txt`;
+- generierte Dateien: solche, deren erste Zeilen das sagen (`DO NOT EDIT`,
+  `@generated` oder der Kopf, den Bison, flex, Qts moc oder uic schreiben).
+  Ändern Sie stattdessen die Eingabe des Generators;
 - Vendor-Ordner: standardmäßig `third_party`, `external` und `vendor`.
   Weitere legt `refactor.excludedDirs` fest, oder `[paths] excluded` in
   `.opcode/refactor.toml` im Projekt.

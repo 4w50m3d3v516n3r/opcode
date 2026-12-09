@@ -267,7 +267,11 @@ run the refactoring again; nothing is changed.
 
 - files outside the open folder;
 - the toolchain's headers;
-- build output;
+- build output: `build`, `cmake-build-*` and any folder with a
+  `CMakeCache.txt`;
+- generated files: those whose first lines say so (`DO NOT EDIT`,
+  `@generated`, or the header Bison, flex, Qt's moc or uic writes). Change
+  the generator's input instead;
 - vendor folders: `third_party`, `external` and `vendor` by default. Set
   others in `refactor.excludedDirs` or in `[paths] excluded` of
   `.opcode/refactor.toml` in the project.

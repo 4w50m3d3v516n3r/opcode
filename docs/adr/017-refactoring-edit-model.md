@@ -30,7 +30,10 @@ unsaved text; everything else is on disk.
    toolchain's install root (system headers, e.g. `C:\msys64`); a vendor dir
    (`third_party/`, `external/`, `vendor/` by default; setting
    `refactor.excludedDirs`, and `[paths] excluded` in `.opcode/refactor.toml`);
-   a generated file (in a build directory). A blocked plan can be previewed
+   a generated file: in a build directory (`build/`, `cmake-build-*`, or
+   below a folder holding a `CMakeCache.txt`), or with a generator's marker
+   in its first 15 lines (`@generated`, `DO NOT EDIT`, the headers of Bison,
+   flex, moc and uic). A blocked plan can be previewed
    but not applied.
 4. **Partial apply.** Unchecking edits re-validates the plan. Plans whose edits
    are one unit (every clangd tweak; later: signature changes) become
