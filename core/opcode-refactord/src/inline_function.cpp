@@ -102,7 +102,7 @@ struct Body {
   struct Param {
     std::string name, declared; // declared: "T name" as a local
     bool reference = false, written = false, once = true;
-    clang::QualType type;
+    bool mutableReference = false; // T& (not const T&); no QualType: the AST is gone when it is used
     int uses = 0;
   };
   std::vector<Param> params;
@@ -312,9 +312,12 @@ private:
       for (const clang::Stmt *s : all.all) {
         if (const auto *r = llvm::dyn_cast<clang::ReturnStmt>(s); r && !(s == body->body_back() && !r->getRetValue()))
           why = "it returns from the middle of its body";
+      }
+      // Braces only for names declared at the body's top level: those of a
+      // for, a range-for or an inner block end with their statement.
+      for (const clang::Stmt *s : body->body())
         if (llvm::isa<clang::DeclStmt>(s))
           b.locals = true;
-      }
       if (body->size() == 0) {
         why = "its body is empty";
       } else {
@@ -362,7 +365,8 @@ private:
       index[p] = i;
       Body::Param param;
       param.name = p->getNameAsString();
-      param.type = p->getType();
+      param.mutableReference =
+          p->getType()->isReferenceType() && !p->getType().getNonReferenceType().isConstQualified();
       param.reference = p->getType()->isReferenceType();
       std::string declared;
       llvm::raw_string_ostream os(declared);
@@ -370,6 +374,7 @@ private:
       param.declared = declared;
       b.params.push_back(param);
     }
+    std::set<const clang::DeclRefExpr *> seen;
     for (const clang::Stmt *s : all.all) {
       if (llvm::isa<clang::GotoStmt, clang::IndirectGotoStmt, clang::LabelStmt>(s))
         why = "its body uses goto or labels";
@@ -393,7 +398,9 @@ private:
           b.sideEffects = true;
       }
       const auto *r = llvm::dyn_cast<clang::DeclRefExpr>(s);
-      if (!r)
+      // Implicit code reaches some references twice (a range-for's range
+      // is also its __range variable's initializer): each counts once.
+      if (!r || !seen.insert(r).second)
         continue;
       if (const auto *f = llvm::dyn_cast<clang::FunctionDecl>(r->getDecl()); f && usrOf(f) == a_.target)
         why = "it calls itself";
@@ -567,7 +574,7 @@ llvm::Expected<Replacement> replace(const Body &b, const Call &c, const std::str
     const Body::Param &p = b.params[i];
     const Call::Arg &a = c.args[i];
     std::string why;
-    if (p.reference && !p.type.getNonReferenceType().isConstQualified()) {
+    if (p.mutableReference) {
       if (!a.designates || !a.sameType)
         why = "argument '" + a.text + "' is bound to the reference parameter '" + p.name +
               "' but is not a variable of its type";
@@ -594,6 +601,8 @@ llvm::Expected<Replacement> replace(const Body &b, const Call &c, const std::str
   std::sort(uses.begin(), uses.end(), [](const Body::Use &x, const Body::Use &y) { return x.offset < y.offset; });
   auto names = b.names;
   for (const Body::Use &u : uses) {
+    if (u.offset < at)
+      continue; // the same place twice
     for (auto it = names.lower_bound(static_cast<unsigned>(at)); it != names.end() && it->first < u.offset; ++it)
       expected[static_cast<unsigned>(body.size() + it->first - at)] = it->second;
     body.append(b.text, at, u.offset - at);
