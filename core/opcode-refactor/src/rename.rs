@@ -110,6 +110,26 @@ pub fn engine_params(
     }))
 }
 
+/// The identifier at (or just before) `position` in `file`.
+pub fn name_at(base: &dyn BaseReader, file: &Path, position: Position) -> Option<String> {
+    let (text, _) = base.read(file);
+    let text = text?;
+    let offset = offset_of(&text, &line_starts(&text), position).ok()?;
+    let ident = |c: char| c.is_ascii_alphanumeric() || c == '_';
+    let start = text[..offset]
+        .char_indices()
+        .rev()
+        .take_while(|(_, c)| ident(*c))
+        .last()
+        .map_or(offset, |(i, _)| i);
+    let end = text[offset..]
+        .char_indices()
+        .find(|(_, c)| !ident(*c))
+        .map_or(text.len(), |(i, _)| offset + i);
+    let name = &text[start..end];
+    (!name.is_empty() && !name.starts_with(|c: char| c.is_ascii_digit())).then(|| name.to_string())
+}
+
 fn line_starts(text: &str) -> Vec<usize> {
     std::iter::once(0)
         .chain(text.match_indices('\n').map(|(i, _)| i + 1))
@@ -241,6 +261,30 @@ mod tests {
                 Origin::Buffer,
             )
         }
+    }
+
+    #[test]
+    fn finds_the_name_at_and_just_after_the_cursor() {
+        let path = PathBuf::from(r"C:\p\a.cpp");
+        let base = Texts(vec![(path.clone(), "// é\nint old_1 = 2;\n".to_string())]);
+        let at = |character| name_at(&base, &path, Position { line: 1, character });
+        assert_eq!(at(4).as_deref(), Some("old_1"));
+        assert_eq!(at(6).as_deref(), Some("old_1"));
+        assert_eq!(at(9).as_deref(), Some("old_1"), "just after the name");
+        assert_eq!(at(10), None, "between ' ' and '='");
+        assert_eq!(at(12), None, "'2' is a number");
+        let other = PathBuf::from(r"C:\p\b.cpp");
+        assert_eq!(
+            name_at(
+                &base,
+                &other,
+                Position {
+                    line: 0,
+                    character: 0
+                }
+            ),
+            None
+        );
     }
 
     #[test]

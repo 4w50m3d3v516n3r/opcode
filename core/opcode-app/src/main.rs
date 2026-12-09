@@ -301,6 +301,7 @@ fn main() {
             refactor::refactor_plan,
             refactor::refactor_select,
             refactor::refactor_check,
+            refactor::refactor_rename,
             refactor::refactor_stale,
             refactor::refactor_discard,
             refactor::refactor_apply,

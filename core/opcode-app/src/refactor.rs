@@ -13,7 +13,8 @@ use opcode_refactor::format::ClangFormat;
 use opcode_refactor::guard::{DEFAULT_EXCLUDED, Guard, project_excluded};
 use opcode_refactor::history::Summary;
 use opcode_refactor::paths::key;
-use opcode_refactor::plan::{Level, Note, RefactorPlan};
+use opcode_refactor::plan::{Buffers, Level, Note, RefactorPlan, Source};
+use opcode_refactor::rename::{self as engine_rename, EngineRename, RenameRequest};
 use opcode_refactor::session::{Applied, PlanRequest, Session};
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -246,6 +247,146 @@ pub async fn refactor_engine_restart(
         .clone();
     e.restart().await;
     Ok(())
+}
+
+/// Files the word search may add to a rename; above this, only clangd's
+/// files are parsed (ADR-019).
+const MAX_SEARCHED_FILES: usize = 300;
+
+/// The answer when the engine is not installed: the UI renames with clangd.
+const NO_ENGINE: &str = "no-engine";
+
+/// C and C++ files under `root` that contain `name` as a whole word.
+fn files_mentioning(root: &Path, name: &str) -> Vec<PathBuf> {
+    let q = opcode_core::search::SearchQuery {
+        pattern: name.to_string(),
+        regex: false,
+        case_sensitive: true,
+        whole_word: true,
+        include: "*.c,*.cc,*.cpp,*.cxx,*.c++,*.h,*.hh,*.hpp,*.hxx,*.h++,*.inl,*.ipp,*.tpp".into(),
+        exclude: String::new(),
+    };
+    let found = Mutex::new(vec![]);
+    let _ = opcode_core::search::search(
+        root,
+        &q,
+        100_000,
+        Arc::new(std::sync::atomic::AtomicBool::new(false)),
+        |m| found.lock().unwrap().push(m.path),
+    );
+    found.into_inner().unwrap_or_default()
+}
+
+/// Rename through the engine (ADR-019): clangd's files plus the word search
+/// are parsed in every configuration, and the engine's plan comes back with
+/// its macro, `#if` and clash checks. Fails with `no-engine` when the engine
+/// is not installed.
+#[tauri::command]
+pub async fn refactor_rename(
+    state: State<'_, AppState>,
+    ws: State<'_, Workspace>,
+    tc: State<'_, Toolchains>,
+    r: State<'_, Refactor>,
+    request: RenameRequest,
+    buffers: Vec<Buffer>,
+) -> Result<RefactorPlan, String> {
+    let mut warnings = configure(&mut session(&r), &state, &ws, &tc);
+    let Some(engine) = engine(&r, &tc, &state).cloned() else {
+        return Err(NO_ENGINE.into());
+    };
+    let overlays: Vec<(PathBuf, String)> = buffers.into_iter().map(|b| (b.path, b.text)).collect();
+    let map: BTreeMap<String, String> = overlays.iter().map(|(p, t)| (key(p), t.clone())).collect();
+    let base = Buffers(&map);
+    let old = engine_rename::name_at(&base, &request.file, request.position)
+        .ok_or("Place the cursor on a name to rename it.")?;
+
+    let mut request = request;
+    let root = ws.root();
+    if let Some(root) = root.clone() {
+        let name = old.clone();
+        let found = tokio::task::spawn_blocking(move || files_mentioning(&root, &name))
+            .await
+            .unwrap_or_default();
+        if found.len() <= MAX_SEARCHED_FILES {
+            request.files.extend(found);
+        } else {
+            warnings.push(Note::new(
+                "partialSearch",
+                format!(
+                    "{} files mention '{old}'; only the files clangd's index lists were parsed, so uses in others may be missed.",
+                    found.len()
+                ),
+                None,
+            ));
+        }
+    }
+    let dbs = root.map(|r| compiledb::discover(&r)).unwrap_or_default();
+    // An engine that cannot rename (not startable, disabled, another LLVM,
+    // or one without rename/plan) leaves the rename to clangd.
+    let message = |e: EngineError| match e {
+        EngineError::Unavailable { .. } | EngineError::Disabled | EngineError::Version { .. } => {
+            NO_ENGINE.to_string()
+        }
+        EngineError::Rpc {
+            rpc_code: -32601, ..
+        } => NO_ENGINE.to_string(),
+        EngineError::Rpc { message, .. } => message,
+        other => other.to_string(),
+    };
+    if !dbs.is_empty() {
+        engine
+            .request(
+                "compileDatabases/load",
+                json!({"databases": dbs.iter().map(|d| json!({"config": d.config, "path": d.path})).collect::<Vec<_>>()}),
+            )
+            .await
+            .map_err(message)?;
+    }
+    let driver = tc.config_or_any(&active_arch(&state)).and_then(|c| {
+        c.environment
+            .bin_dirs()
+            .into_iter()
+            .map(|b| b.join("g++.exe"))
+            .find(|p| p.is_file())
+    });
+    let params = engine_rename::engine_params(&request, &base, &overlays, &dbs, driver.as_deref())?;
+    let answer = engine
+        .request("rename/plan", params)
+        .await
+        .map_err(message)?;
+    let answer: EngineRename = serde_json::from_value(answer).map_err(|e| e.to_string())?;
+    let c = engine_rename::convert(&answer, &base)?;
+    warnings.extend(c.warnings);
+    let mut s = session(&r);
+    let plan = s.plan_workspace_edit(
+        PlanRequest {
+            kind: "rename".into(),
+            title: format!(
+                "Rename '{}' to '{}'",
+                answer.symbol.name, answer.symbol.new_name
+            ),
+            source: Source::Engine,
+            params: json!({
+                "oldName": answer.symbol.name,
+                "newName": answer.symbol.new_name,
+                "symbolKind": answer.symbol.kind,
+                "parsed": answer.parses.len(),
+            }),
+            steps: vec![],
+            atomic: true,
+            warnings,
+            blockers: c.blockers,
+        },
+        &c.edit,
+        &map,
+    )?;
+    s.mark(plan.id, &c.marks);
+    let checked = if c.parsed {
+        Ok(c.new_errors)
+    } else {
+        Err("a translation unit did not parse".to_string())
+    };
+    s.set_checked(plan.id, checked).ok_or_else(|| GONE.into())
 }
 
 /// Errors (path, message) the engine reports for `file` with `overlays`.
