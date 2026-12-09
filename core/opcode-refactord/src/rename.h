@@ -20,4 +20,19 @@ namespace opcode {
 llvm::Expected<llvm::json::Value> planRename(Engine &engine, const llvm::json::Object &params,
                                              const std::atomic<bool> &cancelled);
 
+/// delete/plan (safe delete): the symbol at the cursor is deleted when
+/// nothing uses it. Params as for planRename without newName and the
+/// options. Uses outside its own declarations (references, overrides,
+/// specializations, members defined outside a class, and names in inactive
+/// branches, dependent names or macro definitions that may be uses) are
+/// `used` / `maybeUsed` blockers with their places, and no edits. Otherwise
+/// every declaration and the definition are deleted with their whole lines
+/// and the comment directly above; errors the deletion would add are
+/// `newError` warnings. A declaration that cannot be deleted alone (an
+/// enumerator, a parameter, one of several names in one declaration, a
+/// friend, written by a macro, an initializer with side effects) is an
+/// `undeletable` blocker. Result as for planRename (newName is "").
+llvm::Expected<llvm::json::Value> planDelete(Engine &engine, const llvm::json::Object &params,
+                                             const std::atomic<bool> &cancelled);
+
 } // namespace opcode
