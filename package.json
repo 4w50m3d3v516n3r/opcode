@@ -14,6 +14,7 @@
     "build:nobundle": "tauri build --no-bundle --config core/opcode-app/tauri.conf.json",
     "tauri": "tauri",
     "build:plugins": "node scripts/build-plugins.mjs",
+    "build:refactord": "node scripts/build-refactord.mjs",
     "build:opcode-db": "node scripts/build-opcode-db.mjs",
     "lint": "biome check . && npm run typecheck && node scripts/gen-api-docs.mjs --check",
     "docs:api": "node scripts/gen-api-docs.mjs",
