@@ -1,0 +1,11 @@
+{
+  "refactoring": "engine.inline",
+  "file": "main.cpp",
+  "cursor": "twice(2)",
+  "all": false,
+  "standards": [
+    "c++17"
+  ],
+  "clangd": 22,
+  "note": "all: false inlines the call at the cursor; the function stays for the other."
+}

@@ -97,11 +97,27 @@ through a macro (`macro`) or in code no configuration compiles
 same canonical type, else `clash` (a name found in another scope that still
 compiles).
 
+**Inline function** (`inline/plan` on a function). Every call in the
+candidate files and configurations (or only the call at the cursor) becomes
+the body. A body that is one `return` statement replaces the call
+expression, parenthesized where the precedence needs it. A `void`
+function's statements replace a call statement at its indentation. An
+argument replaces its parameter only when that keeps its type (no
+conversion is lost), its value (the parameter is not written; a non-const
+reference parameter gets a variable), and how often it runs (no side
+effects, or one use that runs exactly once in a body without side effects).
+Otherwise, in statements, the parameter becomes a local in a block; in an
+expression the call is refused with the reason. With every call inlined
+and no other use (address taken, a macro, an inactive branch), the
+declarations and the definition go; otherwise a `kept` warning. Refused:
+members, templates, variadic, recursive functions, `main`, goto, static
+locals, other body shapes, default arguments, calls in macros.
+
 **Checks for all of them.** The result is parsed again in every configuration.
 A clash is a blocker: the new name refers to something else at the
 replaced places, captures an existing use, the call resolves to another
-function, or a name of an inlined initializer refers to another
-declaration at the use. New errors are a `compile` blocker.
+function, or a name of an inlined initializer, body or argument refers to
+another declaration at the use. New errors are a `compile` blocker.
 
 **UI and verification.** Safe Delete is on Alt+Delete. Extract Variable is
 on Ctrl+R Ctrl+V (also Ctrl+Alt+V), Extract Function on Ctrl+R Ctrl+M, Inline
@@ -115,8 +131,9 @@ inline at the parse level (ADR-018).
 - Extract function does not yet make member functions or templates; those
   selections fall back to clangd's tweak. This is an R1 risk, listed at the
   gate.
-- Inline function is not done yet: the engine refuses it with "not
-  supported yet", and clangd's tweak remains under Refactor….
+- Inline function handles free functions with one `return` or `void`
+  bodies; member functions, templates and early returns fall back to
+  clangd's tweak under Refactor….
 - Read/write classification is conservative: an unknown use counts as a
   write, so a parameter can be a reference where a value would do. It is
   never the other way round.

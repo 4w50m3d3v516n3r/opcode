@@ -2,10 +2,9 @@
   "refactoring": "engine.inline",
   "file": "main.cpp",
   "cursor": "twice(3)",
-  "expectError": "functions",
   "standards": [
     "c++17"
   ],
   "clangd": 22,
-  "note": "Negative: inlining a function is refused with the reason (not yet supported)."
+  "note": "A function whose body is one return statement: the call becomes the expression; the function goes."
 }

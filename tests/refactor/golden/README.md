@@ -33,7 +33,7 @@ Cases with `"refactoring": "engine.rename"`, `"engine.renameFile"` or
 `"engine.delete"` (safe delete of the symbol at `cursor`) or
 `"engine.extractVariable"` / `"engine.extractFunction"` (the `select` text,
 occurrence `nth`, named `newName`) or `"engine.inline"` (the local
-variable or type alias at `cursor`; every use, or with `"all": false` the
+variable, type alias or function at `cursor`; every use, or with `"all": false` the
 use at the cursor; every source and header of the case is a candidate) run the engine's own
 refactorings (`opcode-refactord`, ADR-019) instead of clangd. The harness writes one
 compile database per configuration, asks the engine for the plan, and checks

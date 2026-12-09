@@ -1,0 +1,10 @@
+{
+  "refactoring": "engine.inline",
+  "file": "main.cpp",
+  "cursor": "report(\"total\"",
+  "standards": [
+    "c++17"
+  ],
+  "clangd": 22,
+  "note": "A void function's statements replace the call statement, at its indentation."
+}

@@ -1,0 +1,11 @@
+{
+  "refactoring": "engine.inline",
+  "file": "main.cpp",
+  "cursor": "half(3)",
+  "expectError": "converted",
+  "standards": [
+    "c++17"
+  ],
+  "clangd": 22,
+  "note": "Negative: 3 is converted to double; inlined, 3 / 2 would be integer division."
+}
