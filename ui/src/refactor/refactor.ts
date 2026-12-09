@@ -688,6 +688,26 @@ export async function deleteAt(doc: Doc, line: number, character: number, name: 
   }
 }
 
+/** Extract the selection to a variable through the engine: applied at once
+ * when it is safe and changes nothing else, else shown in the preview. */
+export async function extractVariableAt(doc: Doc, range: LspRange, name: string): Promise<void> {
+  const task = startTask({ title: `Extract variable '${name}'`, message: 'Checking…' });
+  let plan: RefactorPlan;
+  try {
+    origin = activeDoc()?.path ?? origin;
+    plan = await refactorApi.extractVariable(doc.path, range, name, buffersFor());
+    task.finish('done');
+  } catch (e) {
+    task.finish('failed', message(e));
+    if (message(e) === 'no-engine')
+      throw new Error("Extract variable needs the refactoring engine; Refactor… offers clangd's Extract to variable.");
+    throw e;
+  }
+  lastRename = null;
+  if (plan.confidence === 'safe' && plan.optional.length === 0) await applyPlan(plan);
+  else await showPlan(plan, false);
+}
+
 /** Rename or move a C/C++ file and fix the includes of it (R1). A rename
  * that changes no other file is applied at once; otherwise the preview opens.
  * Resolves false when the engine is not installed: the caller renames the

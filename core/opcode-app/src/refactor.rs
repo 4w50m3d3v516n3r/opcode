@@ -368,6 +368,69 @@ pub async fn refactor_delete(
     symbol_plan(&state, &ws, &tc, &r, request, buffers, true).await
 }
 
+/// Extract the selection to a variable named `new_name` through the
+/// engine's `extract/variable`. Fails with `no-engine` when the engine is not
+/// installed, and with the reason when the selection cannot be extracted.
+#[tauri::command]
+#[allow(clippy::too_many_arguments)] // Tauri passes state as arguments.
+pub async fn refactor_extract_variable(
+    state: State<'_, AppState>,
+    ws: State<'_, Workspace>,
+    tc: State<'_, Toolchains>,
+    r: State<'_, Refactor>,
+    file: PathBuf,
+    range: opcode_refactor::text::Range,
+    new_name: String,
+    buffers: Vec<Buffer>,
+) -> Result<RefactorPlan, String> {
+    let mut warnings = configure(&mut session(&r), &state, &ws, &tc);
+    let Some(engine) = engine(&r, &tc, &state).cloned() else {
+        return Err(NO_ENGINE.into());
+    };
+    let overlays: Vec<(PathBuf, String)> = buffers.into_iter().map(|b| (b.path, b.text)).collect();
+    let map: BTreeMap<String, String> = overlays.iter().map(|(p, t)| (key(p), t.clone())).collect();
+    let base = Buffers(&map);
+    let (dbs, driver) = engine_context(&engine, ws.root().as_deref(), &tc, &state).await?;
+    let params = engine_rename::extract_params(
+        &file,
+        range,
+        &new_name,
+        &base,
+        &overlays,
+        &dbs,
+        driver.as_deref(),
+    )?;
+    let answer = engine
+        .request("extract/variable", params)
+        .await
+        .map_err(engine_message)?;
+    let answer: EngineRename = serde_json::from_value(answer).map_err(|e| e.to_string())?;
+    let c = engine_rename::convert(&answer, &base)?;
+    warnings.extend(c.warnings);
+    let mut s = session(&r);
+    let plan = s.plan_workspace_edit(
+        PlanRequest {
+            kind: "extractVariable".into(),
+            title: format!("Extract variable '{}'", answer.symbol.name),
+            source: Source::Engine,
+            params: json!({"newName": answer.symbol.name, "parsed": answer.parses.len()}),
+            steps: vec![],
+            atomic: true,
+            warnings,
+            blockers: c.blockers,
+        },
+        &c.edit,
+        &map,
+    )?;
+    s.mark(plan.id, &c.marks);
+    let checked = if c.parsed {
+        Ok(c.new_errors)
+    } else {
+        Err("the file did not parse".to_string())
+    };
+    s.set_checked(plan.id, checked).ok_or_else(|| GONE.into())
+}
+
 /// An engine plan over the symbol at the cursor: rename, or (with `delete`)
 /// safe delete. The candidate files are those that mention its name.
 async fn symbol_plan(

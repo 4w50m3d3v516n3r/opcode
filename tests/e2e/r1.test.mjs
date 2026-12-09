@@ -72,6 +72,7 @@ async function keys(d, ...seq) {
 }
 const CTRL = '\uE009';
 const SHIFT = '\uE008';
+const RIGHT = '\uE014';
 
 describe('R1 engine rename', { skip: (!CLANGD || !existsSync(ENGINE)) && 'clangd or opcode-refactord missing' }, () => {
   let app;
@@ -283,6 +284,27 @@ describe('R1 engine rename', { skip: (!CLANGD || !existsSync(ENGINE)) && 'clangd
     });
     // Undo restored the saved text: the files are clean again.
     await waitUntil(async () => !(await dirtyShape()), { message: 'the restored files are still dirty' });
+  });
+
+  it('Ctrl+Alt+V extracts the selection to a variable with a suggested name; safe, so applied at once', async () => {
+    await open('src/main.cpp', 'scale(5)', 0);
+    await keys(d, ...Array.from({ length: 'scale(5)'.length }, () => `${SHIFT}+${RIGHT}`));
+    await keys(d, `${CTRL}+${Keys.Alt}+v`);
+    const input = await d.waitFor('.palette-input', { timeout: 30000 });
+    assert.equal(await d.execute(() => document.querySelector('.palette-input')?.value), 'scale', 'the suggested name');
+    await input.click();
+    await keys(d, `${CTRL}+a`);
+    await d.typeKeys(`scaled${Keys.Enter}`);
+    await waitUntil(
+      async () => {
+        const t = await editorText(d);
+        return t.includes('auto scaled = scale(5);') && t.includes('area(Rect{3, 4}), scaled, TWICE(6)');
+      },
+      { timeout: 60000, message: 'the variable was not extracted' },
+    );
+    assert.equal(await d.execute(() => !!document.querySelector('.rf-preview .rf-name')), false, 'no preview');
+    await d.run('refactor.undo');
+    await waitUntil(async () => !(await editorText(d)).includes('scaled'), { message: 'undo failed' });
   });
 
   const inputBox = async (text) => {

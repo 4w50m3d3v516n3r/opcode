@@ -16,12 +16,14 @@ import { showInputBox, showQuickPick } from '../workbench/palette.ts';
 import { relativePath, workspace } from '../workspace/workspace.ts';
 import { refactorApi } from './api.ts';
 import { startInlineRename } from './inlineRename.ts';
+import { suggestVariableName } from './names.ts';
 import {
   applyPreview,
   cancelPreview,
   canRename,
   codeActionsAt,
   deleteAt,
+  extractVariableAt,
   type LspCodeAction,
   PREVIEW_PANEL,
   renameAt,
@@ -77,6 +79,32 @@ async function rename(): Promise<void> {
   if (!newName || newName === word.word) return;
   try {
     await renameAt(h.doc, pos.lineNumber - 1, word.startColumn - 1, word.word, newName);
+  } catch (e) {
+    fail(e);
+  }
+}
+
+/** Extract the selected expression to a variable. */
+async function extractVariable(): Promise<void> {
+  const h = here();
+  if (!h) return;
+  const sel = h.ed.getSelection();
+  if (!sel || sel.isEmpty()) {
+    notify({ message: 'Select an expression to extract', severity: 'info', source: 'Refactoring' });
+    return;
+  }
+  const name = await showInputBox({
+    prompt: 'Name of the new variable',
+    value: suggestVariableName(h.doc.model.getValueInRange(sel)),
+    validate: (v) => (IDENTIFIER.test(v) ? null : 'Enter a C/C++ identifier'),
+  });
+  if (!name) return;
+  const range = {
+    start: { line: sel.startLineNumber - 1, character: sel.startColumn - 1 },
+    end: { line: sel.endLineNumber - 1, character: sel.endColumn - 1 },
+  };
+  try {
+    await extractVariableAt(h.doc, range, name);
   } catch (e) {
     fail(e);
   }
@@ -194,6 +222,7 @@ export const refactorCommands: UiCommand[] = [
   { id: 'refactor.renameInline', title: 'Rename Symbol in Place', category: 'Refactor', handler: inlineRename },
   { id: 'refactor.renameFile', title: 'Rename or Move File…', category: 'Refactor', handler: renameFile },
   { id: 'refactor.safeDelete', title: 'Safe Delete', category: 'Refactor', handler: safeDelete },
+  { id: 'refactor.extractVariable', title: 'Extract Variable…', category: 'Refactor', handler: extractVariable },
   {
     id: 'refactor.undo',
     title: 'Undo Refactoring',
@@ -268,6 +297,11 @@ export async function initRefactorEditor(): Promise<void> {
     ed.addCommand(m.KeyMod.CtrlCmd | m.KeyCode.KeyZ, () => void smartUndo(ed), 'editorTextFocus && !editorReadonly');
     ed.addCommand(m.KeyCode.F2, () => void run('refactor.renameInline'), 'editorTextFocus');
     ed.addCommand(m.KeyMod.Alt | m.KeyCode.Delete, () => void run('refactor.safeDelete'), 'editorTextFocus');
+    ed.addCommand(
+      m.KeyMod.CtrlCmd | m.KeyMod.Alt | m.KeyCode.KeyV,
+      () => void run('refactor.extractVariable'),
+      'editorTextFocus && editorHasSelection',
+    );
     ed.addAction({
       id: 'opcode.refactor.menu',
       label: 'Refactor…',
