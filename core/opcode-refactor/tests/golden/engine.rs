@@ -684,7 +684,14 @@ pub async fn run_case(dir: &Path, bin: &Path, work: &Path, p: &Params) -> Result
     for d in [work, &a, &b] {
         let _ = std::fs::remove_dir_all(d);
     }
-    behaviour
+    match (behaviour, &p.expect_behaviour_change) {
+        (r, None) => r,
+        (Err(e), Some(_)) if e.starts_with("behaviour differs") => Ok(()),
+        (Err(e), Some(_)) => Err(e),
+        (Ok(()), Some(why)) => Err(format!(
+            "both trees behave alike, but the case expects a change ({why})"
+        )),
+    }
 }
 
 fn starts(text: &str) -> Vec<usize> {

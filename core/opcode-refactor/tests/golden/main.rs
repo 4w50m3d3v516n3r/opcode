@@ -66,6 +66,10 @@ struct Params {
     /// compile or to behave differently. The case fails once the defect is
     /// gone, so it is noticed and the case updated.
     known_defect: Option<String>,
+    /// Why the result is meant to behave differently (an engine case whose
+    /// plan warns about exactly that, e.g. a stringified macro argument).
+    /// The case fails if both trees behave alike.
+    expect_behaviour_change: Option<String>,
     /// Extra clangd arguments (e.g. `--hidden-features`).
     #[serde(default)]
     clangd_args: Vec<String>,

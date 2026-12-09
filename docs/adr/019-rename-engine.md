@@ -48,6 +48,12 @@ sidecar the **Transformer**.
      `macro` warning that names the macro and every place it is used;
    - names built by token pasting cannot be edited: `macro` blocker on that
      occurrence, the rest of the plan stays usable;
+   - a macro argument the macro (or a macro it passes it to) turns into a
+     string with `#` or `#@` is edited, with a `macroStringified` warning:
+     the program's text changes with the name (`SHOW(value)` printing
+     `value = 21`). Found with a preprocessor callback on every expansion;
+     macros of system headers (`assert`) are left out, since they stringify
+     only for a diagnostic;
    - whole-word text occurrences in code that no configuration compiles
      (inactive `#if` branches in every configuration) are offered unchecked
      with an `inactive` warning;

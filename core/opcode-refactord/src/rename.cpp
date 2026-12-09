@@ -16,6 +16,7 @@
 #include <clang/Index/IndexingAction.h>
 #include <clang/Index/USRGeneration.h>
 #include <clang/Lex/Lexer.h>
+#include <clang/Lex/MacroArgs.h>
 #include <clang/Lex/PPCallbacks.h>
 #include <clang/Lex/Preprocessor.h>
 #include <llvm/ADT/SmallString.h>
@@ -82,6 +83,9 @@ struct ParseResult {
   std::map<std::string, std::string> overloadKey; // function USR → scope
   std::map<std::string, std::string> kind;        // USR → symbol kind
   std::map<std::string, std::vector<std::pair<unsigned, unsigned>>> skipped;
+  // Identifiers spelled in an argument a macro turns into a string (#x):
+  // where they are spelled → the macro.
+  std::map<Pos, std::string> stringified;
   std::set<std::string> files;
   std::map<std::string, std::string> paths;       // key → path as Clang saw it
   std::vector<std::tuple<std::string, unsigned, std::string>> errors; // file key, line, message
@@ -454,6 +458,32 @@ public:
     if (reason == EnterFile)
       if (auto p = position(sm_, loc, r_))
         r_.files.insert(p->first);
+  }
+
+  // A function-like macro that stringifies a parameter (#x, or MSVC's #@x):
+  // the identifiers of that argument. Renaming one changes the string, so
+  // the program's text, not only its names. Macros of system headers
+  // (assert) are left out: they stringify for diagnostics.
+  void MacroExpands(const clang::Token &name, const clang::MacroDefinition &md, clang::SourceRange,
+                    const clang::MacroArgs *args) override {
+    const clang::MacroInfo *mi = md.getMacroInfo();
+    if (!mi || !args || !mi->isFunctionLike() || sm_.isInSystemHeader(mi->getDefinitionLoc()))
+      return;
+    std::set<unsigned> params;
+    auto tokens = mi->tokens();
+    for (size_t i = 0; i + 1 < tokens.size(); ++i)
+      if (tokens[i].isOneOf(clang::tok::hash, clang::tok::hashat))
+        if (const clang::IdentifierInfo *id = tokens[i + 1].getIdentifierInfo())
+          if (int n = mi->getParameterNum(id); n >= 0)
+            params.insert(static_cast<unsigned>(n));
+    for (unsigned n : params) {
+      if (n >= args->getNumMacroArguments())
+        continue;
+      for (const clang::Token *t = args->getUnexpArgument(n); t && t->isNot(clang::tok::eof); ++t)
+        if (t->getIdentifierInfo())
+          if (auto p = position(sm_, sm_.getSpellingLoc(t->getLocation()), r_))
+            r_.stringified.emplace(*p, name.getIdentifierInfo()->getName().str());
+    }
   }
 
   void SourceRangeSkipped(clang::SourceRange range, clang::SourceLocation) override {
@@ -975,8 +1005,12 @@ llvm::Expected<json::Value> planRename(Engine &engine, const json::Object &param
   json::Array notes;
   std::map<std::string, std::set<Pos>> macroBodies;    // macro → body positions
   std::map<std::string, std::set<Pos>> pasted;         // macro → expansion positions
+  std::map<std::string, std::set<Pos>> stringified;    // macro → argument positions
   for (const auto &r : before)
     for (const auto &o : r.occurrences) {
+      if (o.name == oldName && o.spelling == Spelling::MacroArg && symbol.count(o.usr))
+        if (auto m = r.stringified.find(o.pos); m != r.stringified.end())
+          stringified[m->second].insert(o.pos);
       if (o.name != oldName)
         continue;
       if (o.spelling != Spelling::Pasted)
@@ -1014,6 +1048,16 @@ llvm::Expected<json::Value> planRename(Engine &engine, const json::Object &param
                              "). Renaming it there changes every use of the macro, so that change is not checked; "
                              "check it if every use refers to this symbol.",
                          pathOf(positions.begin()->first), positions.begin()->second));
+  for (const auto &[macro, positions] : stringified) {
+    std::string at;
+    for (const auto &p : positions)
+      at += (at.empty() ? "" : ", ") + where(p);
+    notes.push_back(note("macroStringified", "warning",
+                         "Macro " + macro + " turns its argument '" + oldName + "' into a string (" + at +
+                             "): after the rename the program prints or compares '" + newName +
+                             "' there. Check that nothing depends on the old text.",
+                         pathOf(positions.begin()->first), positions.begin()->second));
+  }
   for (const auto &[macro, positions] : pasted) {
     std::string at;
     for (const auto &p : positions)

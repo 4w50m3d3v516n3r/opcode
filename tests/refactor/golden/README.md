@@ -26,6 +26,7 @@ Run them with `cargo test -p opcode-refactor --test golden`. The harness is
 | `clangd`                  | The clangd major version the case was recorded with                                                                                         |
 | `clangdArgs`              | Extra clangd arguments                                                                                                                      |
 | `knownDefect`             | The recorded clangd produces broken code here. The case passes only while the result still fails step 3 or 4, so a fixed clangd is noticed. |
+| `expectBehaviourChange`   | Engine cases: why the result behaves differently on purpose (the plan warns about it). The case fails if both trees behave alike.           |
 
 ## Engine cases (`engine-*`)
 
