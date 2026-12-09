@@ -210,6 +210,8 @@ pub enum Action {
     Rebuild,
     Clean,
     BuildFile,
+    /// Build, then run `ctest` (CMake projects; refactoring verification).
+    Test,
 }
 
 #[derive(Deserialize)]
@@ -244,6 +246,8 @@ struct Summary {
     program: Option<PathBuf>,
     /// `build/compile_commands.json` changed: language servers should reload.
     compile_commands_changed: bool,
+    /// `test`: the `ctest` results (None: the project has no ctest step).
+    tests: Option<cmake::TestResults>,
     /// Build request → first tool process started (budget: < 50 ms incremental).
     trigger_to_spawn_ms: Option<f64>,
 }
@@ -260,6 +264,7 @@ struct Session<'a> {
     vars: Vec<(String, Option<String>)>,
     compile_commands_changed: bool,
     first_spawn: Option<Instant>,
+    tests: Option<cmake::TestResults>,
 }
 
 impl Session<'_> {
@@ -282,8 +287,9 @@ impl Session<'_> {
         let problems = &mut self.problems;
         let seen = &mut self.seen;
         let outcome = run_step(step, &self.vars, &self.cancel, |is_err, line| {
-            // Configure output stays in its section; build output follows targets.
-            if section != "Configure" {
+            // Configure and test output stay in their section; build output
+            // follows targets.
+            if section != "Configure" && section != "Test" {
                 current = sections.section(line).to_string();
             }
             let diag = matchers.match_line(line, &cwd);
@@ -369,6 +375,7 @@ pub async fn build_run(
         vars: ctx.vars(),
         compile_commands_changed: false,
         first_spawn: None,
+        tests: None,
     };
     for e in matcher_errors {
         s.info("Configure", &e, "error");
@@ -400,7 +407,7 @@ pub async fn build_run(
                         s.info("Build", "Makefile projects have no configure step.", "info");
                         true
                     }
-                    Action::Build | Action::BuildFile => s.step(&build, "Build").await,
+                    Action::Build | Action::BuildFile | Action::Test => s.step(&build, "Build").await,
                     Action::Clean => s.step(&clean, "Clean").await,
                     Action::Rebuild => s.step(&clean, "Clean").await && s.step(&build, "Build").await,
                 })
@@ -476,6 +483,7 @@ pub async fn build_run(
         message,
         program,
         compile_commands_changed: s.compile_commands_changed,
+        tests: s.tests,
         trigger_to_spawn_ms: s
             .first_spawn
             .map(|t| t.duration_since(started).as_secs_f64() * 1000.0),
@@ -492,6 +500,7 @@ impl RunArgs {
             Action::Rebuild => "rebuild",
             Action::Clean => "clean",
             Action::BuildFile => "buildFile",
+            Action::Test => "test",
         }
     }
 }
@@ -611,6 +620,30 @@ async fn run_cmake(
                 "Build",
             )
             .await
+        }
+        Action::Test => {
+            let built = s
+                .step(
+                    &step("Build", cmake::build_args(dir, &args.targets, false)),
+                    "Build",
+                )
+                .await;
+            if !built {
+                return Ok(false);
+            }
+            let report = cmake::ctest_report(dir);
+            let _ = std::fs::remove_file(&report);
+            let ctest = Step {
+                title: "Test".into(),
+                program: cmake_exe.with_file_name(format!("ctest{}", std::env::consts::EXE_SUFFIX)),
+                args: cmake::ctest_args(dir, &ctx.config),
+                cwd: root.to_path_buf(),
+            };
+            let passed = s.step(&ctest, "Test").await;
+            s.tests = std::fs::read_to_string(&report)
+                .ok()
+                .map(|x| cmake::parse_junit(&x));
+            passed
         }
         Action::Rebuild => {
             s.step(

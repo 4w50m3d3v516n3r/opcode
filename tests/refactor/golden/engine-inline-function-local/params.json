@@ -1,0 +1,8 @@
+{
+  "refactoring": "engine.inline",
+  "file": "main.cpp",
+  "cursor": "show_twice(next",
+  "standards": ["c++17"],
+  "clangd": 22,
+  "note": "An argument with side effects used twice becomes a local in a block, so it runs once."
+}

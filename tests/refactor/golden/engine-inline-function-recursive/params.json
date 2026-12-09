@@ -1,0 +1,9 @@
+{
+  "refactoring": "engine.inline",
+  "file": "main.cpp",
+  "cursor": "fact(3)",
+  "expectError": "calls itself",
+  "standards": ["c++17"],
+  "clangd": 22,
+  "note": "Negative: a recursive function."
+}

@@ -1,0 +1,7 @@
+{
+  "refactoring": "AddUsing",
+  "file": "main.cpp",
+  "cursor": "string name",
+  "standards": ["c++17", "c++20"],
+  "clangd": 22
+}

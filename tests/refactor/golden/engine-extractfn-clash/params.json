@@ -1,0 +1,12 @@
+{
+  "refactoring": "engine.extractFunction",
+  "file": "main.cpp",
+  "newName": "step",
+  "select": "total += k;",
+  "expectBlockers": ["compile"],
+  "expectWarnings": ["newError"],
+  "apply": false,
+  "standards": ["c++17"],
+  "clangd": 22,
+  "note": "Negative: a function with that name and those parameters exists; the new one would redefine it."
+}

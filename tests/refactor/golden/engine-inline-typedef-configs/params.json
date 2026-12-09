@@ -1,0 +1,18 @@
+{
+  "refactoring": "engine.inline",
+  "file": "main.cpp",
+  "cursor": "count_t n",
+  "expectError": "different types",
+  "configs": [
+    {
+      "name": "narrow"
+    },
+    {
+      "name": "wide",
+      "defines": ["WIDE"]
+    }
+  ],
+  "standards": ["c++17"],
+  "clangd": 22,
+  "note": "Negative: the alias stands for different types in different configurations."
+}

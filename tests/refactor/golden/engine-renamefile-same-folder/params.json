@@ -1,0 +1,8 @@
+{
+  "refactoring": "engine.renameFile",
+  "standards": ["c++17"],
+  "clangd": 22,
+  "file": "src/old_name.h",
+  "newPath": "src/shape.h",
+  "note": "A header renamed in its folder: includes from the same folder, from another folder (relative) and from inside a header change."
+}

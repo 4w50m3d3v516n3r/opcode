@@ -1,0 +1,8 @@
+{
+  "refactoring": "engine.inline",
+  "file": "main.cpp",
+  "cursor": "twice(4)",
+  "standards": ["c++17"],
+  "clangd": 22,
+  "note": "An inline function in a header: the calls in both sources are inlined and the header loses it."
+}

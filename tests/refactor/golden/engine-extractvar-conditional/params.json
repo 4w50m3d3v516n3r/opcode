@@ -1,0 +1,11 @@
+{
+  "refactoring": "engine.extractVariable",
+  "file": "main.cpp",
+  "select": "p->size()",
+  "newName": "n",
+  "expectError": "only under a condition",
+  "apply": false,
+  "standards": ["c++17"],
+  "clangd": 22,
+  "note": "Negative: the right side of && is evaluated only under a condition."
+}

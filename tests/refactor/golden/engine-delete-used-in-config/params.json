@@ -1,0 +1,19 @@
+{
+  "refactoring": "engine.delete",
+  "file": "main.cpp",
+  "cursor": "trace_line(",
+  "configs": [
+    {
+      "name": "debug",
+      "defines": ["TRACE"]
+    },
+    {
+      "name": "release"
+    }
+  ],
+  "expectBlockers": ["used"],
+  "apply": false,
+  "standards": ["c++17"],
+  "clangd": 22,
+  "note": "Negative: a use only the debug configuration compiles blocks."
+}

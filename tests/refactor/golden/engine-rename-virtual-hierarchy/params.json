@@ -1,0 +1,9 @@
+{
+  "refactoring": "engine.rename",
+  "file": "circle.cpp",
+  "cursor": "area() const {",
+  "newName": "surface",
+  "standards": ["c++17"],
+  "clangd": 22,
+  "note": "Renaming one override renames the base and every sibling, including one only another translation unit sees."
+}

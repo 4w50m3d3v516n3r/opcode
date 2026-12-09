@@ -38,8 +38,16 @@ verify the next update: their users install it by hand once.
    at the end of the build. PowerShell removes an environment variable set
    to `''`, so a key with an empty password always prompts.
 
-   Output: `target/release/bundle/nsis/Opcode_<v>_x64-setup.exe` and
-   `…setup.exe.sig`.
+   `npm run build` first builds the refactoring engine
+   (`npm run build:refactord`) and bundles it with its LLVM DLLs (ADR-016).
+   It needs the MSYS2 UCRT64 packages once:
+
+   ```powershell
+   C:\msys64\usr\bin\pacman.exe -S --needed mingw-w64-ucrt-x86_64-llvm mingw-w64-ucrt-x86_64-clang mingw-w64-ucrt-x86_64-cmake mingw-w64-ucrt-x86_64-ninja
+   ```
+
+   Output: `target/release/bundle/nsis/Opcode_<v>_x64-setup.exe` (about
+   49 MB) and `…setup.exe.sig`.
 
 3. Upload the installer and publish `latest.json` at the URL users set in
    `updates.endpoint` (HTTPS):

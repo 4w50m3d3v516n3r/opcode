@@ -1,0 +1,10 @@
+{
+  "refactoring": "engine.inline",
+  "file": "main.cpp",
+  "cursor": "y =",
+  "expectBlockers": ["clash"],
+  "apply": false,
+  "standards": ["c++17"],
+  "clangd": 22,
+  "note": "Negative: the initializer names x, which at the use is another variable."
+}

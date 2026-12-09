@@ -1,0 +1,11 @@
+{
+  "refactoring": "engine.rename",
+  "file": "main.cpp",
+  "cursor": "parse_value()",
+  "newName": "value",
+  "expectBlockers": ["generated"],
+  "apply": false,
+  "standards": ["c++17"],
+  "clangd": 22,
+  "note": "Negative: a symbol declared in a file a generator wrote (Bison's marker on its first line) is not renamed there."
+}

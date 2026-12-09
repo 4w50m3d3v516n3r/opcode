@@ -1,0 +1,10 @@
+{
+  "refactoring": "engine.moveToNamespace",
+  "file": "util.h",
+  "newName": "util",
+  "cursor": "twice(int",
+  "expectError": "macro",
+  "standards": ["c++17"],
+  "clangd": 22,
+  "note": "Negative: a macro uses it."
+}

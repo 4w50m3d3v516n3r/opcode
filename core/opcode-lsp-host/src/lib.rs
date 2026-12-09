@@ -85,25 +85,28 @@ impl LspProcess {
         let weak = Arc::downgrade(&proc);
         tokio::spawn(async move {
             let mut reader = BufReader::new(stdout);
+            let mut broken = false;
             loop {
                 match read_message(&mut reader).await {
                     Ok(Some(msg)) => on_event(Event::Message(msg)),
                     Ok(None) => break,
                     Err(e) => {
                         on_event(Event::Stderr(format!("[opcode] protocol error: {e}")));
+                        broken = true;
                         break;
                     }
                 }
             }
             let code = match weak.upgrade() {
-                Some(p) => p
-                    .child
-                    .lock()
-                    .await
-                    .wait()
-                    .await
-                    .ok()
-                    .and_then(|s| s.code()),
+                Some(p) => {
+                    let mut child = p.child.lock().await;
+                    // Nothing more can be read from a server that broke the
+                    // framing: stop it, or its requests would wait forever.
+                    if broken {
+                        let _ = child.start_kill();
+                    }
+                    child.wait().await.ok().and_then(|s| s.code())
+                }
                 None => None,
             };
             on_event(Event::Exited(code));

@@ -275,32 +275,8 @@ export function registerLspProviders(m: MonacoApi, languages: string[]): void {
         ),
     });
 
-    m.languages.registerRenameProvider(lang, {
-      provideRenameEdits: async (model, p, newName, token) => {
-        const edit = await first(model, 'renameProvider', (c) =>
-          c.requestCancellable<{
-            changes?: Record<string, LspTextEdit[]>;
-            documentChanges?: { textDocument: { uri: string }; edits: LspTextEdit[] }[];
-          }>('textDocument/rename', { ...docParams(model, p), newName }, token),
-        );
-        if (!edit) return { edits: [] };
-        const entries: [string, LspTextEdit[]][] = [
-          ...Object.entries(edit.changes ?? {}),
-          ...(edit.documentChanges ?? []).map((d) => [d.textDocument.uri, d.edits] as [string, LspTextEdit[]]),
-        ];
-        // Monaco can only edit open models: open every affected file first.
-        for (const [uri] of entries) if (!getDoc(pathFromUri(uri))) await openDocument(pathFromUri(uri));
-        return {
-          edits: entries.flatMap(([uri, edits]) =>
-            edits.map((e) => ({
-              resource: m.Uri.file(pathFromUri(uri)),
-              versionId: undefined,
-              textEdit: { range: range(e.range), text: e.newText },
-            })),
-          ),
-        };
-      },
-    });
+    // Rename goes through the Refactoring Preview (refactor/commands.ts, F2),
+    // so it is checked, guarded and one undo step across files.
 
     m.languages.registerDocumentFormattingEditProvider(lang, {
       provideDocumentFormattingEdits: async (model, options, token) => {

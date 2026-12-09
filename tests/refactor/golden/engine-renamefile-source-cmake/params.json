@@ -1,0 +1,8 @@
+{
+  "refactoring": "engine.renameFile",
+  "standards": ["c++17"],
+  "clangd": 22,
+  "file": "src/old_main.cpp",
+  "newPath": "src/main.cpp",
+  "note": "A source file renamed: nothing includes it, but CMakeLists.txt lists it (plain and with ${CMAKE_CURRENT_SOURCE_DIR}); a comment naming it stays."
+}

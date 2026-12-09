@@ -1,0 +1,9 @@
+{
+  "refactoring": "engine.inline",
+  "file": "main.cpp",
+  "cursor": "twice(1)",
+  "expectWarnings": ["kept"],
+  "standards": ["c++17"],
+  "clangd": 22,
+  "note": "Its address is taken: the call is inlined, the function is kept (warning)."
+}

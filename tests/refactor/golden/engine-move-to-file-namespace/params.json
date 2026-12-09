@@ -1,0 +1,9 @@
+{
+  "refactoring": "engine.moveToFile",
+  "file": "text.h",
+  "newPath": "pad.h",
+  "cursor": "pad(const",
+  "standards": ["c++17"],
+  "clangd": 22,
+  "note": "An inline function in a namespace to a new header, in its namespace with <string>; text.h still calls it, so it includes pad.h."
+}

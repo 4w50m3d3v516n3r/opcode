@@ -1,0 +1,9 @@
+{
+  "refactoring": "engine.createMatching",
+  "file": "timer.h",
+  "newPath": "timer.cpp",
+  "expectWarnings": ["notMoved"],
+  "standards": ["c++17"],
+  "clangd": 22,
+  "note": "A source for a header: the constructor, tick and report move there; the template and constexpr function stay (notMoved)."
+}

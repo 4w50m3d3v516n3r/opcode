@@ -1,0 +1,11 @@
+{
+  "refactoring": "engine.rename",
+  "file": "main.cpp",
+  "cursor": "value = 21",
+  "newName": "amount",
+  "expectWarnings": ["macroStringified"],
+  "expectBehaviourChange": "SHOW prints the argument's name: value = 21 becomes amount = 21.",
+  "standards": ["c++17"],
+  "clangd": 22,
+  "note": "A macro argument that the macro also turns into a string (#x): renaming it changes the program's text, so the plan says so and needs review."
+}

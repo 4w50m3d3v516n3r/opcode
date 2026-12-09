@@ -1,0 +1,42 @@
+[
+  {
+    "name": "cjson",
+    "lang": "c",
+    "url": "https://github.com/DaveGamble/cJSON/archive/refs/tags/v1.7.18.tar.gz",
+    "sha256": "3aa806844a03442c00769b83e99970be70fbef03735ff898f4811dd03b9f5ee5",
+    "cmake": ["-DENABLE_CJSON_TEST=ON", "-DENABLE_CUSTOM_COMPILER_FLAGS=OFF", "-DBUILD_SHARED_LIBS=OFF"],
+    "pick": ["cJSON.c", "cJSON_Utils.c"]
+  },
+  {
+    "name": "zlib",
+    "lang": "c",
+    "url": "https://github.com/madler/zlib/archive/refs/tags/v1.3.1.tar.gz",
+    "sha256": "17e88863f3600672ab49182f217281b6fc4d3c762bde361935e436a95214d05c",
+    "cmake": ["-DZLIB_BUILD_EXAMPLES=ON"],
+    "pick": ["deflate.c", "inflate.c", "trees.c", "gzlib.c", "adler32.c", "crc32.c"]
+  },
+  {
+    "name": "tinyxml2",
+    "lang": "c++",
+    "url": "https://github.com/leethomason/tinyxml2/archive/refs/tags/10.0.0.tar.gz",
+    "sha256": "3bdf15128ba16686e69bce256cc468e76c7b94ff2c7f391cc5ec09e40bff3839",
+    "cmake": ["-DBUILD_TESTING=ON", "-Dtinyxml2_BUILD_TESTING=ON"],
+    "pick": ["tinyxml2.cpp"]
+  },
+  {
+    "name": "pugixml",
+    "lang": "c++",
+    "url": "https://github.com/zeux/pugixml/archive/refs/tags/v1.14.tar.gz",
+    "sha256": "610f98375424b5614754a6f34a491adbddaaec074e9044577d965160ec103d2e",
+    "cmake": ["-DPUGIXML_BUILD_TESTS=ON"],
+    "pick": ["src/pugixml.cpp"]
+  },
+  {
+    "name": "fmt",
+    "lang": "c++",
+    "url": "https://github.com/fmtlib/fmt/archive/refs/tags/11.0.2.tar.gz",
+    "sha256": "6cb1e6d37bdcb756dbbe59be438790db409cdb4868c66e888d5df9f13f7c027f",
+    "cmake": ["-DFMT_TEST=ON", "-DFMT_DOC=OFF", "-DFMT_INSTALL=OFF"],
+    "pick": ["src/format.cc", "src/os.cc", "include/fmt/format.h", "include/fmt/base.h"]
+  }
+]

@@ -1,0 +1,11 @@
+{
+  "refactoring": "engine.extractFunction",
+  "file": "main.cpp",
+  "newName": "check",
+  "select": "if (i == 3)\n      break;",
+  "expectError": "break or continue",
+  "apply": false,
+  "standards": ["c++17"],
+  "clangd": 22,
+  "note": "Negative: break leaves the selection."
+}

@@ -1,0 +1,9 @@
+{
+  "refactoring": "engine.renameFile",
+  "standards": ["c++17"],
+  "clangd": 22,
+  "file": "src/old.h",
+  "newPath": "src/value.h",
+  "expectWarnings": ["inactive"],
+  "note": "Negative: an include in a branch no configuration compiles is offered unchecked with a warning (left as it was here)."
+}

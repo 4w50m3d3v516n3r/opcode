@@ -1,0 +1,8 @@
+{
+  "refactoring": "DefineInline",
+  "file": "main.cpp",
+  "cursor": "twice(int",
+  "nth": 2,
+  "standards": ["c++17", "c++20"],
+  "clangd": 22
+}

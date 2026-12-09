@@ -1,0 +1,18 @@
+{
+  "refactoring": "engine.rename",
+  "file": "log.h",
+  "cursor": "log_count();",
+  "newName": "line_count",
+  "configs": [
+    {
+      "name": "debug",
+      "defines": ["TRACE"]
+    },
+    {
+      "name": "release"
+    }
+  ],
+  "standards": ["c++17"],
+  "clangd": 22,
+  "note": "A use only the debug configuration compiles is found by parsing every configuration."
+}

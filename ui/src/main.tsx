@@ -13,12 +13,15 @@ import { setAppPaths } from './core/paths.ts';
 import { settings } from './core/settings.ts';
 import { OutputPanel } from './panels/OutputPanel.tsx';
 import './editor/editor.css';
+import './refactor/refactor.css';
 import { initLsp } from './lsp/manager.ts';
 import { PluginsPanel } from './panels/PluginsPanel.tsx';
 import { SettingsPanel } from './panels/SettingsPanel.tsx';
 import { Welcome } from './panels/Welcome.tsx';
 import { pluginHost } from './plugins/host.ts';
 import { ProblemsPanel } from './problems/ProblemsPanel.tsx';
+import { initRefactorEditor, refactorCommands } from './refactor/commands.ts';
+import { discardPreview, PREVIEW_PANEL } from './refactor/refactor.ts';
 import { initAppearance } from './workbench/appearance.ts';
 import { workbenchCommands } from './workbench/commands.ts';
 import { editorCommands } from './workbench/editorCommands.ts';
@@ -73,9 +76,21 @@ const KeybindingEditor = lazy(() =>
   import('./workbench/KeybindingEditor.tsx').then((m) => ({ default: m.KeybindingEditor })),
 );
 const ThemeEditor = lazy(() => import('./themes/ThemeEditor.tsx').then((m) => ({ default: m.ThemeEditor })));
+const RefactorPreview = lazy(() => import('./refactor/PreviewPanel.tsx').then((m) => ({ default: m.PreviewPanel })));
 const PeInfoView = lazy(() => import('./build/PeInfoView.tsx').then((m) => ({ default: m.PeInfoView })));
 
 function registerPanels(): void {
+  registerPanel({
+    id: PREVIEW_PANEL,
+    title: 'Refactoring Preview',
+    icon: 'files',
+    // A document tab: the side-by-side diff needs the width.
+    defaultZone: 'center',
+    closable: true,
+    openByDefault: false,
+    onClosed: discardPreview,
+    component: () => RefactorPreview(),
+  });
   registerPanel({
     id: 'new-project',
     title: 'New Project',
@@ -362,6 +377,7 @@ async function boot(): Promise<void> {
     registerUiCommands([
       ...workbenchCommands,
       ...editorCommands,
+      ...refactorCommands,
       ...buildCommands,
       ...debugCommands,
       ...packageCommands,
@@ -374,6 +390,7 @@ async function boot(): Promise<void> {
     initMcpTools(),
     claudeApi.onEvent(onClaudeEvent),
     initLsp(),
+    initRefactorEditor(),
     ipc.onSettingsChanged((changes) => {
       settings.applyChanges(changes);
       pluginHost.broadcastSettingsChanged(Object.keys(changes));

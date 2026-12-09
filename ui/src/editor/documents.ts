@@ -72,6 +72,13 @@ function updateDirty(doc: Doc): void {
   if (!!state.dirty[k] !== dirty) setState('dirty', k, dirty);
 }
 
+/** After a transient edit was reverted (the inline rename's live preview):
+ * the document is clean again if it was clean before. */
+export function keepClean(doc: Doc, wasClean: boolean): void {
+  if (wasClean) doc.savedVersion = doc.model.getAlternativeVersionId();
+  updateDirty(doc);
+}
+
 export function isDirty(path: string): boolean {
   return !!state.dirty[keyOf(path)];
 }

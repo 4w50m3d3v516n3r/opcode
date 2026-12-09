@@ -1,0 +1,11 @@
+{
+  "refactoring": "engine.renameFile",
+  "standards": ["c++17"],
+  "clangd": 22,
+  "file": "include/value.h",
+  "newPath": "src/value.h",
+  "includeDirs": ["include"],
+  "expectWarnings": ["quoted"],
+  "roundTrip": false,
+  "note": "A header moved out of the include directory: <value.h> becomes a quoted include relative to the including file, with a warning."
+}

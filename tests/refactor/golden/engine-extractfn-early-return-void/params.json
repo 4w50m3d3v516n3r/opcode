@@ -1,0 +1,10 @@
+{
+  "refactoring": "engine.extractFunction",
+  "file": "main.cpp",
+  "newName": "rejected",
+  "select": "if (code < 0) {\n    std::printf(\"bad\\n\");\n    return;\n  }",
+  "standards": ["c++17"],
+  "clangd": 22,
+  "note": "A return in the middle of a void function: the function returns bool and the call returns when it is true. No round trip: Inline function takes a single return statement or a void body, so it cannot take this function back.",
+  "roundTrip": false
+}

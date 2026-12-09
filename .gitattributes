@@ -1,3 +1,5 @@
 # Assembly registry packages are installed by SHA-256: keep their bytes exactly
 # as committed (no line-ending conversion on checkout).
 registry/packages/** -text
+# Golden refactoring tests compare bytes: no line-ending conversion.
+tests/refactor/golden/** -text

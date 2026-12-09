@@ -159,6 +159,22 @@ pub fn core_schema() -> Map<String, Value> {
             "enum": ["x64", "x86"], "default": "x64",
             "description": "Active target architecture."
         },
+        "refactor.excludedDirs": {
+            "type": "array", "items": { "type": "string" }, "default": ["third_party", "external", "vendor"],
+            "description": "Folders refactorings never change: a name matches a folder of that name anywhere in the project, a path with a slash (libs/zlib) a folder from the project root."
+        },
+        "refactor.verification": {
+            "type": "object", "default": {},
+            "description": "Verification per refactoring kind, overriding the defaults: for example { \"rename\": \"test\" }. Levels: parse, build, test."
+        },
+        "refactor.verifyAfterApply": {
+            "type": "boolean", "default": true,
+            "description": "After a refactoring at the build or test level, save the changed files, build (and run ctest) and offer to roll back on a new failure."
+        },
+        "refactor.checkpointFiles": {
+            "type": "number", "default": 5,
+            "description": "Offer a git checkpoint (stash entry or WIP commit) before refactorings that change at least this many files while the working tree has uncommitted changes. 0: never."
+        },
         "packages.vcpkgRoot": {
             "type": "string", "default": "",
             "description": "vcpkg folder. Empty: %LOCALAPPDATA%\\Opcode\\vcpkg (installed on demand)."

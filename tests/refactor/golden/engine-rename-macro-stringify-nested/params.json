@@ -1,0 +1,11 @@
+{
+  "refactoring": "engine.rename",
+  "file": "main.cpp",
+  "cursor": "value = 21",
+  "newName": "amount",
+  "expectWarnings": ["macroStringified"],
+  "expectBehaviourChange": "SHOW passes its argument to NAMED, which prints its name: value = 21 becomes amount = 21.",
+  "standards": ["c++17"],
+  "clangd": 22,
+  "note": "The stringifying macro is one level down (NAMED inside SHOW): still found. assert also stringifies its argument, but for a diagnostic: a macro from a system header adds no warning."
+}

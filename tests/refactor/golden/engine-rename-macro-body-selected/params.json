@@ -1,0 +1,12 @@
+{
+  "refactoring": "engine.rename",
+  "file": "main.cpp",
+  "cursor": "counter = 0",
+  "newName": "hits",
+  "selectOptional": true,
+  "expectWarnings": ["macro", "newError"],
+  "roundTrip": false,
+  "standards": ["c++17"],
+  "clangd": 22,
+  "note": "Checking the macro-body change renames it too, and the result compiles."
+}

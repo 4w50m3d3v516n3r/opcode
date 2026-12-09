@@ -1,0 +1,11 @@
+{
+  "refactoring": "engine.extractVariable",
+  "file": "main.cpp",
+  "select": "a * 2",
+  "newName": "b",
+  "expectBlockers": ["clash"],
+  "apply": false,
+  "standards": ["c++17"],
+  "clangd": 22,
+  "note": "Negative: the new name would capture an existing use of a global with that name."
+}

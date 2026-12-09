@@ -1,0 +1,10 @@
+{
+  "refactoring": "engine.extractFunction",
+  "file": "main.cpp",
+  "newName": "compute",
+  "select": "int product = a * b;\n  product += 1;",
+  "standards": ["c++17"],
+  "clangd": 22,
+  "note": "A variable declared in the selection and used after it is returned. No round trip: Inline function takes a single return statement or a void body, so it cannot take this function back.",
+  "roundTrip": false
+}

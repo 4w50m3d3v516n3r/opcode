@@ -1,0 +1,9 @@
+{
+  "refactoring": "engine.rename",
+  "file": "print.h",
+  "cursor": "print(int v);",
+  "newName": "show",
+  "standards": ["c++17"],
+  "clangd": 22,
+  "note": "Without overloads: only print(int), its definition and its call."
+}

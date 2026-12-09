@@ -201,6 +201,96 @@ formatting come from **clangd**. Opcode configures it from the build
 the compiler. Until the first build, clangd guesses, and some includes may
 be marked as missing.
 
+### Refactoring
+
+Every refactoring shows its changes before anything is written. You can
+start one in four ways:
+
+- **Edit > Refactor > Refactor…** (Ctrl+Shift+R) lists what is possible at
+  the cursor or selection, fixes first.
+- The light bulb next to the line, or Ctrl+., shows the same list.
+- **Rename Symbol…** (F2) asks for the new name.
+- Right-click in the editor and choose **Refactor…** or **Rename Symbol…**.
+
+**Edit > Refactor** also has the refactorings of Opcode's own engine. They
+look at every configuration of the project (Debug, Release and the others
+with their defines), so a name in an `#ifdef` branch that is off in one of
+them is found too:
+
+| Refactoring                       | Key           | What it does                                                                                                                                                                                                                                                    |
+| --------------------------------- | ------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Rename Symbol**                 | F2            | Type the new name in place; every use changes as you type. **Enter** applies when the engine rates it _Safe_, **Shift+Enter** opens the preview, **Escape** cancels.                                                                                            |
+| **Rename or Move File…**          |               | A C/C++ file gets a new name or folder; every `#include` of it and every CMake list that names it follow. Also **Rename** on a file in the Explorer.                                                                                                            |
+| **Safe Delete**                   | Alt+Delete    | Deletes a function's, variable's or type's declarations and definition, or lists where it is still used.                                                                                                                                                        |
+| **Extract Variable…**             | Ctrl+Alt+V    | The selected expression becomes a variable.                                                                                                                                                                                                                     |
+| **Extract Function…**             | Ctrl+R Ctrl+M | The selected statements or expression become a function. Variables they change become reference parameters (pointers in C); a `return` inside works.                                                                                                            |
+| **Inline**                        | Ctrl+R Ctrl+I | A local variable, a `typedef` or `using` alias, or a free function is replaced by its value, its type or its body at every use; **Inline Here Only** changes the use at the cursor.                                                                             |
+| **Move Definition to Source**     |               | A function defined in a header gets its body in the matching source (created when missing); the header keeps the declaration.                                                                                                                                   |
+| **Move Definition to Header**     |               | The opposite: the body goes into the header's declaration (a free function becomes `inline`), with the `#include`s it needs.                                                                                                                                    |
+| **Move to File…**                 |               | A free function or a class moves to another header (created when missing), its definitions to that header's source. Files that use it include the new header; the old one includes it, or declares the class forward when it only needs a pointer or reference. |
+| **Move to Namespace…**            |               | The declarations of a function or class are wrapped in a namespace, and its uses are qualified.                                                                                                                                                                 |
+| **Create Matching Header/Source** |               | For a source: a header that declares its functions. For a header: a source that gets the bodies of its inline functions.                                                                                                                                        |
+
+A new source file is added to the CMake list that names the files next to
+it; if none does, the preview says so and you add it yourself. When the
+engine cannot do a refactoring safely, it says why instead: the name is
+used in a macro, a template uses it through a dependent name, the new name
+would clash, the moved code uses something that stays behind, and so on.
+
+**Refactor…** also lists clangd's refactorings: extract to a variable or
+function, move a function body out of the class or back (define
+outline/inline), expand `auto` or a macro, add the missing `case` labels,
+add a `using` declaration or remove `using namespace`, declare the special
+members, generate a memberwise constructor, convert to a raw string, scoped
+enums, and the fixes for compiler and clang-tidy warnings. The list depends
+on the code under the cursor.
+
+The **Refactoring Preview** shows:
+
+- the title and a confidence badge: _Safe_, _Needs review_ or _Unsafe_;
+- warnings, and blockers that prevent applying;
+- every changed file, with a checkbox for each change, and a side-by-side
+  diff of the selected file.
+
+Unchecking part of a refactoring that only works as a whole marks it
+_Unsafe_. **Apply** changes all files in one step. Files open in an editor
+get the change unsaved, like any edit. Files that are not open are written
+directly.
+
+**Undo:** right after a refactoring, Ctrl+Z in a changed file undoes the
+whole refactoring in every file. **Edit > Refactor > Undo Refactoring** and
+**Redo Refactoring** work at any time, as long as the files have not changed
+since. If a file changed after the preview, applying stops and asks you to
+run the refactoring again; nothing is changed.
+
+**Never changed:**
+
+- files outside the open folder;
+- the toolchain's headers;
+- build output: `build`, `cmake-build-*` and any folder with a
+  `CMakeCache.txt`;
+- generated files: those whose first lines say so (`DO NOT EDIT`,
+  `@generated`, or the header Bison, flex, Qt's moc or uic writes). Change
+  the generator's input instead;
+- vendor folders: `third_party`, `external` and `vendor` by default. Set
+  others in `refactor.excludedDirs` or in `[paths] excluded` of
+  `.opcode/refactor.toml` in the project.
+
+The refactoring engine (`opcode-refactord`) parses the result before you
+apply it. Errors the change would add appear as warnings and the badge
+shows _Needs review_. When the engine is not installed, or stopped,
+refactorings still work, unchecked. **Edit > Refactor > Restart Refactoring
+Engine** starts it again after repeated crashes.
+
+**After applying**, a rename, an extract function or a move builds the
+project (CMake and Makefile projects) and compares with the last build. A
+new error, or a test that fails now, opens next to the diff with **Roll
+back** (every file back as before) and **Keep**. Set
+`refactor.verifyAfterApply` to `false` to skip this. Before a refactoring
+that changes five files or more (`refactor.checkpointFiles`) while the git
+working tree has uncommitted changes, Opcode offers a checkpoint: a stash
+entry or a WIP commit.
+
 ### Assembly
 
 NASM and GAS (Intel and AT&T) are coloured by meaning: instruction family

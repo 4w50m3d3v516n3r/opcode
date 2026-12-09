@@ -1,0 +1,10 @@
+{
+  "refactoring": "engine.rename",
+  "file": "main.cpp",
+  "cursor": "width = 3",
+  "newName": "class",
+  "expectError": "keyword",
+  "standards": ["c++17"],
+  "clangd": 22,
+  "note": "Negative: a keyword is refused."
+}

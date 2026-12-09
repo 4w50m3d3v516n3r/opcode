@@ -1,0 +1,8 @@
+{
+  "refactoring": "fixit",
+  "file": "main.cpp",
+  "diagnostic": "modernize-use-nullptr",
+  "clangTidy": ["modernize-use-nullptr"],
+  "standards": ["c++17", "c++20"],
+  "clangd": 22
+}

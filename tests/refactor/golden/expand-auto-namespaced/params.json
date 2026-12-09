@@ -1,0 +1,8 @@
+{
+  "refactoring": "ExpandDeducedType",
+  "file": "main.cpp",
+  "cursor": "auto p",
+  "knownDefect": "clangd 22.1.4 drops namespace qualifiers: geo::Point becomes Point, std::string becomes basic_string<...>",
+  "standards": ["c++17", "c++20"],
+  "clangd": 22
+}

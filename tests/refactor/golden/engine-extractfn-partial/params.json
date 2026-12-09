@@ -1,0 +1,11 @@
+{
+  "refactoring": "engine.extractFunction",
+  "file": "main.cpp",
+  "newName": "part",
+  "select": "a = 1;\n  b",
+  "expectError": "whole statements",
+  "apply": false,
+  "standards": ["c++17"],
+  "clangd": 22,
+  "note": "Negative: the selection is not whole statements."
+}

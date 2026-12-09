@@ -1,0 +1,12 @@
+{
+  "refactoring": "engine.moveToSource",
+  "file": "shape.h",
+  "newPath": "other.cpp",
+  "cursor": "area() const",
+  "expectBlockers": ["compile"],
+  "expectWarnings": ["newError"],
+  "apply": false,
+  "standards": ["c++17"],
+  "clangd": 22,
+  "note": "Negative: the target source has its own Rect; including the header breaks it (compile)."
+}

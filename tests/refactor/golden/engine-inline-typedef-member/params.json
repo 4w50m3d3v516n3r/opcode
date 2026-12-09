@@ -1,0 +1,8 @@
+{
+  "refactoring": "engine.inline",
+  "file": "main.cpp",
+  "cursor": "size_type s",
+  "standards": ["c++17"],
+  "clangd": 22,
+  "note": "A member typedef: uses inside the class and qualified uses outside it."
+}

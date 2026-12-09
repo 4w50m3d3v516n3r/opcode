@@ -1,0 +1,9 @@
+{
+  "refactoring": "engine.inline",
+  "file": "main.cpp",
+  "cursor": "area + 1",
+  "all": false,
+  "standards": ["c++17"],
+  "clangd": 22,
+  "note": "all: false on a use: only that use is inlined; the declaration stays for the other."
+}

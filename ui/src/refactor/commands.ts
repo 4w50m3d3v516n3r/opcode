@@ -1,0 +1,475 @@
+/**
+ * Refactoring commands and their editor integration: the Refactor menu
+ * (Ctrl+Shift+R), the light bulb / Ctrl+. (Monaco code actions), the editor
+ * context menu, Rename (F2), and Ctrl+Z on a refactored file. Every path ends
+ * in the Refactoring Preview (ADR-015 §8).
+ */
+import type * as Monaco from 'monaco-editor/editor/editor.api.js';
+import { run, type UiCommand } from '../core/commands.ts';
+import { notify } from '../core/notifications.ts';
+import { docForModel, isDirty } from '../editor/documents.ts';
+import { activeDoc, editorIfCreated, onEditorCreated } from '../editor/editorHost.ts';
+import { loadMonaco } from '../editor/monaco.ts';
+import type { LspRange } from '../lsp/client.ts';
+import { layoutActions } from '../workbench/layoutStore.ts';
+import { showInputBox, showQuickPick } from '../workbench/palette.ts';
+import { relativePath, workspace } from '../workspace/workspace.ts';
+import { refactorApi } from './api.ts';
+import { startInlineRename } from './inlineRename.ts';
+import { suggestVariableName } from './names.ts';
+import {
+  applyPreview,
+  cancelPreview,
+  canRename,
+  codeActionsAt,
+  createMatchingFor,
+  deleteAt,
+  extractAt,
+  inlineAt,
+  type LspCodeAction,
+  moveDefinitionAt,
+  moveToFileAt,
+  moveToNamespaceAt,
+  PREVIEW_PANEL,
+  renameAt,
+  renameFileTo,
+  runCodeAction,
+  smartUndo,
+  undoRefactoring,
+} from './refactor.ts';
+
+const RUN_ACTION = 'opcode.refactor.runCodeAction';
+
+const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
+
+function fail(e: unknown): void {
+  notify({ message: 'Refactoring failed', detail: message(e), severity: 'warning', source: 'Refactoring' });
+}
+
+function lspRange(r: Monaco.IRange): LspRange {
+  return {
+    start: { line: r.startLineNumber - 1, character: r.startColumn - 1 },
+    end: { line: r.endLineNumber - 1, character: r.endColumn - 1 },
+  };
+}
+
+/** The active editor's document and selection (or cursor). */
+function here(): { doc: NonNullable<ReturnType<typeof activeDoc>>; ed: Monaco.editor.ICodeEditor } | undefined {
+  const doc = activeDoc();
+  const ed = editorIfCreated();
+  if (!doc || !ed || ed.getModel() !== doc.model) return undefined;
+  return { doc, ed };
+}
+
+const IDENTIFIER = /^[A-Za-z_][A-Za-z0-9_]*$/;
+
+async function rename(): Promise<void> {
+  const h = here();
+  if (!h) return;
+  const pos = h.ed.getPosition();
+  const word = pos ? h.doc.model.getWordAtPosition(pos) : null;
+  if (!pos || !word) {
+    notify({ message: 'Place the cursor on a name to rename it', severity: 'info', source: 'Refactoring' });
+    return;
+  }
+  if (!canRename(h.doc)) {
+    notify({ message: 'No language server can rename symbols in this file', severity: 'info', source: 'Refactoring' });
+    return;
+  }
+  const newName = await showInputBox({
+    prompt: `Rename '${word.word}' to (Enter shows the preview)`,
+    value: word.word,
+    validate: (v) => (IDENTIFIER.test(v) ? null : 'Enter a C/C++ identifier'),
+  });
+  if (!newName || newName === word.word) return;
+  try {
+    await renameAt(h.doc, pos.lineNumber - 1, word.startColumn - 1, word.word, newName);
+  } catch (e) {
+    fail(e);
+  }
+}
+
+/** Extract the selected expression to a variable, or (with `fn`) the
+ * selected statements to a function. */
+async function extract(fn: boolean): Promise<void> {
+  const h = here();
+  if (!h) return;
+  const sel = h.ed.getSelection();
+  if (!sel || sel.isEmpty()) {
+    notify({
+      message: fn ? 'Select the statements to extract' : 'Select an expression to extract',
+      severity: 'info',
+      source: 'Refactoring',
+    });
+    return;
+  }
+  const name = await showInputBox({
+    prompt: fn ? 'Name of the new function' : 'Name of the new variable',
+    value: fn ? 'extracted' : suggestVariableName(h.doc.model.getValueInRange(sel)),
+    validate: (v) => (IDENTIFIER.test(v) ? null : 'Enter a C/C++ identifier'),
+  });
+  if (!name) return;
+  const range = {
+    start: { line: sel.startLineNumber - 1, character: sel.startColumn - 1 },
+    end: { line: sel.endLineNumber - 1, character: sel.endColumn - 1 },
+  };
+  try {
+    await extractAt(h.doc, range, name, fn);
+  } catch (e) {
+    fail(e);
+  }
+}
+
+/** Safe delete of the symbol at the cursor: blocked while anything uses it. */
+async function safeDelete(): Promise<void> {
+  const h = here();
+  if (!h) return;
+  const pos = h.ed.getPosition();
+  const word = pos ? h.doc.model.getWordAtPosition(pos) : null;
+  if (!pos || !word || !IDENTIFIER.test(word.word)) {
+    notify({ message: 'Place the cursor on a name to delete it', severity: 'info', source: 'Refactoring' });
+    return;
+  }
+  try {
+    await deleteAt(h.doc, pos.lineNumber - 1, word.startColumn - 1, word.word);
+  } catch (e) {
+    fail(e);
+  }
+}
+
+/** Inline the local variable or type alias at the cursor: every use, or
+ * (`all` false, variables) only the use at the cursor. */
+async function inline(all: boolean): Promise<void> {
+  const h = here();
+  if (!h) return;
+  const pos = h.ed.getPosition();
+  const word = pos ? h.doc.model.getWordAtPosition(pos) : null;
+  if (!pos || !word || !IDENTIFIER.test(word.word)) {
+    notify({
+      message: 'Place the cursor on a variable or type alias to inline it',
+      severity: 'info',
+      source: 'Refactoring',
+    });
+    return;
+  }
+  try {
+    await inlineAt(h.doc, { line: pos.lineNumber - 1, character: word.startColumn - 1 }, word.word, all);
+  } catch (e) {
+    fail(e);
+  }
+}
+
+/** Move the definition around the cursor to the matching source or header. */
+async function moveDefinition(to: 'source' | 'header'): Promise<void> {
+  const h = here();
+  if (!h) return;
+  const pos = h.ed.getPosition();
+  if (!pos) return;
+  try {
+    await moveDefinitionAt(h.doc, { line: pos.lineNumber - 1, character: pos.column - 1 }, to);
+  } catch (e) {
+    fail(e);
+  }
+}
+
+/** Move the function or class at the cursor to another header, asked for
+ * relative to the folder; `<name>.h` next to the file is proposed. */
+async function moveToFile(): Promise<void> {
+  const h = here();
+  if (!h) return;
+  const pos = h.ed.getPosition();
+  const model = h.ed.getModel();
+  if (!pos || !model) return;
+  const word = model.getWordAtPosition(pos)?.word ?? 'moved';
+  const root = workspace()?.root;
+  const dir = relativePath(h.doc.path)
+    .replace(/\\/g, '/')
+    .replace(/[^/]*$/, '');
+  const input = await showInputBox({
+    prompt: root ? 'Header to move it to, relative to the folder (created when missing)' : 'Header to move it to',
+    value: `${dir}${word.toLowerCase()}.h`,
+    validate: (v) => (/^[^<>"|?*]+\.(h|hh|hpp|hxx)$/i.test(v.trim()) ? null : 'Enter a header path, like src/shape.h'),
+  });
+  const next = input?.trim();
+  if (!next) return;
+  const to = root && !/^[A-Za-z]:/.test(next) ? `${root.replace(/[\\/]+$/, '')}\\${next.replace(/\//g, '\\')}` : next;
+  try {
+    await moveToFileAt(h.doc, { line: pos.lineNumber - 1, character: pos.column - 1 }, to);
+  } catch (e) {
+    fail(e);
+  }
+}
+
+/** Move the function or class declared at the cursor to a namespace. */
+async function moveToNamespace(): Promise<void> {
+  const h = here();
+  if (!h) return;
+  const pos = h.ed.getPosition();
+  const model = h.ed.getModel();
+  if (!pos || !model) return;
+  const word = model.getWordAtPosition(pos)?.word;
+  if (!word) {
+    notify({ message: 'Place the cursor on the name of a function or class', severity: 'info', source: 'Refactoring' });
+    return;
+  }
+  const input = await showInputBox({
+    prompt: `Namespace to move '${word}' to, like geo::detail`,
+    value: '',
+    validate: (v) =>
+      /^(::)?[A-Za-z_]\w*(::[A-Za-z_]\w*)*$/.test(v.trim()) ? null : 'Enter a namespace name, like geo::detail',
+  });
+  const ns = input?.trim();
+  if (!ns) return;
+  try {
+    await moveToNamespaceAt(h.doc, { line: pos.lineNumber - 1, character: pos.column - 1 }, word, ns);
+  } catch (e) {
+    fail(e);
+  }
+}
+
+/** Create the matching source or header of the active file. */
+async function createMatching(): Promise<void> {
+  const h = here();
+  if (!h) return;
+  try {
+    await createMatchingFor(h.doc);
+  } catch (e) {
+    fail(e);
+  }
+}
+
+/** Rename or move the active file: its includes and CMake lists follow. */
+async function renameFile(): Promise<void> {
+  const doc = activeDoc();
+  if (!doc) {
+    notify({ message: 'Open the file to rename or move', severity: 'info', source: 'Refactoring' });
+    return;
+  }
+  if (isDirty(doc.path)) {
+    notify({ message: 'Save the file before renaming it', severity: 'warning', source: 'Refactoring' });
+    return;
+  }
+  const root = workspace()?.root;
+  const rel = relativePath(doc.path);
+  const input = await showInputBox({
+    prompt: root ? 'New path, relative to the folder (another folder moves the file)' : 'New path of the file',
+    value: rel.replace(/\\/g, '/'),
+    validate: (v) =>
+      /^[^<>"|?*]+\.[A-Za-z0-9+]+$/.test(v.trim()) ? null : 'Enter a file path with an extension, like src/shape.h',
+  });
+  const next = input?.trim();
+  if (!next || next.replace(/\//g, '\\') === rel) return;
+  const to = root && !/^[A-Za-z]:/.test(next) ? `${root.replace(/[\\/]+$/, '')}\\${next.replace(/\//g, '\\')}` : next;
+  try {
+    if (!(await renameFileTo(doc.path, to)))
+      notify({
+        message: 'Renaming a file with its includes needs the refactoring engine',
+        detail: 'Use File > Rename to rename it only.',
+        severity: 'info',
+        source: 'Refactoring',
+      });
+  } catch (e) {
+    fail(e);
+  }
+}
+
+/** F2: rename in place (refactoring spec §5). */
+async function inlineRename(): Promise<void> {
+  const h = here();
+  if (!h) return;
+  const pos = h.ed.getPosition();
+  const word = pos ? h.doc.model.getWordAtPosition(pos) : null;
+  if (!pos || !word) {
+    notify({ message: 'Place the cursor on a name to rename it', severity: 'info', source: 'Refactoring' });
+    return;
+  }
+  if (!canRename(h.doc)) {
+    notify({ message: 'No language server can rename symbols in this file', severity: 'info', source: 'Refactoring' });
+    return;
+  }
+  startInlineRename(await loadMonaco(), h.ed, h.doc, word, pos);
+}
+
+/** The Refactor menu: everything available at the cursor, ranked. */
+async function quickActions(): Promise<void> {
+  const h = here();
+  if (!h) {
+    notify({ message: 'Open a source file to refactor it', severity: 'info', source: 'Refactoring' });
+    return;
+  }
+  const sel = h.ed.getSelection();
+  if (!sel) return;
+  let actions: LspCodeAction[];
+  try {
+    actions = await codeActionsAt(h.doc, lspRange(sel));
+  } catch (e) {
+    return fail(e);
+  }
+  type Item = { id: string; label: string; description?: string; value: LspCodeAction | 'rename' };
+  const items: Item[] = actions.map((a, i) => ({
+    id: String(i),
+    label: a.title,
+    description: a.kind?.startsWith('quickfix') ? 'fix' : undefined,
+    value: a,
+  }));
+  if (canRename(h.doc)) items.push({ id: 'rename', label: 'Rename Symbol…', description: 'F2', value: 'rename' });
+  if (!items.length) {
+    notify({ message: 'No refactorings here', severity: 'info', source: 'Refactoring' });
+    return;
+  }
+  const picked = await showQuickPick(items, { placeholder: 'Refactor' });
+  if (!picked) return;
+  if (picked.value === 'rename') return rename();
+  try {
+    await runCodeAction(h.doc, picked.value);
+  } catch (e) {
+    fail(e);
+  }
+}
+
+export const refactorCommands: UiCommand[] = [
+  { id: 'refactor.quickActions', title: 'Refactor…', category: 'Refactor', handler: quickActions },
+  { id: 'refactor.rename', title: 'Rename Symbol…', category: 'Refactor', handler: rename },
+  { id: 'refactor.renameInline', title: 'Rename Symbol in Place', category: 'Refactor', handler: inlineRename },
+  { id: 'refactor.renameFile', title: 'Rename or Move File…', category: 'Refactor', handler: renameFile },
+  { id: 'refactor.safeDelete', title: 'Safe Delete', category: 'Refactor', handler: safeDelete },
+  {
+    id: 'refactor.extractVariable',
+    title: 'Extract Variable…',
+    category: 'Refactor',
+    handler: () => extract(false),
+  },
+  {
+    id: 'refactor.extractFunction',
+    title: 'Extract Function…',
+    category: 'Refactor',
+    handler: () => extract(true),
+  },
+  { id: 'refactor.inline', title: 'Inline', category: 'Refactor', handler: () => inline(true) },
+  {
+    id: 'refactor.moveToSource',
+    title: 'Move Definition to Source',
+    category: 'Refactor',
+    handler: () => moveDefinition('source'),
+  },
+  {
+    id: 'refactor.moveToHeader',
+    title: 'Move Definition to Header',
+    category: 'Refactor',
+    handler: () => moveDefinition('header'),
+  },
+  { id: 'refactor.moveToFile', title: 'Move to File…', category: 'Refactor', handler: () => moveToFile() },
+  {
+    id: 'refactor.moveToNamespace',
+    title: 'Move to Namespace…',
+    category: 'Refactor',
+    handler: () => moveToNamespace(),
+  },
+  {
+    id: 'refactor.createMatching',
+    title: 'Create Matching Header/Source',
+    category: 'Refactor',
+    handler: () => createMatching(),
+  },
+  {
+    id: 'refactor.inlineHere',
+    title: 'Inline Here Only',
+    category: 'Refactor',
+    handler: () => inline(false),
+  },
+  {
+    id: 'refactor.undo',
+    title: 'Undo Refactoring',
+    category: 'Refactor',
+    handler: async () => {
+      await undoRefactoring(false);
+    },
+  },
+  {
+    id: 'refactor.redo',
+    title: 'Redo Refactoring',
+    category: 'Refactor',
+    handler: async () => {
+      await undoRefactoring(true);
+    },
+  },
+  {
+    id: 'refactor.showPreview',
+    title: 'Show Refactoring Preview',
+    category: 'Refactor',
+    handler: () => layoutActions.reveal(PREVIEW_PANEL),
+  },
+  { id: 'refactor.applyPreview', title: 'Apply Refactoring', category: 'Refactor', handler: applyPreview },
+  { id: 'refactor.cancelPreview', title: 'Cancel Refactoring', category: 'Refactor', handler: cancelPreview },
+  {
+    id: 'refactor.restartEngine',
+    title: 'Restart Refactoring Engine',
+    category: 'Refactor',
+    handler: async () => {
+      const s = await refactorApi.engineStatus();
+      if (!s.installed) {
+        notify({
+          message: 'The refactoring engine is not installed',
+          detail: 'clangd refactorings still work; they are not parsed before applying.',
+          severity: 'info',
+          source: 'Refactoring',
+        });
+        return;
+      }
+      await refactorApi.engineRestart();
+      notify({ message: 'The refactoring engine will restart with the next refactoring', severity: 'info' });
+    },
+  },
+];
+
+/** Light bulb, Ctrl+., context menu, F2 and Ctrl+Z in the editor. */
+export async function initRefactorEditor(): Promise<void> {
+  const m = await loadMonaco();
+  m.editor.registerCommand(RUN_ACTION, (_accessor, path: string, action: LspCodeAction) => {
+    const doc = activeDoc();
+    if (!doc || doc.path !== path) return;
+    void runCodeAction(doc, action).catch(fail);
+  });
+  m.languages.registerCodeActionProvider('*', {
+    provideCodeActions: async (model, range, _context, token) => {
+      const doc = docForModel(model);
+      if (!doc) return { actions: [], dispose: () => {} };
+      const actions = await codeActionsAt(doc, lspRange(range)).catch(() => []);
+      if (token.isCancellationRequested) return { actions: [], dispose: () => {} };
+      return {
+        actions: actions.map((a) => ({
+          title: a.title,
+          kind: a.kind ?? 'refactor',
+          isPreferred: a.isPreferred,
+          command: { id: RUN_ACTION, title: a.title, arguments: [doc.path, a] },
+        })),
+        dispose: () => {},
+      };
+    },
+  });
+  onEditorCreated((ed) => {
+    ed.addCommand(m.KeyMod.CtrlCmd | m.KeyCode.KeyZ, () => void smartUndo(ed), 'editorTextFocus && !editorReadonly');
+    ed.addCommand(m.KeyCode.F2, () => void run('refactor.renameInline'), 'editorTextFocus');
+    ed.addCommand(m.KeyMod.Alt | m.KeyCode.Delete, () => void run('refactor.safeDelete'), 'editorTextFocus');
+    ed.addCommand(
+      m.KeyMod.CtrlCmd | m.KeyMod.Alt | m.KeyCode.KeyV,
+      () => void run('refactor.extractVariable'),
+      'editorTextFocus && editorHasSelection',
+    );
+    ed.addAction({
+      id: 'opcode.refactor.menu',
+      label: 'Refactor…',
+      keybindings: [],
+      contextMenuGroupId: '1_modification',
+      contextMenuOrder: 0,
+      run: () => void run('refactor.quickActions'),
+    });
+    ed.addAction({
+      id: 'opcode.refactor.rename',
+      label: 'Rename Symbol…',
+      contextMenuGroupId: '1_modification',
+      contextMenuOrder: 1,
+      run: () => void run('refactor.renameInline'),
+    });
+  });
+}

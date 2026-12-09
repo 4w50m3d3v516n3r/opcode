@@ -1,0 +1,11 @@
+{
+  "refactoring": "engine.extractVariable",
+  "file": "main.c",
+  "select": "s.count",
+  "newName": "c",
+  "standards": ["c11"],
+  "expectError": "used as an object",
+  "apply": false,
+  "clangd": 22,
+  "note": "Negative: in C a modified member would become a copy."
+}

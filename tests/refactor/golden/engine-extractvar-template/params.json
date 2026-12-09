@@ -1,0 +1,10 @@
+{
+  "refactoring": "engine.extractVariable",
+  "file": "main.cpp",
+  "select": "x + x",
+  "newName": "sum",
+  "expectWarnings": ["template"],
+  "standards": ["c++17"],
+  "clangd": 22,
+  "note": "In a template the type is dependent: a forwarding reference, with a warning."
+}

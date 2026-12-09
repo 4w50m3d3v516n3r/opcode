@@ -1,0 +1,9 @@
+{
+  "refactoring": "engine.inline",
+  "file": "main.cpp",
+  "cursor": "IntPtr p",
+  "expectError": "pointer",
+  "standards": ["c++17"],
+  "clangd": 22,
+  "note": "Negative: a pointer typedef; 'const IntPtr' is not 'const int *'."
+}

@@ -1,0 +1,10 @@
+{
+  "refactoring": "engine.delete",
+  "file": "main.cpp",
+  "cursor": "registered =",
+  "expectBlockers": ["undeletable"],
+  "apply": false,
+  "standards": ["c++17"],
+  "clangd": 22,
+  "note": "Negative: a variable whose initializer has side effects is not deleted."
+}

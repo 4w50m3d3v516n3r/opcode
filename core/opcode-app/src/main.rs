@@ -9,6 +9,7 @@ mod mcp;
 mod packages;
 mod plugin_admin;
 mod plugin_scheme;
+mod refactor;
 mod state;
 mod terminal;
 mod toolchains;
@@ -238,6 +239,7 @@ fn main() {
             app.manage(claude::Claude::default());
             app.manage(mcp::Mcp::default());
             app.manage(updates::Updates::default());
+            app.manage(refactor::Refactor::default());
 
             // Safety net: never leave the user with an invisible window if
             // the UI fails before it reports ready.
@@ -296,6 +298,29 @@ fn main() {
             build::templates_list,
             build::templates_missing_packages,
             build::templates_create,
+            refactor::refactor_plan,
+            refactor::refactor_select,
+            refactor::refactor_check,
+            refactor::refactor_rename,
+            refactor::refactor_delete,
+            refactor::refactor_extract_variable,
+            refactor::refactor_extract_function,
+            refactor::refactor_inline,
+            refactor::refactor_move_definition,
+            refactor::refactor_create_matching,
+            refactor::refactor_move_to_file,
+            refactor::refactor_move_to_namespace,
+            refactor::refactor_rename_file,
+            refactor::refactor_git_uncommitted,
+            refactor::refactor_git_checkpoint,
+            refactor::refactor_stale,
+            refactor::refactor_discard,
+            refactor::refactor_apply,
+            refactor::refactor_undo,
+            refactor::refactor_redo,
+            refactor::refactor_history,
+            refactor::refactor_engine_status,
+            refactor::refactor_engine_restart,
             debug::debug_start,
             debug::debug_request,
             debug::debug_stop,

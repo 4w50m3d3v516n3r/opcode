@@ -1,0 +1,12 @@
+{
+  "refactoring": "engine.rename",
+  "file": "main.cpp",
+  "cursor": "width = 3",
+  "newName": "height",
+  "expectWarnings": ["newError"],
+  "expectBlockers": ["clash"],
+  "apply": false,
+  "standards": ["c++17"],
+  "clangd": 22,
+  "note": "Negative: the new name is already declared in the scope: blocked."
+}

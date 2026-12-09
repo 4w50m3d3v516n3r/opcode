@@ -1,0 +1,9 @@
+{
+  "refactoring": "engine.rename",
+  "file": "point.h",
+  "cursor": "x;",
+  "newName": "col",
+  "standards": ["c11"],
+  "clangd": 22,
+  "note": "C: a struct field, including a designated initializer."
+}

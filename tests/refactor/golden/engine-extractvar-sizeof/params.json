@@ -1,0 +1,12 @@
+{
+  "refactoring": "engine.extractVariable",
+  "file": "main.cpp",
+  "select": "make()",
+  "newName": "v",
+  "expectError": "not evaluated",
+  "apply": false,
+  "standards": ["c++17"],
+  "clangd": 22,
+  "nth": 2,
+  "note": "Negative: the operand of sizeof is not evaluated."
+}

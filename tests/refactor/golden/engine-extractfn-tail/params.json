@@ -1,0 +1,10 @@
+{
+  "refactoring": "engine.extractFunction",
+  "file": "main.cpp",
+  "newName": "finish",
+  "select": "int y = x * 2;\n  return y + 1;",
+  "standards": ["c++17"],
+  "clangd": 22,
+  "note": "The selection ends the function: the call is returned. No round trip: Inline function takes a single return statement or a void body, so it cannot take this function back.",
+  "roundTrip": false
+}

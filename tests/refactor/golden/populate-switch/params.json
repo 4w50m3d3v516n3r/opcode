@@ -1,0 +1,7 @@
+{
+  "refactoring": "PopulateSwitch",
+  "file": "main.cpp",
+  "cursor": "switch",
+  "standards": ["c++17", "c++20"],
+  "clangd": 22
+}

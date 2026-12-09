@@ -1,0 +1,7 @@
+{
+  "refactoring": "RemoveUsingNamespace",
+  "file": "main.cpp",
+  "cursor": "namespace std",
+  "standards": ["c++17", "c++20"],
+  "clangd": 22
+}

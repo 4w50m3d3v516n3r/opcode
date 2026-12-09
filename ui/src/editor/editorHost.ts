@@ -155,6 +155,8 @@ function revealIn(ed: Monaco.editor.IStandaloneCodeEditor, line: number, column 
   const range = { startLineNumber: line, startColumn: column, endLineNumber: line, endColumn: endColumn ?? column };
   ed.setSelection(range);
   ed.revealRangeInCenterIfOutsideViewport(range);
+  // Going to a place means working there (also when the file was active).
+  ed.focus();
 }
 
 /** Select a range once the document's editor is attached (or now, if it is). */

@@ -1,0 +1,10 @@
+{
+  "refactoring": "engine.moveToSource",
+  "file": "util.h",
+  "newPath": "util.cpp",
+  "cursor": "twice(int",
+  "standards": ["c++17"],
+  "clangd": 22,
+  "note": "A free inline function: the source is created and includes the header; inline and the default argument stay behind. No round trip: moving back leaves the created source.",
+  "roundTrip": false
+}

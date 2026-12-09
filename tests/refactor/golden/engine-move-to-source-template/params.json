@@ -1,0 +1,10 @@
+{
+  "refactoring": "engine.moveToSource",
+  "file": "util.h",
+  "newPath": "util.cpp",
+  "cursor": "twice(T",
+  "expectError": "templates",
+  "standards": ["c++17"],
+  "clangd": 22,
+  "note": "Negative: a template must stay in the header."
+}

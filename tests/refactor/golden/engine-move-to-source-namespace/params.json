@@ -1,0 +1,9 @@
+{
+  "refactoring": "engine.moveToSource",
+  "file": "box.h",
+  "newPath": "box.cpp",
+  "cursor": "count() const",
+  "standards": ["c++17"],
+  "clangd": 22,
+  "note": "A member of a class in a namespace whose return type is declared in the class: both are qualified."
+}

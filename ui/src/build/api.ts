@@ -3,7 +3,7 @@ import { invoke } from '@tauri-apps/api/core';
 import { listen, type UnlistenFn } from '@tauri-apps/api/event';
 
 export type ProjectKind = 'cmake' | 'makefile' | 'none';
-export type BuildAction = 'configure' | 'build' | 'rebuild' | 'clean' | 'buildFile';
+export type BuildAction = 'configure' | 'build' | 'rebuild' | 'clean' | 'buildFile' | 'test';
 export type ViewKind = 'asmIntel' | 'asmAtt' | 'preprocessed';
 
 export interface RunProfile {
@@ -67,6 +67,8 @@ export interface BuildSummary {
   compileCommandsChanged: boolean;
   /** Build request → first tool process started, ms (perf budget < 50 ms). */
   triggerToSpawnMs: number | null;
+  /** `test`: the ctest results (null: no ctest step ran). */
+  tests?: { total: number; failed: string[] } | null;
 }
 
 export interface LineEvent {

@@ -1,0 +1,8 @@
+{
+  "refactoring": "engine.createMatching",
+  "file": "stack.c",
+  "newPath": "stack.h",
+  "standards": ["c11"],
+  "clangd": 22,
+  "note": "C: a header for a source declares its two functions; the source includes it first."
+}

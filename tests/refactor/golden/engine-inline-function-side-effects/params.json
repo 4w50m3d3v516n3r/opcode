@@ -1,0 +1,9 @@
+{
+  "refactoring": "engine.inline",
+  "file": "main.cpp",
+  "cursor": "square(next",
+  "expectError": "side effects",
+  "standards": ["c++17"],
+  "clangd": 22,
+  "note": "Negative: an argument with side effects would run twice in the expression."
+}

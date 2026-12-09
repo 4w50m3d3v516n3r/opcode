@@ -2,6 +2,51 @@
 
 ## Unreleased
 
+**Added**
+
+- Refactoring with a preview (refactoring spec, milestone R0):
+  - **Starting one:** Edit > Refactor (Ctrl+Shift+R), the light bulb
+    (Ctrl+.), the editor's context menu, and Rename Symbol (F2) list clangd's
+    refactorings and fixes.
+  - **The preview** shows every change per file, with checkboxes, a
+    side-by-side diff, warnings, blockers and a confidence badge.
+  - **Apply and undo:** applying changes all files in one step, and one
+    undo reverts it everywhere.
+  - **Guards:** files outside the folder, toolchain headers, build output
+    and vendor folders are never changed.
+- The refactoring engine's own refactorings (milestone R1), under
+  Edit > Refactor. They check every configuration of the project and refuse
+  with the reason when a change would not be safe (macros, dependent names
+  in templates, name clashes, inactive `#ifdef` branches):
+  - **Rename Symbol** (F2) in place: Enter applies a Safe rename,
+    Shift+Enter opens the preview.
+  - **Rename or Move File…**: `#include`s and CMake lists follow.
+  - **Safe Delete** (Alt+Delete), **Extract Variable…** (Ctrl+Alt+V),
+    **Extract Function…** (Ctrl+R Ctrl+M) and **Inline** (Ctrl+R Ctrl+I)
+    for local variables, type aliases and free functions.
+  - **Move Definition to Source / to Header**, **Move to File…**, **Move
+    to Namespace…** and **Create Matching Header/Source**. New sources are
+    added to the CMake list next to them.
+- After applying, a rename, an extract function or a move builds the
+  project and offers **Roll back** when it adds an error or breaks a test.
+  Before changing five files or more in a git working tree with uncommitted
+  changes, Opcode offers a stash entry or a WIP commit.
+- `opcode-refactord`, the refactoring engine, parses a refactoring's result
+  before it is applied. Errors the refactoring would add are shown as
+  warnings in the preview. The engine restarts with backoff after a crash.
+  It ships with its LLVM libraries, which makes the installer about 49 MB.
+
+**Fixed**
+
+- A language server that sent an unreadable message stayed running with its
+  requests left waiting forever. It is now stopped, so it restarts like
+  after a crash.
+
+**Changed**
+
+- Rename (F2) now opens the Refactoring Preview instead of changing the
+  files at once.
+
 ## 0.2.2
 
 **Fixed**
@@ -94,7 +139,7 @@
   explains every view in detail.
 - German user guide: `docs/USER_GUIDE.de.md`.
 - `tests/e2e/screenshots.mjs` retakes the screenshots (`node
-  tests/e2e/screenshots.mjs [name ...]`), driving the release app like the
+tests/e2e/screenshots.mjs [name ...]`), driving the release app like the
   E2E suite; `OPCODE_SHOTS_REAL_CLAUDE=1` uses the real Claude Code for the
   Claude shot.
 

@@ -1,0 +1,7 @@
+{
+  "refactoring": "MemberwiseConstructor",
+  "file": "main.cpp",
+  "cursor": "Point {",
+  "standards": ["c++17", "c++20"],
+  "clangd": 22
+}

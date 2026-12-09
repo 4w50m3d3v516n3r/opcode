@@ -1,0 +1,12 @@
+{
+  "refactoring": "engine.rename",
+  "file": "main.cpp",
+  "cursor": "get_width()",
+  "newName": "width",
+  "expectWarnings": ["newError"],
+  "expectBlockers": ["clash", "macro"],
+  "apply": false,
+  "standards": ["c++17"],
+  "clangd": 22,
+  "note": "Negative: a name built by token pasting cannot be renamed: blocked, and the check shows the call would no longer resolve."
+}

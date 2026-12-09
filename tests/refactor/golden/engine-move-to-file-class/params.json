@@ -1,0 +1,9 @@
+{
+  "refactoring": "engine.moveToFile",
+  "file": "shapes.h",
+  "newPath": "rect.h",
+  "cursor": "struct Rect",
+  "standards": ["c++17"],
+  "clangd": 22,
+  "note": "A class to a new header: shapes.h only names it by reference, so it declares it forward; Rect::area moves to a new rect.cpp; shapes.cpp and main.cpp include rect.h."
+}

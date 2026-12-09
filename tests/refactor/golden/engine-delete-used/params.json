@@ -1,0 +1,10 @@
+{
+  "refactoring": "engine.delete",
+  "file": "util.h",
+  "cursor": "twice(int",
+  "expectBlockers": ["used"],
+  "apply": false,
+  "standards": ["c++17"],
+  "clangd": 22,
+  "note": "Negative: a function used in another file is not deleted; the uses are listed."
+}

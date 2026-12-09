@@ -1,0 +1,10 @@
+{
+  "refactoring": "engine.delete",
+  "file": "main.cpp",
+  "cursor": "Blue",
+  "expectBlockers": ["undeletable"],
+  "apply": false,
+  "standards": ["c++17"],
+  "clangd": 22,
+  "note": "Negative: an enumerator is not deleted (the values after it would change)."
+}
