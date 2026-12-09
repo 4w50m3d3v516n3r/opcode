@@ -27,31 +27,6 @@ std::string usrOf(const clang::Decl *d) {
   return buf.str().str();
 }
 
-/// A place in a file: its key and the [begin, end) of a node there.
-struct Span {
-  std::string file;
-  unsigned begin = 0, end = 0;
-};
-
-/// Where a node is written (not in a macro), in any file of the unit.
-template <typename Node> std::optional<Span> spanOf(const Node *n, const clang::ASTContext &ctx) {
-  const clang::SourceManager &sm = ctx.getSourceManager();
-  clang::SourceRange r = n->getSourceRange();
-  if (r.isInvalid() || r.getBegin().isMacroID() || r.getEnd().isMacroID())
-    return std::nullopt;
-  clang::SourceLocation end = clang::Lexer::getLocForEndOfToken(r.getEnd(), 0, sm, ctx.getLangOpts());
-  auto b = sm.getDecomposedLoc(r.getBegin());
-  auto e = sm.getDecomposedLoc(end);
-  if (b.first != e.first || e.second < b.second)
-    return std::nullopt;
-  auto entry = sm.getFileEntryRefForID(b.first);
-  if (!entry)
-    return std::nullopt;
-  llvm::SmallString<256> path(entry->getName());
-  sm.getFileManager().makeAbsolutePath(path);
-  return Span{fileKey(path), b.second, e.second};
-}
-
 /// How a name in inlined text is checked: a function-local variable by its
 /// declaration's offset in the main file ("@123"), anything else by USR.
 std::string nameKey(const clang::ASTContext &ctx, const clang::ValueDecl *d,

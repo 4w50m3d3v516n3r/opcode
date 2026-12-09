@@ -178,6 +178,31 @@ llvm::Expected<std::vector<Task>> tasksFor(Engine &engine, const llvm::json::Obj
 llvm::json::Object note(const std::string &code, const std::string &severity, const std::string &message,
                         const std::string &path = {});
 
+/// A place in a file: its key and the [begin, end) of a node there.
+struct Span {
+  std::string file;
+  unsigned begin = 0, end = 0;
+};
+
+/// Where a node is written (not in a macro), in any file of the unit.
+template <typename Node> std::optional<Span> spanOf(const Node *n, const clang::ASTContext &ctx) {
+  const clang::SourceManager &sm = ctx.getSourceManager();
+  clang::SourceRange r = n->getSourceRange();
+  if (r.isInvalid() || r.getBegin().isMacroID() || r.getEnd().isMacroID())
+    return std::nullopt;
+  clang::SourceLocation end = clang::Lexer::getLocForEndOfToken(r.getEnd(), 0, sm, ctx.getLangOpts());
+  auto b = sm.getDecomposedLoc(r.getBegin());
+  auto e = sm.getDecomposedLoc(end);
+  if (b.first != e.first || e.second < b.second)
+    return std::nullopt;
+  auto entry = sm.getFileEntryRefForID(b.first);
+  if (!entry)
+    return std::nullopt;
+  llvm::SmallString<256> path(entry->getName());
+  sm.getFileManager().makeAbsolutePath(path);
+  return Span{fileKey(path), b.second, e.second};
+}
+
 /// How tightly an expression as written binds (higher is tighter; 16 is a
 /// primary or postfix expression, 17 a parenthesized one).
 int precedence(const clang::Expr *e);
