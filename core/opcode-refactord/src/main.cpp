@@ -28,7 +28,7 @@ namespace json = llvm::json;
 using opcode::Channel;
 
 struct Request {
-  json::Value id;
+  json::Value id = nullptr;
   std::string method;
   json::Object params;
 };
@@ -125,6 +125,11 @@ private:
     if (r.method == "compileDatabases/load")
       return ch_.reply(r.id, engine_.loadDatabases(r.params));
     if (r.method == "document/check") {
+#ifdef OPCODE_REFACTORD_TESTING
+      // Lets end-to-end tests kill the engine while a check runs.
+      if (const char *delay = std::getenv("OPCODE_REFACTORD_CHECK_DELAY_MS"))
+        std::this_thread::sleep_for(std::chrono::milliseconds(std::atoi(delay)));
+#endif
       auto result = engine_.check(r.params, current_cancelled_);
       if (!result)
         return ch_.error(r.id, current_cancelled_ ? opcode::kRequestCancelled : opcode::kInvalidParams,

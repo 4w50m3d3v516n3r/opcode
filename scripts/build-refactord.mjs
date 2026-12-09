@@ -1,8 +1,13 @@
 // Builds opcode-refactord (ADR-015, ADR-016) with the MSYS2 UCRT64 GCC
 // against MSYS2's clang/llvm packages, and deploys it to target/refactord
-// with the DLLs it needs and Clang's builtin headers.
+// with the DLLs it needs and Clang's builtin headers. npm run build ships that
+// folder in the installer (tauri.refactord.conf.json).
 //
 //   npm run build:refactord [-- --testing]
+//
+// --testing builds the variant with debug/sleep, debug/crash and
+// OPCODE_REFACTORD_CHECK_DELAY_MS for the tests, into target/refactord-testing,
+// so it never reaches an installer.
 //
 // OPCODE_MSYS2_ROOT overrides C:\msys64.
 import { execFileSync } from 'node:child_process';
@@ -15,9 +20,10 @@ const msys = process.env.OPCODE_MSYS2_ROOT ?? 'C:/msys64';
 const prefix = join(msys, 'ucrt64');
 const bin = join(prefix, 'bin');
 const source = join(repo, 'core', 'opcode-refactord');
-const build = join(repo, 'target', 'refactord-build');
-const out = join(repo, 'target', 'refactord');
 const testing = process.argv.includes('--testing');
+const suffix = testing ? '-testing' : '';
+const build = join(repo, 'target', `refactord-build${suffix}`);
+const out = join(repo, 'target', `refactord${suffix}`);
 const major = readFileSync(join(source, 'llvm-version.txt'), 'utf8').trim();
 
 const need = [

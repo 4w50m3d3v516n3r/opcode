@@ -30,8 +30,10 @@ add_executable(opcode-refactord
   src/engine.cpp
 )
 target_include_directories(opcode-refactord PRIVATE ${LLVM_INCLUDE_DIRS} ${CLANG_INCLUDE_DIRS})
-target_compile_definitions(opcode-refactord PRIVATE ${LLVM_DEFINITIONS}
-  OPCODE_LLVM_VERSION="${LLVM_PACKAGE_VERSION}")
+# LLVM_DEFINITIONS is one string of -D flags.
+separate_arguments(OPCODE_LLVM_DEFINITIONS NATIVE_COMMAND "${LLVM_DEFINITIONS}")
+target_compile_options(opcode-refactord PRIVATE ${OPCODE_LLVM_DEFINITIONS})
+target_compile_definitions(opcode-refactord PRIVATE OPCODE_LLVM_VERSION="${LLVM_PACKAGE_VERSION}")
 # The shared libraries MSYS2 ships (libclang-cpp.dll, libLLVM-<major>.dll).
 target_link_libraries(opcode-refactord PRIVATE clang-cpp LLVM)
 if(OPCODE_REFACTORD_TESTING)

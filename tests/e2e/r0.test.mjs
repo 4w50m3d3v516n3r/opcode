@@ -3,10 +3,10 @@
 // files; vendor files are blocked; the refactoring engine survives being
 // killed while it checks a plan.
 //
-// The engine is the protocol-compatible stand-in (core/opcode-refactor/fake)
-// unless OPCODE_REFACTORD names a real opcode-refactord.exe. Needs clangd and
-// GCC in C:\msys64\ucrt64, and the release build of the stand-in
-// (cargo build --release -p opcode-refactor --bin refactord-fake).
+// The engine is OPCODE_REFACTORD, else the real opcode-refactord.exe when it
+// is built (npm run build:refactord -- --testing), else the
+// protocol-compatible stand-in (cargo build --release -p opcode-refactor
+// --bin refactord-fake). Needs clangd and GCC in C:\msys64\ucrt64.
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -19,7 +19,9 @@ const repo = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const BIN = 'C:/msys64/ucrt64/bin';
 const CLANGD = existsSync(`${BIN}/clangd.exe`);
 const FAKE = join(repo, 'target/release/refactord-fake.exe');
-const ENGINE = process.env.OPCODE_REFACTORD ?? FAKE;
+const REAL = join(repo, 'target/refactord-testing/opcode-refactord.exe');
+const ENGINE = process.env.OPCODE_REFACTORD ?? (existsSync(REAL) ? REAL : FAKE);
+const REAL_ENGINE = !/refactord-fake/.test(ENGINE);
 
 const FILES = {
   'src/main.cpp': `#include <cstdio>
@@ -60,6 +62,18 @@ int area(const Rect &r);
 
 int area(const Rect &r) { return r.w * r.h; }
 `,
+  'src/geo.cpp': `namespace geo {
+struct Point {
+  int x, y;
+};
+Point origin() { return {1, 2}; }
+} // namespace geo
+
+int sum() {
+  auto p = geo::origin();
+  return p.x + p.y;
+}
+`,
   'third_party/vendor.h': `#pragma once
 
 inline int vendor_value() { return 1; }
@@ -99,14 +113,14 @@ describe('R0 refactoring foundation', {
 
   before(async () => {
     process.env.OPCODE_REFACTORD = ENGINE;
-    process.env.FAKE_CHECK_DELAY_MS = '1500';
+    process.env.OPCODE_REFACTORD_CHECK_DELAY_MS = '1500';
     app = await launch((home) => {
       ws = join(home, 'ws');
       for (const [rel, text] of Object.entries(FILES)) {
         mkdirSync(dirname(join(ws, rel)), { recursive: true });
         writeFileSync(join(ws, rel), text);
       }
-      const db = ['main.cpp', 'counter.cpp', 'shape.cpp'].map((f) => ({
+      const db = ['main.cpp', 'counter.cpp', 'shape.cpp', 'geo.cpp'].map((f) => ({
         directory: join(ws, 'src'),
         file: join(ws, 'src', f),
         arguments: [`${BIN}/g++.exe`, '-std=c++17', '-c', f],
@@ -285,6 +299,19 @@ describe('R0 refactoring foundation', {
     assert.equal(s.applyDisabled, true);
     await d.run('refactor.cancelPreview');
     assert.equal(readFileSync(join(ws, 'third_party/vendor.h'), 'utf8'), FILES['third_party/vendor.h']);
+  });
+
+  it('reports the error a refactoring would add before it is applied (real engine)', {
+    skip: !REAL_ENGINE && 'needs opcode-refactord',
+  }, async () => {
+    // clangd 22 writes `Point` for `geo::Point` (golden case expand-auto-namespaced).
+    await open('src/geo.cpp', 'auto p', 1);
+    await choose('Replace with deduced type');
+    await waitChecked(/newError: .*Point/);
+    const s = await previewState();
+    assert.equal(s.confidence, 'needsReview', JSON.stringify(s));
+    await d.run('refactor.cancelPreview');
+    assert.equal(readFileSync(join(ws, 'src/geo.cpp'), 'utf8'), FILES['src/geo.cpp']);
   });
 
   it('survives the refactoring engine being killed while it checks a plan', async () => {

@@ -123,13 +123,14 @@ public:
     info.FormatDiagnostic(message);
     json::Object d{
         {"severity", level >= clang::DiagnosticsEngine::Error ? "error" : "warning"},
-        {"message", message.str()},
+        // json::Value keeps a StringRef without copying: own the text.
+        {"message", std::string(message.str())},
     };
     if (info.hasSourceManager() && info.getLocation().isValid()) {
       const clang::SourceManager &sm = info.getSourceManager();
       clang::PresumedLoc p = sm.getPresumedLoc(sm.getFileLoc(info.getLocation()));
       if (p.isValid()) {
-        d["path"] = p.getFilename();
+        d["path"] = std::string(p.getFilename());
         d["line"] = p.getLine();
         d["column"] = p.getColumn();
       }

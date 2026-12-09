@@ -73,10 +73,15 @@ jobs:
     # Refactoring golden tests (docs/specs/REFACTORING_SPEC.md §9): clangd
     # produces each refactoring, opcode-refactor applies/undoes/redoes it,
     # GCC checks that input and expected compile and behave alike.
-    name: Refactoring golden tests (clangd + GCC)
+    # Then opcode-refactord is built against MSYS2's LLVM (the major version in
+    # core/opcode-refactord/llvm-version.txt) and tested: overlays, compile
+    # databases, GCC headers, kill/cancel/crash recovery.
+    name: Refactoring golden tests and engine (clangd + GCC + LLVM)
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
       - uses: msys2/setup-msys2@v2
         id: msys2
         with:
@@ -84,7 +89,11 @@ jobs:
           update: false
           install: >-
             mingw-w64-ucrt-x86_64-gcc
+            mingw-w64-ucrt-x86_64-clang
             mingw-w64-ucrt-x86_64-clang-tools-extra
+            mingw-w64-ucrt-x86_64-llvm
+            mingw-w64-ucrt-x86_64-cmake
+            mingw-w64-ucrt-x86_64-ninja
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
         with: { key: golden }
@@ -95,6 +104,15 @@ jobs:
           $env:OPCODE_GOLDEN_REQUIRED = "1"
           & "$env:OPCODE_MSYS2_BIN\clangd.exe" --version
           cargo test -p opcode-refactor --test golden -- --nocapture
+      - name: Build and test opcode-refactord
+        shell: pwsh
+        run: |
+          $env:OPCODE_MSYS2_ROOT = "${{ steps.msys2.outputs.msys2-location }}"
+          $env:OPCODE_MSYS2_BIN = "$env:OPCODE_MSYS2_ROOT\ucrt64\bin"
+          $env:OPCODE_REFACTORD_REQUIRED = "1"
+          node scripts/build-refactord.mjs --testing
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          cargo test -p opcode-refactor --test refactord -- --nocapture
 
   build-e2e-perf:
     name: Build, E2E & startup benchmark
