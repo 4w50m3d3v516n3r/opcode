@@ -134,3 +134,56 @@
   flex: 1;
   min-width: 0;
 }
+
+.rf-options {
+  display: flex;
+  gap: 16px;
+  padding: 4px 12px 6px;
+  font-size: 12px;
+  color: var(--op-text-muted);
+}
+
+.rf-option {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  cursor: pointer;
+}
+
+.rf-flag {
+  margin-left: 6px;
+  color: var(--op-diag-warning);
+}
+
+.rf-inline-rename {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 4px;
+  min-width: 220px;
+  background: var(--op-surface-2);
+  border: 1px solid var(--op-accent);
+  border-radius: 4px;
+  box-shadow: 0 2px 8px rgb(0 0 0 / 35%);
+  font-size: 12px;
+}
+
+.rf-inline-rename.invalid {
+  border-color: var(--op-diag-error);
+}
+
+.rf-inline-input {
+  font: inherit;
+  font-family: var(--op-font-code);
+  padding: 2px 4px;
+}
+
+.rf-inline-count,
+.rf-inline-hint {
+  color: var(--op-text-muted);
+}
+
+.monaco-editor .rf-rename-occurrence {
+  background: var(--op-accent-muted);
+  outline: 1px solid var(--op-accent);
+}

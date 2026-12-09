@@ -9,8 +9,16 @@ import { formatKey } from '../core/keybindings.ts';
 import { languageForPath, loadMonaco } from '../editor/monaco.ts';
 import { keyFor } from '../workbench/keys.ts';
 import { basename, relativePath } from '../workspace/workspace.ts';
-import type { Confidence, FileChange, Note, RefactorPlan } from './api.ts';
-import { applyPreview, cancelPreview, preview, setSelected, showFile } from './refactor.ts';
+import type { Confidence, FileChange, Note, RefactorPlan, RenameOptions } from './api.ts';
+import {
+  applyPreview,
+  cancelPreview,
+  lastRenameOptions,
+  preview,
+  rerunRename,
+  setSelected,
+  showFile,
+} from './refactor.ts';
 
 const CONFIDENCE: Record<Confidence, string> = {
   safe: 'Safe',
@@ -88,7 +96,7 @@ function FileRow(props: { plan: RefactorPlan; file: FileChange }): JSX.Element {
           </Show>
         </button>
       </div>
-      <Show when={props.file.edits.length > 1}>
+      <Show when={props.file.edits.length > 1 || props.file.edits.some((e) => e.label)}>
         <ul class="rf-edits">
           <For each={props.file.edits}>
             {(e) => (
@@ -101,6 +109,7 @@ function FileRow(props: { plan: RefactorPlan; file: FileChange }): JSX.Element {
                 />
                 <button type="button" onClick={() => showFile(props.file.path, e.range.start.line + 1)}>
                   <span class="rf-line">Line {e.range.start.line + 1}</span> {snippet(e.newText)}
+                  <Show when={e.label}>{(l) => <span class="pill rf-flag">{l()}</span>}</Show>
                 </button>
               </li>
             )}
@@ -167,6 +176,30 @@ function Diff(): JSX.Element {
   return <div class="rf-diff" ref={host} />;
 }
 
+/** Options of an engine rename; changing one plans the rename again. */
+function RenameOptionsBar(): JSX.Element {
+  const opts = () => lastRenameOptions();
+  const box = (key: keyof RenameOptions, label: string, title: string) => (
+    <label class="rf-option" title={title}>
+      <input
+        type="checkbox"
+        data-option={key}
+        checked={opts()?.[key] ?? false}
+        disabled={preview.checking}
+        onChange={(e) => void rerunRename({ [key]: e.currentTarget.checked })}
+      />
+      {label}
+    </label>
+  );
+  return (
+    <div class="rf-options">
+      {box('overloads', 'Overloads', 'Also rename the other functions of this name in the same scope')}
+      {box('comments', 'Comments', 'Also rename the name in comments')}
+      {box('strings', 'Strings', 'Also rename the name in string literals')}
+    </div>
+  );
+}
+
 export function PreviewPanel(): JSX.Element {
   const key = (cmd: string) => {
     const k = keyFor(cmd);
@@ -213,6 +246,9 @@ export function PreviewPanel(): JSX.Element {
                 </button>
               </div>
             </div>
+            <Show when={plan().kind === 'rename' && plan().source === 'engine' && lastRenameOptions()}>
+              <RenameOptionsBar />
+            </Show>
             <Show when={plan().blockers.length || plan().warnings.length || preview.error}>
               <ul class="rf-notes">
                 <Show when={preview.error}>{(e) => <li class="rf-note rf-note-blocker">{e()}</li>}</Show>

@@ -15,6 +15,8 @@ export interface PlanEdit {
   id: number;
   range: LspRange;
   newText: string;
+  /** Why the edit is flagged (in a macro body, an inactive #if branch, …). */
+  label?: string;
 }
 
 export interface FileChange {
@@ -42,6 +44,22 @@ export interface RefactorPlan {
   verification: Level;
   checked: boolean;
   selected: number[] | null;
+  /** Flagged or comment edits: leaving them out does not make the plan partial. */
+  optional: number[];
+}
+
+export interface RenameOptions {
+  overloads: boolean;
+  comments: boolean;
+  strings: boolean;
+}
+
+export interface RenameRequest extends RenameOptions {
+  file: string;
+  position: { line: number; character: number };
+  newName: string;
+  /** Candidate files (clangd's references). */
+  files: string[];
 }
 
 export interface PlanRequest {
@@ -89,6 +107,8 @@ export const refactorApi = {
     invoke<RefactorPlan>('refactor_plan', { request, edit, buffers }),
   select: (id: number, selected: number[] | null) => invoke<RefactorPlan>('refactor_select', { id, selected }),
   check: (id: number, buffers: Buffer[]) => invoke<RefactorPlan>('refactor_check', { id, buffers }),
+  /** Rename through the engine; rejects with 'no-engine' when it is not installed. */
+  rename: (request: RenameRequest, buffers: Buffer[]) => invoke<RefactorPlan>('refactor_rename', { request, buffers }),
   stale: (id: number, buffers: Buffer[]) => invoke<string[]>('refactor_stale', { id, buffers }),
   discard: (id: number) => invoke<void>('refactor_discard', { id }),
   apply: (id: number, buffers: Buffer[]) => invoke<Applied>('refactor_apply', { id, buffers }),

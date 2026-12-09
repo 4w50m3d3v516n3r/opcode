@@ -181,7 +181,7 @@ export const MENUS: Menu[] = [
         label: 'Re&factor',
         items: () => [
           cmd('&Refactor…', 'refactor.quickActions', { enabled: hasDoc }),
-          cmd('Re&name Symbol…', 'refactor.rename', { enabled: hasDoc, key: 'f2' }),
+          cmd('Re&name Symbol…', 'refactor.renameInline', { enabled: hasDoc, key: 'f2' }),
           SEP,
           cmd('&Undo Refactoring', 'refactor.undo'),
           cmd('R&edo Refactoring', 'refactor.redo'),

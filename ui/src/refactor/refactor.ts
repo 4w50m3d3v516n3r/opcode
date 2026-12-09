@@ -6,13 +6,23 @@
 import type * as Monaco from 'monaco-editor/editor/editor.api.js';
 import { createStore } from 'solid-js/store';
 import { notify } from '../core/notifications.ts';
+import { startTask } from '../core/tasks.ts';
 import { allDocs, closeDocument, type Doc, getDoc, keyOf } from '../editor/documents.ts';
 import { activeDoc } from '../editor/editorHost.ts';
 import type { LspClient, LspRange } from '../lsp/client.ts';
 import { captureEdits, lspDiagnosticsFor, lspFileUri, pathFromUri, serversFor } from '../lsp/manager.ts';
 import { layoutActions } from '../workbench/layoutStore.ts';
 import { EDITOR_PREFIX, openFile } from '../workspace/workspace.ts';
-import { type Applied, type Buffer, type Note, type PlanRequest, type RefactorPlan, refactorApi } from './api.ts';
+import {
+  type Applied,
+  type Buffer,
+  type Note,
+  type PlanRequest,
+  type RefactorPlan,
+  type RenameOptions,
+  type RenameRequest,
+  refactorApi,
+} from './api.ts';
 
 export const PREVIEW_PANEL = 'refactor-preview';
 
@@ -77,20 +87,27 @@ export async function planAndPreview(request: PlanRequest, edit: unknown): Promi
   const defect = KNOWN_DEFECTS[request.kind];
   const warnings: Note[] = [...(request.warnings ?? [])];
   if (defect) warnings.push({ code: 'knownDefect', message: defect, path: null });
-  const old = preview.plan;
   origin = activeDoc()?.path ?? origin;
   const plan = await refactorApi.plan({ ...request, warnings }, edit, buffersFor(editPaths(edit)));
-  if (old) void refactorApi.discard(old.id).catch(() => {});
+  await showPlan(plan, true);
+}
+
+/** Show a plan in the preview; `check`: run the parse check (the engine's own
+ * plans come checked). */
+async function showPlan(plan: RefactorPlan, check: boolean): Promise<void> {
+  const old = preview.plan;
+  if (old && old.id !== plan.id) void refactorApi.discard(old.id).catch(() => {});
   const first = plan.files[0];
   setPreview({
     plan,
-    checking: true,
+    checking: check,
     applying: false,
     error: null,
     file: first?.path ?? null,
     line: first?.edits[0] ? first.edits[0].range.start.line + 1 : null,
   });
   layoutActions.reveal(PREVIEW_PANEL);
+  if (!check) return;
   try {
     const checked = await refactorApi.check(plan.id, buffersFor());
     if (preview.plan?.id === plan.id) setPreview('plan', checked);
@@ -108,6 +125,17 @@ export async function setSelected(ids: number[] | null): Promise<void> {
     setPreview('plan', await refactorApi.select(plan.id, ids));
   } catch (e) {
     setPreview('error', message(e));
+    return;
+  }
+  // The checked text changed: check it again.
+  setPreview('checking', true);
+  try {
+    const checked = await refactorApi.check(plan.id, buffersFor());
+    if (preview.plan?.id === plan.id) setPreview('plan', checked);
+  } catch {
+    // The plan keeps its previous result.
+  } finally {
+    if (preview.plan?.id === plan.id) setPreview('checking', false);
   }
 }
 
@@ -204,6 +232,46 @@ export async function applyPreview(): Promise<void> {
   } catch (e) {
     setPreview({ applying: false, error: message(e) });
   }
+}
+
+/** Apply a plan without the preview (inline rename of a Safe plan). */
+export async function applyPlan(plan: RefactorPlan): Promise<void> {
+  const paths = plan.files.map((f) => f.path);
+  const applied = await refactorApi.apply(plan.id, buffersFor(paths));
+  applyOutcome(applied, true);
+  const n = paths.length;
+  notify({
+    message: `${applied.title}: ${n} file${n === 1 ? '' : 's'} changed`,
+    detail: 'Ctrl+Z or Edit > Undo Refactoring reverts all of it.',
+    severity: 'info',
+    source: 'Refactoring',
+  });
+}
+
+/** Show a plan made elsewhere (inline rename) in the preview. */
+export function previewPlan(plan: RefactorPlan): Promise<void> {
+  return showPlan(plan, false);
+}
+
+/** Occurrences of the symbol at a position in its file (clangd's document
+ * highlights), and the files clangd knows it is used in. */
+export async function occurrencesAt(
+  doc: Doc,
+  line: number,
+  character: number,
+): Promise<{ ranges: LspRange[]; files: Map<string, number> }> {
+  const client = lspClient(doc, 'referencesProvider');
+  const params = { textDocument: { uri: lspFileUri(doc.path) }, position: { line, character } };
+  const [highlights, refs] = await Promise.all([
+    client?.request('textDocument/documentHighlight', params).catch(() => null),
+    client?.request('textDocument/references', { ...params, context: { includeDeclaration: true } }).catch(() => null),
+  ]);
+  const files = new Map<string, number>();
+  for (const r of (refs as { uri: string }[] | null) ?? []) {
+    const p = pathFromUri(r.uri);
+    files.set(keyOf(p), (files.get(keyOf(p)) ?? 0) + 1);
+  }
+  return { ranges: ((highlights as { range: LspRange }[] | null) ?? []).map((h) => h.range), files };
 }
 
 /** Undo (or redo) the last refactoring in every file it changed. */
@@ -322,8 +390,63 @@ export async function runCodeAction(doc: Doc, action: LspCodeAction): Promise<vo
 }
 
 /** Rename the symbol at a position through the preview. */
-export async function renameAt(doc: Doc, line: number, character: number, oldName: string, newName: string) {
+/** The last engine rename, so the preview can run it again with other options. */
+let lastRename: { request: RenameRequest; oldName: string } | null = null;
+
+export function lastRenameOptions(): RenameOptions | null {
+  return lastRename ? { ...lastRename.request } : null;
+}
+
+/** Rename through the engine (ADR-019): clangd's references are the
+ * candidate files; without the engine, clangd's own rename. Returns the plan
+ * (also shown in the preview unless `show` is false). */
+export async function renameAt(
+  doc: Doc,
+  line: number,
+  character: number,
+  oldName: string,
+  newName: string,
+  options: Partial<RenameOptions> = {},
+  show = true,
+): Promise<RefactorPlan | null> {
   const client = lspClient(doc, 'renameProvider');
+  const position = { line, character };
+  let files: string[] = [];
+  if (client) {
+    const refs = (await client
+      .request('textDocument/references', {
+        textDocument: { uri: lspFileUri(doc.path) },
+        position,
+        context: { includeDeclaration: true },
+      })
+      .catch(() => null)) as { uri: string }[] | null;
+    files = [...new Set((refs ?? []).map((r) => pathFromUri(r.uri)))];
+  }
+  const request: RenameRequest = {
+    file: doc.path,
+    position,
+    newName,
+    files,
+    overloads: options.overloads ?? false,
+    comments: options.comments ?? false,
+    strings: options.strings ?? false,
+  };
+  const task = startTask({ title: `Rename '${oldName}'`, message: `Checking ${files.length || 'the'} files…` });
+  try {
+    origin = activeDoc()?.path ?? origin;
+    const plan = await refactorApi.rename(request, buffersFor());
+    task.finish('done');
+    lastRename = { request, oldName };
+    if (show) await showPlan(plan, false);
+    return plan;
+  } catch (e) {
+    if (message(e) !== 'no-engine') {
+      task.finish('failed', message(e));
+      throw e;
+    }
+    task.finish('done');
+  }
+  lastRename = null;
   if (!client) throw new Error('No language server can rename symbols in this file.');
   const edit = await client.request('textDocument/rename', {
     textDocument: { uri: lspFileUri(doc.path) },
@@ -335,8 +458,25 @@ export async function renameAt(doc: Doc, line: number, character: number, oldNam
     { kind: 'rename', title: `Rename '${oldName}' to '${newName}'`, source: 'clangd', params: { oldName, newName } },
     edit,
   );
+  return preview.plan;
+}
+
+/** Run the last engine rename again with other options (preview toggles). */
+export async function rerunRename(options: Partial<RenameOptions>): Promise<void> {
+  if (!lastRename) return;
+  const { request, oldName } = lastRename;
+  const doc = getDoc(request.file);
+  if (!doc) return;
+  try {
+    await renameAt(doc, request.position.line, request.position.character, oldName, request.newName, {
+      ...request,
+      ...options,
+    });
+  } catch (e) {
+    setPreview('error', message(e));
+  }
 }
 
 export function canRename(doc: Doc): boolean {
-  return !!lspClient(doc, 'renameProvider');
+  return !!lspClient(doc, 'renameProvider') || /\.(c|cc|cpp|cxx|h|hh|hpp|hxx|inl)$/i.test(doc.path);
 }

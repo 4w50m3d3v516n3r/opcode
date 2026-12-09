@@ -14,6 +14,7 @@ import type { LspRange } from '../lsp/client.ts';
 import { layoutActions } from '../workbench/layoutStore.ts';
 import { showInputBox, showQuickPick } from '../workbench/palette.ts';
 import { refactorApi } from './api.ts';
+import { startInlineRename } from './inlineRename.ts';
 import {
   applyPreview,
   cancelPreview,
@@ -78,6 +79,23 @@ async function rename(): Promise<void> {
   }
 }
 
+/** F2: rename in place (refactoring spec §5). */
+async function inlineRename(): Promise<void> {
+  const h = here();
+  if (!h) return;
+  const pos = h.ed.getPosition();
+  const word = pos ? h.doc.model.getWordAtPosition(pos) : null;
+  if (!pos || !word) {
+    notify({ message: 'Place the cursor on a name to rename it', severity: 'info', source: 'Refactoring' });
+    return;
+  }
+  if (!canRename(h.doc)) {
+    notify({ message: 'No language server can rename symbols in this file', severity: 'info', source: 'Refactoring' });
+    return;
+  }
+  startInlineRename(await loadMonaco(), h.ed, h.doc, word, pos);
+}
+
 /** The Refactor menu: everything available at the cursor, ranked. */
 async function quickActions(): Promise<void> {
   const h = here();
@@ -118,6 +136,7 @@ async function quickActions(): Promise<void> {
 export const refactorCommands: UiCommand[] = [
   { id: 'refactor.quickActions', title: 'Refactor…', category: 'Refactor', handler: quickActions },
   { id: 'refactor.rename', title: 'Rename Symbol…', category: 'Refactor', handler: rename },
+  { id: 'refactor.renameInline', title: 'Rename Symbol in Place', category: 'Refactor', handler: inlineRename },
   {
     id: 'refactor.undo',
     title: 'Undo Refactoring',
@@ -190,7 +209,7 @@ export async function initRefactorEditor(): Promise<void> {
   });
   onEditorCreated((ed) => {
     ed.addCommand(m.KeyMod.CtrlCmd | m.KeyCode.KeyZ, () => void smartUndo(ed), 'editorTextFocus && !editorReadonly');
-    ed.addCommand(m.KeyCode.F2, () => void run('refactor.rename'), 'editorTextFocus');
+    ed.addCommand(m.KeyCode.F2, () => void run('refactor.renameInline'), 'editorTextFocus');
     ed.addAction({
       id: 'opcode.refactor.menu',
       label: 'Refactor…',
@@ -204,7 +223,7 @@ export async function initRefactorEditor(): Promise<void> {
       label: 'Rename Symbol…',
       contextMenuGroupId: '1_modification',
       contextMenuOrder: 1,
-      run: () => void run('refactor.rename'),
+      run: () => void run('refactor.renameInline'),
     });
   });
 }
