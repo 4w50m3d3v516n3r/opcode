@@ -732,6 +732,26 @@ export async function inlineAt(doc: Doc, position: LspPosition, name: string, al
   else await showPlan(plan, false);
 }
 
+/** Move the function definition at `position` to the matching source or
+ * header (ADR-022). Applied at once when Safe; otherwise the preview. */
+export async function moveDefinitionAt(doc: Doc, position: LspPosition, to: 'source' | 'header'): Promise<void> {
+  const task = startTask({ title: `Move definition to ${to}`, message: 'Checking…' });
+  let plan: RefactorPlan;
+  try {
+    origin = activeDoc()?.path ?? origin;
+    plan = await refactorApi.moveDefinition(doc.path, position, to, buffersFor());
+    task.finish('done');
+  } catch (e) {
+    task.finish('failed', message(e));
+    if (message(e) === 'no-engine')
+      throw new Error("Moving a definition needs the refactoring engine; Refactor… offers clangd's Define Outline.");
+    throw e;
+  }
+  lastRename = null;
+  if (plan.confidence === 'safe' && plan.optional.length === 0) await applyPlan(plan);
+  else await showPlan(plan, false);
+}
+
 /** Rename or move a C/C++ file and fix the includes of it (R1). A rename
  * that changes no other file is applied at once; otherwise the preview opens.
  * Resolves false when the engine is not installed: the caller renames the

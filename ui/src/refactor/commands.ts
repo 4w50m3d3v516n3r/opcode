@@ -26,6 +26,7 @@ import {
   extractAt,
   inlineAt,
   type LspCodeAction,
+  moveDefinitionAt,
   PREVIEW_PANEL,
   renameAt,
   renameFileTo,
@@ -141,11 +142,28 @@ async function inline(all: boolean): Promise<void> {
   const pos = h.ed.getPosition();
   const word = pos ? h.doc.model.getWordAtPosition(pos) : null;
   if (!pos || !word || !IDENTIFIER.test(word.word)) {
-    notify({ message: 'Place the cursor on a variable or type alias to inline it', severity: 'info', source: 'Refactoring' });
+    notify({
+      message: 'Place the cursor on a variable or type alias to inline it',
+      severity: 'info',
+      source: 'Refactoring',
+    });
     return;
   }
   try {
     await inlineAt(h.doc, { line: pos.lineNumber - 1, character: word.startColumn - 1 }, word.word, all);
+  } catch (e) {
+    fail(e);
+  }
+}
+
+/** Move the definition around the cursor to the matching source or header. */
+async function moveDefinition(to: 'source' | 'header'): Promise<void> {
+  const h = here();
+  if (!h) return;
+  const pos = h.ed.getPosition();
+  if (!pos) return;
+  try {
+    await moveDefinitionAt(h.doc, { line: pos.lineNumber - 1, character: pos.column - 1 }, to);
   } catch (e) {
     fail(e);
   }
@@ -259,6 +277,18 @@ export const refactorCommands: UiCommand[] = [
     handler: () => extract(true),
   },
   { id: 'refactor.inline', title: 'Inline', category: 'Refactor', handler: () => inline(true) },
+  {
+    id: 'refactor.moveToSource',
+    title: 'Move Definition to Source',
+    category: 'Refactor',
+    handler: () => moveDefinition('source'),
+  },
+  {
+    id: 'refactor.moveToHeader',
+    title: 'Move Definition to Header',
+    category: 'Refactor',
+    handler: () => moveDefinition('header'),
+  },
   {
     id: 'refactor.inlineHere',
     title: 'Inline Here Only',

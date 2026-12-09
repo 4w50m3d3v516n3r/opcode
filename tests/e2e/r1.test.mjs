@@ -57,6 +57,12 @@ celsius warmer(celsius t);
 
 celsius warmer(celsius t) { return t + 1.0; }
 `,
+  'src/clock.h': `#pragma once
+
+inline int ticks(int s) { return s * 60; }
+`,
+  'src/clock.cpp': `#include "clock.h"
+`,
 };
 
 function at(rel, needle, offset = 1) {
@@ -97,7 +103,7 @@ describe('R1 engine rename', { skip: (!CLANGD || !existsSync(ENGINE)) && 'clangd
         mkdirSync(dirname(join(ws, rel)), { recursive: true });
         writeFileSync(join(ws, rel), text);
       }
-      const db = ['main.cpp', 'shape.cpp', 'units.cpp'].map((f) => ({
+      const db = ['main.cpp', 'shape.cpp', 'units.cpp', 'clock.cpp'].map((f) => ({
         directory: join(ws, 'src'),
         file: join(ws, 'src', f),
         arguments: [`${BIN}/g++.exe`, '-std=c++17', '-c', f],
@@ -406,6 +412,26 @@ describe('R1 engine rename', { skip: (!CLANGD || !existsSync(ENGINE)) && 'clangd
     await d.run('refactor.undo');
     await waitUntil(async () => (await shown('src/main.cpp')).includes('area(Rect{3, 4}), scale(5), TWICE(6)'), {
       message: 'undo did not restore the call',
+    });
+  });
+
+  it('Move Definition to Source moves an inline function from the header into its source; undo restores both', async () => {
+    await open('src/clock.h', 'ticks(int');
+    await d.run('refactor.moveToSource');
+    await waitUntil(async () => (await shown('src/clock.cpp')).includes('int ticks(int s) { return s * 60; }'), {
+      timeout: 60000,
+      message: 'the definition did not arrive in the source',
+    });
+    await waitUntil(async () => (await shown('src/clock.h')).includes('int ticks(int s);'), {
+      message: 'the header did not keep a declaration',
+    });
+    assert.ok(!(await editorText(d)).includes('inline'), 'inline goes with the body');
+    await d.run('refactor.undo');
+    await waitUntil(async () => (await shown('src/clock.h')).includes('inline int ticks(int s) { return s * 60; }'), {
+      message: 'undo did not restore the header',
+    });
+    await waitUntil(async () => !(await shown('src/clock.cpp')).includes('ticks'), {
+      message: 'undo did not restore the source',
     });
   });
 

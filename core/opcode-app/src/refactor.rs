@@ -451,6 +451,219 @@ pub async fn refactor_inline(
     .await
 }
 
+const HEADER_EXTS: [&str; 5] = ["h", "hpp", "hh", "hxx", "inl"];
+const SOURCE_EXTS: [&str; 4] = ["cpp", "cc", "cxx", "c"];
+
+/// The matching source (`to_source`) or header of `file`: the same stem in
+/// its folder, or in a sibling src/source/include/inc folder. A missing
+/// source is created next to the header: `.c` when the folder has only C
+/// sources. The bool says whether it exists.
+fn counterpart(
+    file: &Path,
+    to_source: bool,
+    exists: &dyn Fn(&Path) -> bool,
+) -> Result<(PathBuf, bool), String> {
+    let ext = file
+        .extension()
+        .map(|e| e.to_string_lossy().to_ascii_lowercase())
+        .unwrap_or_default();
+    let (from_exts, to_exts) = if to_source {
+        (&HEADER_EXTS[..], &SOURCE_EXTS[..])
+    } else {
+        (&SOURCE_EXTS[..], &HEADER_EXTS[..])
+    };
+    if !from_exts.contains(&ext.as_str()) {
+        return Err(if to_source {
+            "Move to Source works on a function defined in a header.".into()
+        } else {
+            "Move to Header works on a function defined in a source file.".into()
+        });
+    }
+    let (Some(dir), Some(stem)) = (file.parent(), file.file_stem()) else {
+        return Err("the file has no folder".into());
+    };
+    let mut dirs = vec![dir.to_path_buf()];
+    if let Some(up) = dir.parent() {
+        for d in ["src", "source", "include", "inc"] {
+            dirs.push(up.join(d));
+        }
+    }
+    for d in &dirs {
+        for e in to_exts {
+            let p = d.join(stem).with_extension(e);
+            if exists(&p) {
+                return Ok((p, true));
+            }
+        }
+    }
+    if !to_source {
+        return Err(format!(
+            "There is no header {}.h next to the file to move the definition to.",
+            stem.to_string_lossy()
+        ));
+    }
+    let c_only = std::fs::read_dir(dir)
+        .map(|rd| {
+            let exts: Vec<String> = rd
+                .filter_map(|e| e.ok())
+                .filter_map(|e| {
+                    e.path()
+                        .extension()
+                        .map(|x| x.to_string_lossy().to_ascii_lowercase())
+                })
+                .filter(|x| SOURCE_EXTS.contains(&x.as_str()))
+                .collect();
+            !exts.is_empty() && exts.iter().all(|x| x == "c")
+        })
+        .unwrap_or(false);
+    Ok((
+        dir.join(stem)
+            .with_extension(if c_only { "c" } else { "cpp" }),
+        false,
+    ))
+}
+
+/// Move the function definition at `position` to the matching source
+/// (`to: "source"`) or header (`"header"`), creating a missing source and
+/// listing it in the CMake target next to its header or a sibling.
+#[tauri::command]
+#[allow(clippy::too_many_arguments)] // Tauri passes state as arguments.
+pub async fn refactor_move_definition(
+    state: State<'_, AppState>,
+    ws: State<'_, Workspace>,
+    tc: State<'_, Toolchains>,
+    r: State<'_, Refactor>,
+    file: PathBuf,
+    position: opcode_refactor::text::Position,
+    to: String,
+    buffers: Vec<Buffer>,
+) -> Result<RefactorPlan, String> {
+    let to_source = to == "source";
+    let mut warnings = configure(&mut session(&r), &state, &ws, &tc);
+    let Some(engine) = engine(&r, &tc, &state).cloned() else {
+        return Err(NO_ENGINE.into());
+    };
+    let overlays: Vec<(PathBuf, String)> = buffers.into_iter().map(|b| (b.path, b.text)).collect();
+    let map: BTreeMap<String, String> = overlays.iter().map(|(p, t)| (key(p), t.clone())).collect();
+    let base = Buffers(&map);
+    let (target, exists) = counterpart(&file, to_source, &|p: &Path| {
+        map.contains_key(&key(p)) || p.is_file()
+    })?;
+    let header = if to_source {
+        file.clone()
+    } else {
+        target.clone()
+    };
+    let header_name = header
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_default();
+
+    // Candidates: the files that include the header (by name); CMake lists.
+    let (files, cmake_files) = match ws.root() {
+        Some(root) => {
+            let n = header_name.clone();
+            let stem = target
+                .file_stem()
+                .map(|s| s.to_string_lossy().into_owned())
+                .unwrap_or_default();
+            tokio::task::spawn_blocking(move || {
+                (
+                    files_mentioning(&root, &n, false, CXX_GLOBS),
+                    if exists {
+                        vec![]
+                    } else {
+                        files_mentioning(&root, &stem, false, "CMakeLists.txt,*.cmake")
+                    },
+                )
+            })
+            .await
+            .unwrap_or_default()
+        }
+        None => (vec![], vec![]),
+    };
+    let range = opcode_refactor::text::Range {
+        start: position,
+        end: position,
+    };
+    let (dbs, driver) = engine_context(&engine, ws.root().as_deref(), &tc, &state).await?;
+    let mut params =
+        engine_rename::extract_params(&file, range, "", &base, &overlays, &dbs, driver.as_deref())?;
+    params["to"] = json!(if to_source { "source" } else { "header" });
+    params["target"] = json!(target);
+    params["files"] = json!(
+        files
+            .into_iter()
+            .take(MAX_SEARCHED_FILES)
+            .collect::<Vec<_>>()
+    );
+    let answer = engine
+        .request("move/definition", params)
+        .await
+        .map_err(engine_message)?;
+    let mut answer: EngineRename = serde_json::from_value(answer).map_err(|e| e.to_string())?;
+
+    // A new source goes into the build next to its header or a sibling.
+    if !exists {
+        let mut siblings = vec![header.clone()];
+        if let Some(dir) = target.parent()
+            && let Ok(rd) = std::fs::read_dir(dir)
+        {
+            siblings.extend(
+                rd.filter_map(|e| e.ok())
+                    .map(|e| e.path())
+                    .filter(|p| filerename::is_cxx(p)),
+            );
+        }
+        let added: Vec<_> = cmake_files
+            .iter()
+            .filter_map(|c| {
+                let (text, _) = opcode_refactor::plan::BaseReader::read(&base, c);
+                filerename::cmake_add_source(c, &text?, &target, &siblings)
+            })
+            .collect();
+        if added.is_empty() {
+            warnings.push(Note::new(
+                "notInBuild",
+                format!(
+                    "{} is new and no CMake list names its header or a file next to it; add it to your build.",
+                    target.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()
+                ),
+                None,
+            ));
+        }
+        answer.edits.extend(added);
+    }
+    let c = engine_rename::convert(&answer, &base)?;
+    warnings.extend(c.warnings);
+    let target_name = target
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    let mut s = session(&r);
+    let plan = s.plan_workspace_edit(
+        PlanRequest {
+            kind: "move".into(),
+            title: format!("Move '{}' to {target_name}", answer.symbol.name),
+            source: Source::Engine,
+            params: json!({"to": to, "target": target, "parsed": answer.parses.len()}),
+            steps: vec![],
+            atomic: true,
+            warnings,
+            blockers: c.blockers,
+        },
+        &c.edit,
+        &map,
+    )?;
+    s.mark(plan.id, &c.marks);
+    let checked = if c.parsed {
+        Ok(c.new_errors)
+    } else {
+        Err("a translation unit did not parse".to_string())
+    };
+    s.set_checked(plan.id, checked).ok_or_else(|| GONE.into())
+}
+
 /// What [`extract_plan`] asks the engine for.
 #[derive(Clone, Copy)]
 enum AstOp {
@@ -908,4 +1121,29 @@ pub async fn refactor_check(
     session(&r)
         .set_checked(id, Ok(new_errors))
         .ok_or_else(|| GONE.into())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_counterpart_is_found_next_to_the_file_or_in_a_sibling_folder() {
+        let files = [r"C:\p\src\shape.cpp", r"C:\p\include\util.h", r"C:\p\src\util.cpp"];
+        let exists = |p: &Path| files.iter().any(|f| key(Path::new(f)) == key(p));
+        let next = counterpart(Path::new(r"C:\p\src\shape.h"), true, &exists).unwrap();
+        assert_eq!(key(&next.0), key(Path::new(r"C:\p\src\shape.cpp")));
+        assert!(next.1);
+        let sibling = counterpart(Path::new(r"C:\p\include\util.h"), true, &exists).unwrap();
+        assert_eq!(key(&sibling.0), key(Path::new(r"C:\p\src\util.cpp")));
+        let back = counterpart(Path::new(r"C:\p\src\util.cpp"), false, &exists).unwrap();
+        assert_eq!(key(&back.0), key(Path::new(r"C:\p\include\util.h")));
+        // A missing source is new; a missing header is an error; the
+        // direction must fit the file.
+        let new = counterpart(Path::new(r"C:\p\src\box.h"), true, &exists).unwrap();
+        assert_eq!(key(&new.0), key(Path::new(r"C:\p\src\box.cpp")));
+        assert!(!new.1);
+        assert!(counterpart(Path::new(r"C:\p\src\shape.cpp"), false, &exists).is_err());
+        assert!(counterpart(Path::new(r"C:\p\src\shape.cpp"), true, &exists).is_err());
+    }
 }
