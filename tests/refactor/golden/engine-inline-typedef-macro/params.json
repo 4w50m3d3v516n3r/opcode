@@ -1,0 +1,14 @@
+{
+  "refactoring": "engine.inline",
+  "file": "main.cpp",
+  "cursor": "counter misses",
+  "expectBlockers": [
+    "macro"
+  ],
+  "apply": false,
+  "standards": [
+    "c++17"
+  ],
+  "clangd": 22,
+  "note": "Negative: a use in a macro body is not rewritten."
+}

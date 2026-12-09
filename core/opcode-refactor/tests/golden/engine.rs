@@ -180,6 +180,7 @@ async fn plan_rename(
 /// function, or inline the variable at the cursor (`cursor`, `nth`).
 async fn plan_ast(
     session: &mut Session,
+    work: &Path,
     dbs: &[CompileDb],
     p: &Params,
     file: &Path,
@@ -202,7 +203,18 @@ async fn plan_ast(
         (
             "inline/plan",
             "inline",
-            json!({"file": file, "offset": offset, "all": p.all, "configs": configs}),
+            json!({
+                "file": file,
+                "offset": offset,
+                "all": p.all,
+                "configs": configs,
+                // Every file of the case is a candidate (type aliases).
+                "files": read_tree(work)
+                    .keys()
+                    .filter(|k| !k.starts_with("build/") && HEADERS.iter().any(|x| k.ends_with(x)))
+                    .map(|k| work.join(k))
+                    .collect::<Vec<_>>(),
+            }),
         )
     } else {
         let select = p.select.as_deref().ok_or("select is required")?;
@@ -384,7 +396,7 @@ pub async fn run_case(dir: &Path, bin: &Path, work: &Path, p: &Params) -> Result
     });
 
     let planned = if extracts {
-        plan_ast(&mut session, &dbs, p, &file, text).await
+        plan_ast(&mut session, work, &dbs, p, &file, text).await
     } else if renames_file {
         plan_file_rename(&mut session, work, &dbs, p, &file, &new_file).await
     } else {

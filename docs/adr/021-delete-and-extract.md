@@ -83,7 +83,21 @@ declaration in a condition or without `=`, a use in a macro, and the name
 in code no configuration compiles. Uses are collected over all
 configurations, so a use in one configuration's `#ifdef` is inlined too.
 
-**Checks for all three.** The result is parsed again in every configuration.
+**Inline typedef / alias** (`inline/plan` on a type alias). Like safe
+delete it indexes the candidate files in every configuration. Every use,
+with its qualifier (`ns::`, `S::`, `typename`), becomes the aliased type as
+written; every declaration goes with its lines. `typedef struct S {…} T;`
+keeps the struct: only `typedef` and `T` go, and uses become `S` (C:
+`struct S`). Refused with the reason: alias templates; dependent,
+cv-qualified, pointer, reference, array and function types (`const T x` and
+`T a, b` would change meaning); unnamed structs; several names in one
+declaration; a macro; different types in different configurations. A use
+through a macro (`macro`) or in code no configuration compiles
+(`maybeUsed`) blocks. After the edit every replaced place must name the
+same canonical type, else `clash` (a name found in another scope that still
+compiles).
+
+**Checks for all of them.** The result is parsed again in every configuration.
 A clash is a blocker: the new name refers to something else at the
 replaced places, captures an existing use, the call resolves to another
 function, or a name of an inlined initializer refers to another
@@ -91,7 +105,7 @@ declaration at the use. New errors are a `compile` blocker.
 
 **UI and verification.** Safe Delete is on Alt+Delete. Extract Variable is
 on Ctrl+R Ctrl+V (also Ctrl+Alt+V), Extract Function on Ctrl+R Ctrl+M, Inline
-Variable on Ctrl+R Ctrl+I (the Visual Studio chords; Ctrl+Alt+letter is AltGr on many keyboard layouts). An
+on Ctrl+R Ctrl+I (the Visual Studio chords; Ctrl+Alt+letter is AltGr on many keyboard layouts). An
 extract or inline that is Safe and changes nothing else applies at once; anything
 else opens the preview. Delete verifies at the build level; the extracts and
 inline at the parse level (ADR-018).
@@ -101,8 +115,8 @@ inline at the parse level (ADR-018).
 - Extract function does not yet make member functions or templates; those
   selections fall back to clangd's tweak. This is an R1 risk, listed at the
   gate.
-- Inline function and typedef are not done yet: the engine refuses them
-  with "not supported yet", and clangd's tweaks remain under Refactor….
+- Inline function is not done yet: the engine refuses it with "not
+  supported yet", and clangd's tweak remains under Refactor….
 - Read/write classification is conservative: an unknown use counts as a
   write, so a parameter can be a reference where a value would do. It is
   never the other way round.

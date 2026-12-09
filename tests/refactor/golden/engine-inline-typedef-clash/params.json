@@ -1,0 +1,14 @@
+{
+  "refactoring": "engine.inline",
+  "file": "main.cpp",
+  "cursor": "Thing t",
+  "expectBlockers": [
+    "clash"
+  ],
+  "apply": false,
+  "standards": [
+    "c++17"
+  ],
+  "clangd": 22,
+  "note": "Negative: outside namespace a, Item is another type; it still compiles, so only the type check finds it."
+}

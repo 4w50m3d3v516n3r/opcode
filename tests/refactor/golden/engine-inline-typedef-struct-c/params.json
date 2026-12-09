@@ -1,0 +1,10 @@
+{
+  "refactoring": "engine.inline",
+  "file": "main.c",
+  "cursor": "Point p =",
+  "standards": [
+    "c11"
+  ],
+  "clangd": 22,
+  "note": "C: typedef struct S {...} S; keeps the struct (without typedef and the declarator); uses become struct Point."
+}
