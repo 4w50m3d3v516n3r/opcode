@@ -86,8 +86,9 @@ pub struct Applied {
 
 /// The default verification level of a refactoring kind (ADR-018).
 pub fn default_level(kind: &str) -> Level {
-    const BUILD: [&str; 10] = [
+    const BUILD: [&str; 11] = [
         "rename",
+        "delete",
         "renameFile",
         "move",
         "ExtractFunction",
@@ -141,7 +142,8 @@ impl Session {
         let files = files_from_workspace_edit(edit, &Buffers(buffers))?;
         self.next_id += 1;
         let mut warnings = req.warnings;
-        if files.is_empty() {
+        // A blocker already says why nothing changes.
+        if files.is_empty() && req.blockers.is_empty() {
             warnings.push(Note::new(
                 "noChanges",
                 "This refactoring changes nothing.",

@@ -126,16 +126,28 @@ async fn plan_rename(
     };
     let none = BTreeMap::new();
     let params = engine_params(&req, &Buffers(&none), &[], dbs, None)?;
+    let deletes = p.refactoring == "engine.delete";
     let answer = e
-        .request("rename/plan", params)
+        .request(
+            if deletes {
+                "delete/plan"
+            } else {
+                "rename/plan"
+            },
+            params,
+        )
         .await
         .map_err(|e| format!("engine: {e}"))?;
     let r: EngineRename = serde_json::from_value(answer).map_err(|e| e.to_string())?;
     let c = convert(&r, &Buffers(&none))?;
     let plan = session.plan_workspace_edit(
         PlanRequest {
-            kind: "rename".into(),
-            title: format!("Rename {} to {}", r.symbol.name, r.symbol.new_name),
+            kind: if deletes { "delete" } else { "rename" }.into(),
+            title: if deletes {
+                format!("Delete {}", r.symbol.name)
+            } else {
+                format!("Rename {} to {}", r.symbol.name, r.symbol.new_name)
+            },
             source: Source::Engine,
             params: json!({}),
             steps: vec![],
@@ -241,6 +253,7 @@ pub async fn run_case(dir: &Path, bin: &Path, work: &Path, p: &Params) -> Result
         .ok_or_else(|| format!("{} is not in input/", p.file))?;
     let file = work.join(&p.file);
     let renames_file = p.refactoring == "engine.renameFile";
+    let deletes = p.refactoring == "engine.delete";
     let (position, new_name) = if renames_file {
         (
             Position {
@@ -258,7 +271,11 @@ pub async fn run_case(dir: &Path, bin: &Path, work: &Path, p: &Params) -> Result
         );
         (
             serde_json::from_value(at["start"].clone()).unwrap(),
-            p.new_name.as_deref().ok_or("newName is required")?,
+            if deletes {
+                ""
+            } else {
+                p.new_name.as_deref().ok_or("newName is required")?
+            },
         )
     };
     let new_file = work.join(p.new_path.as_deref().unwrap_or_default());
@@ -350,7 +367,7 @@ pub async fn run_case(dir: &Path, bin: &Path, work: &Path, p: &Params) -> Result
         if let Some(d) = diff("after renaming back", &input, &source(work)) {
             return Err(d);
         }
-    } else if p.round_trip && plan.optional.is_empty() {
+    } else if p.round_trip && !deletes && plan.optional.is_empty() {
         let old_name = {
             let start = opcode_refactor::text::offset_of(text, &starts(text), position).unwrap();
             text[start..]

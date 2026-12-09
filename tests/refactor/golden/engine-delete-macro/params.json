@@ -1,0 +1,14 @@
+{
+  "refactoring": "engine.delete",
+  "file": "main.cpp",
+  "cursor": "reset_all(",
+  "expectBlockers": [
+    "maybeUsed"
+  ],
+  "apply": false,
+  "standards": [
+    "c++17"
+  ],
+  "clangd": 22,
+  "note": "Negative: a name in a macro definition may be a use, so it blocks."
+}
