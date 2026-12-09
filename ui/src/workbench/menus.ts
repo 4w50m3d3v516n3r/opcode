@@ -185,6 +185,7 @@ export const MENUS: Menu[] = [
           cmd('Rename or &Move File…', 'refactor.renameFile', { enabled: hasDoc }),
           cmd('Safe &Delete', 'refactor.safeDelete', { enabled: hasDoc, key: 'alt+delete' }),
           cmd('Extract &Variable…', 'refactor.extractVariable', { enabled: hasDoc, key: 'ctrl+alt+v' }),
+          cmd('Extract F&unction…', 'refactor.extractFunction', { enabled: hasDoc, key: 'ctrl+r ctrl+m' }),
           SEP,
           cmd('&Undo Refactoring', 'refactor.undo'),
           cmd('R&edo Refactoring', 'refactor.redo'),

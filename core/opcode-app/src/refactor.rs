@@ -383,14 +383,47 @@ pub async fn refactor_extract_variable(
     new_name: String,
     buffers: Vec<Buffer>,
 ) -> Result<RefactorPlan, String> {
-    let mut warnings = configure(&mut session(&r), &state, &ws, &tc);
-    let Some(engine) = engine(&r, &tc, &state).cloned() else {
+    extract_plan(&state, &ws, &tc, &r, file, range, new_name, buffers, false).await
+}
+
+/// Extract the selected statements to a function named `new_name` through
+/// the engine's `extract/function`. Fails with `no-engine` when the engine
+/// is not installed, and with the reason when they cannot be extracted.
+#[tauri::command]
+#[allow(clippy::too_many_arguments)] // Tauri passes state as arguments.
+pub async fn refactor_extract_function(
+    state: State<'_, AppState>,
+    ws: State<'_, Workspace>,
+    tc: State<'_, Toolchains>,
+    r: State<'_, Refactor>,
+    file: PathBuf,
+    range: opcode_refactor::text::Range,
+    new_name: String,
+    buffers: Vec<Buffer>,
+) -> Result<RefactorPlan, String> {
+    extract_plan(&state, &ws, &tc, &r, file, range, new_name, buffers, true).await
+}
+
+#[allow(clippy::too_many_arguments)]
+async fn extract_plan(
+    state: &AppState,
+    ws: &Workspace,
+    tc: &Toolchains,
+    r: &Refactor,
+    file: PathBuf,
+    range: opcode_refactor::text::Range,
+    new_name: String,
+    buffers: Vec<Buffer>,
+    function: bool,
+) -> Result<RefactorPlan, String> {
+    let mut warnings = configure(&mut session(r), state, ws, tc);
+    let Some(engine) = engine(r, tc, state).cloned() else {
         return Err(NO_ENGINE.into());
     };
     let overlays: Vec<(PathBuf, String)> = buffers.into_iter().map(|b| (b.path, b.text)).collect();
     let map: BTreeMap<String, String> = overlays.iter().map(|(p, t)| (key(p), t.clone())).collect();
     let base = Buffers(&map);
-    let (dbs, driver) = engine_context(&engine, ws.root().as_deref(), &tc, &state).await?;
+    let (dbs, driver) = engine_context(&engine, ws.root().as_deref(), tc, state).await?;
     let params = engine_rename::extract_params(
         &file,
         range,
@@ -400,18 +433,23 @@ pub async fn refactor_extract_variable(
         &dbs,
         driver.as_deref(),
     )?;
+    let (method, kind, what) = if function {
+        ("extract/function", "extractFunction", "function")
+    } else {
+        ("extract/variable", "extractVariable", "variable")
+    };
     let answer = engine
-        .request("extract/variable", params)
+        .request(method, params)
         .await
         .map_err(engine_message)?;
     let answer: EngineRename = serde_json::from_value(answer).map_err(|e| e.to_string())?;
     let c = engine_rename::convert(&answer, &base)?;
     warnings.extend(c.warnings);
-    let mut s = session(&r);
+    let mut s = session(r);
     let plan = s.plan_workspace_edit(
         PlanRequest {
-            kind: "extractVariable".into(),
-            title: format!("Extract variable '{}'", answer.symbol.name),
+            kind: kind.into(),
+            title: format!("Extract {what} '{}'", answer.symbol.name),
             source: Source::Engine,
             params: json!({"newName": answer.symbol.name, "parsed": answer.parses.len()}),
             steps: vec![],

@@ -117,6 +117,9 @@ export const refactorApi = {
   /** Extract the selection to a variable; rejects with 'no-engine' or the reason. */
   extractVariable: (file: string, range: LspRange, newName: string, buffers: Buffer[]) =>
     invoke<RefactorPlan>('refactor_extract_variable', { file, range, newName, buffers }),
+  /** Extract the selected statements to a function; rejects with 'no-engine' or the reason. */
+  extractFunction: (file: string, range: LspRange, newName: string, buffers: Buffer[]) =>
+    invoke<RefactorPlan>('refactor_extract_function', { file, range, newName, buffers }),
   /** Rename or move a C/C++ file with its includes; rejects with 'no-engine'. */
   renameFile: (from: string, to: string, buffers: Buffer[]) =>
     invoke<RefactorPlan>('refactor_rename_file', { from, to, buffers }),

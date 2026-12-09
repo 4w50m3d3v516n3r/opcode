@@ -23,7 +23,7 @@ import {
   canRename,
   codeActionsAt,
   deleteAt,
-  extractVariableAt,
+  extractAt,
   type LspCodeAction,
   PREVIEW_PANEL,
   renameAt,
@@ -84,18 +84,23 @@ async function rename(): Promise<void> {
   }
 }
 
-/** Extract the selected expression to a variable. */
-async function extractVariable(): Promise<void> {
+/** Extract the selected expression to a variable, or (with `fn`) the
+ * selected statements to a function. */
+async function extract(fn: boolean): Promise<void> {
   const h = here();
   if (!h) return;
   const sel = h.ed.getSelection();
   if (!sel || sel.isEmpty()) {
-    notify({ message: 'Select an expression to extract', severity: 'info', source: 'Refactoring' });
+    notify({
+      message: fn ? 'Select the statements to extract' : 'Select an expression to extract',
+      severity: 'info',
+      source: 'Refactoring',
+    });
     return;
   }
   const name = await showInputBox({
-    prompt: 'Name of the new variable',
-    value: suggestVariableName(h.doc.model.getValueInRange(sel)),
+    prompt: fn ? 'Name of the new function' : 'Name of the new variable',
+    value: fn ? 'extracted' : suggestVariableName(h.doc.model.getValueInRange(sel)),
     validate: (v) => (IDENTIFIER.test(v) ? null : 'Enter a C/C++ identifier'),
   });
   if (!name) return;
@@ -104,7 +109,7 @@ async function extractVariable(): Promise<void> {
     end: { line: sel.endLineNumber - 1, character: sel.endColumn - 1 },
   };
   try {
-    await extractVariableAt(h.doc, range, name);
+    await extractAt(h.doc, range, name, fn);
   } catch (e) {
     fail(e);
   }
@@ -222,7 +227,18 @@ export const refactorCommands: UiCommand[] = [
   { id: 'refactor.renameInline', title: 'Rename Symbol in Place', category: 'Refactor', handler: inlineRename },
   { id: 'refactor.renameFile', title: 'Rename or Move File…', category: 'Refactor', handler: renameFile },
   { id: 'refactor.safeDelete', title: 'Safe Delete', category: 'Refactor', handler: safeDelete },
-  { id: 'refactor.extractVariable', title: 'Extract Variable…', category: 'Refactor', handler: extractVariable },
+  {
+    id: 'refactor.extractVariable',
+    title: 'Extract Variable…',
+    category: 'Refactor',
+    handler: () => extract(false),
+  },
+  {
+    id: 'refactor.extractFunction',
+    title: 'Extract Function…',
+    category: 'Refactor',
+    handler: () => extract(true),
+  },
   {
     id: 'refactor.undo',
     title: 'Undo Refactoring',

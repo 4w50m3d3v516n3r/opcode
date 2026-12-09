@@ -688,19 +688,22 @@ export async function deleteAt(doc: Doc, line: number, character: number, name: 
   }
 }
 
-/** Extract the selection to a variable through the engine: applied at once
- * when it is safe and changes nothing else, else shown in the preview. */
-export async function extractVariableAt(doc: Doc, range: LspRange, name: string): Promise<void> {
-  const task = startTask({ title: `Extract variable '${name}'`, message: 'Checking…' });
+/** Extract the selection to a variable (or, with `fn`, the selected
+ * statements to a function) through the engine: applied at once when it is
+ * safe and changes nothing else, else shown in the preview. */
+export async function extractAt(doc: Doc, range: LspRange, name: string, fn = false): Promise<void> {
+  const what = fn ? 'function' : 'variable';
+  const task = startTask({ title: `Extract ${what} '${name}'`, message: 'Checking…' });
   let plan: RefactorPlan;
   try {
     origin = activeDoc()?.path ?? origin;
-    plan = await refactorApi.extractVariable(doc.path, range, name, buffersFor());
+    const extract = fn ? refactorApi.extractFunction : refactorApi.extractVariable;
+    plan = await extract(doc.path, range, name, buffersFor());
     task.finish('done');
   } catch (e) {
     task.finish('failed', message(e));
     if (message(e) === 'no-engine')
-      throw new Error("Extract variable needs the refactoring engine; Refactor… offers clangd's Extract to variable.");
+      throw new Error(`Extract ${what} needs the refactoring engine; Refactor… offers clangd's Extract to ${what}.`);
     throw e;
   }
   lastRename = null;

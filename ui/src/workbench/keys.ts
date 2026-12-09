@@ -60,6 +60,9 @@ const DEFAULT_KEYBINDINGS: Keybinding[] = [
   { key: 'ctrl+alt+i', command: 'debug.toggleInstructionStepping', source: 'default' },
   { key: 'ctrl+shift+n', command: 'project.new', source: 'default' },
   { key: 'ctrl+shift+r', command: 'refactor.quickActions', source: 'default' },
+  // Visual Studio's chords (Ctrl+Alt+letter is AltGr on many layouts).
+  { key: 'ctrl+r ctrl+m', command: 'refactor.extractFunction', source: 'default' },
+  { key: 'ctrl+r ctrl+v', command: 'refactor.extractVariable', source: 'default' },
 ];
 
 /** Browser shortcuts that must never reach WebView2's default handling. */

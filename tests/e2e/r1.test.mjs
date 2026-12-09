@@ -307,6 +307,26 @@ describe('R1 engine rename', { skip: (!CLANGD || !existsSync(ENGINE)) && 'clangd
     await waitUntil(async () => !(await editorText(d)).includes('scaled'), { message: 'undo failed' });
   });
 
+  it('Ctrl+R Ctrl+M extracts the selected return statement to a function; the call is returned', async () => {
+    const statement = 'return 2 * area(r);';
+    await open('src/main.cpp', statement, 0);
+    await keys(d, ...Array.from({ length: statement.length }, () => `${SHIFT}+${RIGHT}`));
+    await keys(d, `${CTRL}+r`, `${CTRL}+m`);
+    const input = await d.waitFor('.palette-input', { timeout: 30000 });
+    await input.click();
+    await keys(d, `${CTRL}+a`);
+    await d.typeKeys(`twice_area${Keys.Enter}`);
+    await waitUntil(
+      async () => {
+        const t = await editorText(d);
+        return t.includes('static int twice_area(const Rect &r) {') && t.includes('{ return twice_area(r); }');
+      },
+      { timeout: 60000, message: 'the function was not extracted' },
+    );
+    await d.run('refactor.undo');
+    await waitUntil(async () => !(await editorText(d)).includes('twice_area'), { message: 'undo failed' });
+  });
+
   const inputBox = async (text) => {
     const input = await d.waitFor('.palette-input', { timeout: 30000 });
     await input.click();
