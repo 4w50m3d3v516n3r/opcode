@@ -164,6 +164,7 @@ pub fn convert_file_rename(
         edits,
         notes: answer.notes,
         parses: answer.parses,
+        creates: vec![],
     };
     let mut c = convert(&r, base)?;
     let (from_uri, to_uri) = (path_to_uri(from), path_to_uri(to));

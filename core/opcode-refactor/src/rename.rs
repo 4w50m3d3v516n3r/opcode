@@ -79,6 +79,10 @@ pub struct EngineRename {
     pub edits: Vec<EngineEdit>,
     pub notes: Vec<EngineNote>,
     pub parses: Vec<EngineParse>,
+    /// Files the plan creates (move, create matching file); their edits
+    /// insert the whole text at offset 0.
+    #[serde(default)]
+    pub creates: Vec<PathBuf>,
 }
 
 /// The params of `rename/plan`: the cursor as a byte offset into the text the
@@ -203,8 +207,27 @@ pub fn convert(r: &EngineRename, base: &dyn BaseReader) -> Result<Converted, Str
             .push(e);
     }
     let mut changes = serde_json::Map::new();
+    let mut document_changes = vec![];
     let mut marks = vec![];
+    let created: Vec<String> = r.creates.iter().map(|p| key(p)).collect();
     for (k, (path, edits)) in by_file {
+        if created.contains(&k) {
+            // A new file: created, then its text inserted.
+            if base.read(&path).0.is_some() {
+                return Err(format!("{} already exists", path.display()));
+            }
+            let text: String = edits.iter().map(|e| e.new_text.as_str()).collect();
+            let at = Position {
+                line: 0,
+                character: 0,
+            };
+            document_changes.push(json!({"kind": "create", "uri": path_to_uri(&path)}));
+            document_changes.push(json!({
+                "textDocument": {"uri": path_to_uri(&path), "version": null},
+                "edits": [{"range": Range { start: at, end: at }, "newText": text}],
+            }));
+            continue;
+        }
         let (text, _) = base.read(&path);
         let text = text.ok_or_else(|| format!("cannot read {}", path.display()))?;
         let mut list = vec![];
@@ -263,8 +286,13 @@ pub fn convert(r: &EngineRename, base: &dyn BaseReader) -> Result<Converted, Str
             Some(Path::new(&p.file)),
         ));
     }
+    let edit = if document_changes.is_empty() {
+        json!({ "changes": changes })
+    } else {
+        json!({ "changes": changes, "documentChanges": document_changes })
+    };
     Ok(Converted {
-        edit: json!({ "changes": changes }),
+        edit,
         marks,
         warnings,
         blockers,
@@ -289,6 +317,52 @@ mod tests {
                 Origin::Buffer,
             )
         }
+    }
+
+    #[test]
+    fn a_created_file_is_created_with_its_text() {
+        let old = PathBuf::from(r"C:\p\a.h");
+        let new = PathBuf::from(r"C:\p\a.cpp");
+        let base = Texts(vec![(old.clone(), "int f() { return 1; }\n".to_string())]);
+        let edit = |path: &Path, offset, length, text: &str| EngineEdit {
+            path: path.to_path_buf(),
+            offset,
+            length,
+            new_text: text.into(),
+            kind: "code".into(),
+            selected: true,
+        };
+        let r = EngineRename {
+            symbol: EngineSymbol {
+                name: "f".into(),
+                new_name: String::new(),
+                kind: "function".into(),
+                declarations: vec![],
+            },
+            edits: vec![
+                edit(&old, 7, 14, ";"),
+                edit(&new, 0, 0, "#include \"a.h\"\n\n"),
+                edit(&new, 0, 0, "int f() { return 1; }\n"),
+            ],
+            notes: vec![],
+            parses: vec![],
+            creates: vec![new.clone()],
+        };
+        let c = convert(&r, &base).unwrap();
+        let files = crate::plan::files_from_workspace_edit(&c.edit, &base).unwrap();
+        let by = |p: &Path| files.iter().find(|f| key(&f.path) == key(p)).unwrap();
+        assert_eq!(by(&old).after.as_deref(), Some("int f();\n"));
+        assert_eq!(by(&new).before, None);
+        assert_eq!(
+            by(&new).after.as_deref(),
+            Some("#include \"a.h\"\n\nint f() { return 1; }\n")
+        );
+        // Existing already: refused.
+        let base = Texts(vec![
+            (old.clone(), "int f() { return 1; }\n".into()),
+            (new.clone(), String::new()),
+        ]);
+        assert!(convert(&r, &base).is_err());
     }
 
     #[test]
