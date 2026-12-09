@@ -70,5 +70,3 @@ unsaved text; everything else is on disk.
 - Undo works across editor buffers and closed files without depending on
   Monaco's per-model undo stacks.
 - Saving stays the user's decision for open files.
-  </content>
-  </invoke>

@@ -50,5 +50,3 @@ Defaults:
 R0 implements the policy table and the pre-apply `parse` check (it is how
 the sidecar's overlay VFS and per-configuration compile databases are used
 in R0). Build, test and rollback are R1.
-</content>
-</invoke>

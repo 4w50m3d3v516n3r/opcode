@@ -69,5 +69,3 @@ docs (ARCHITECTURE, user guide, CHANGELOG).
   versions (cases name the clangd version they were recorded with).
 - `workspace/applyEdit` answered with `applied: false` makes clangd report an
   error for the command; the UI treats that error as the expected outcome.
-  </content>
-  </invoke>

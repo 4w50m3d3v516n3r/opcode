@@ -73,5 +73,3 @@ UI's task API, the core owns side effects (files, processes).
   repeated crashes) clangd-based refactorings still work, with the parse check
   skipped and the plan marked `NeedsReview` (ADR-018).
 - A second native process to ship and supervise; ADR-016 covers its size.
-  </content>
-  </invoke>
