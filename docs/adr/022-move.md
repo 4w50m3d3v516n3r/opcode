@@ -57,6 +57,43 @@ names that would resolve elsewhere a `clash`.
 Created files come back as `{path, create: true}` next to the edits; the
 plan creates them, and undo deletes them.
 
+## Implementation (R1)
+
+`move/definition`, `files/createMatching`, `move/file` and `move/namespace`
+in `opcode-refactord` (`move.cpp`, `move_file.cpp`, `move_namespace.cpp`; the
+shared plan, include and line helpers in `move_internal.h`). The app finds the
+counterpart (the same stem next to the file or in a sibling
+`src`/`source`/`include`/`inc` folder; a new source is `.c` when its folder
+has only C sources) and lists every source the engine creates in a CMake list
+that names a file of its folder (`notInBuild` otherwise). Refactor menu: Move
+Definition to Source / to Header (applied at once when Safe), Move to File…,
+Move to Namespace…, Create Matching Header/Source (always the preview).
+
+What this first version does not do, so far:
+
+- *Move to source* also drops `static`, `virtual` and `explicit` by token and
+  qualifies a return type declared in any enclosing namespace or class;
+  *create matching header* skips member functions (they belong to their
+  class: Move to File), `inline`, `constexpr`, templates and functions some
+  header declares already, and leaves out (with `notMoved`) those whose
+  signature uses a type declared in the source. Comments above a function are
+  not copied into a new header.
+- *Move to file* moves from a header only (a function that only a source
+  declares is not found); it analyses the first configuration (the check runs
+  in all); its candidates are the files that mention the origin header's
+  name, so a user that reaches the symbol only through another header gets no
+  include of its own (it still compiles while that header includes the
+  target). Every user gets the include, even one that reaches it through the
+  origin header. Enums are never declared forward.
+- *Move to namespace* wraps each declaration in its own blocks: it does not
+  merge them into an adjacent block of the same namespace. Uses are
+  qualified relative to the namespace they are in (a name hidden by a nearer
+  namespace of the same name is caught by the compile check). Out-of-line
+  member definitions inside the old namespace's blocks fail the compile
+  check when the new namespace does not enclose them; move them first.
+- Round trips: move to source and back is byte-identical (golden); the other
+  moves have no inverse that restores the layout.
+
 ## Consequences
 
 - Moving templates, friends and functions with several declarations is

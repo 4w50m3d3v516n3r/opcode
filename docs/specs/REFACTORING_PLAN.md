@@ -107,7 +107,7 @@ pipeline of spec §4.
 7. **Inline** function, variable and typedef/alias (ADR-021; done for free functions, local variables, typedefs and aliases).
 8. **Move** (ADR-022) function or class to another file or namespace; **move to
    header / move to source**; **create matching header/source**, with include
-   fixup and forward declarations.
+   fixup and forward declarations (done; limits in ADR-022).
 9. **Corpus** (ADR-020): pinned open-source C and C++ projects with heavy
    macro and template use; a CI job renames randomly chosen symbols, builds
    and runs each project's tests. Every failure becomes a golden test.

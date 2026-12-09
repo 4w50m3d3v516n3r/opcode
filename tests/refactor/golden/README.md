@@ -34,7 +34,13 @@ Cases with `"refactoring": "engine.rename"`, `"engine.renameFile"` or
 `"engine.extractVariable"` / `"engine.extractFunction"` (the `select` text,
 occurrence `nth`, named `newName`) or `"engine.inline"` (the local
 variable, type alias or function at `cursor`; every use, or with `"all": false` the
-use at the cursor; every source and header of the case is a candidate) run the engine's own
+use at the cursor; every source and header of the case is a candidate) or the
+moves of ADR-022: `"engine.moveToSource"` / `"engine.moveToHeader"` (the
+function defined at `cursor` to `newPath`, its counterpart; a move to the source
+is moved back and must equal `input/`), `"engine.createMatching"` (`newPath`,
+the matching file to create), `"engine.moveToFile"` (the function or class at
+`cursor` to the header `newPath`; the sources are the `.cpp` of the same stem)
+and `"engine.moveToNamespace"` (to the namespace `newName`) run the engine's own
 refactorings (`opcode-refactord`, ADR-019) instead of clangd. The harness writes one
 compile database per configuration, asks the engine for the plan, and checks
 the plan's warning and blocker codes exactly. A case that applies then
@@ -53,7 +59,7 @@ engine is not built (`npm run build:refactord -- --testing`), unless
 | `expectError`                      | The engine refuses with an error containing this text                         |
 | `apply`                            | `false`: check the notes only                                                 |
 | `roundTrip`                        | `false`: do not rename back (it is skipped anyway when edits are optional)    |
-| `newPath`                          | `engine.renameFile`: the new path of `file`, relative to the case             |
+| `newPath`                          | `engine.renameFile`: the new path of `file`; moves: the target; relative      |
 | `includeDirs`                      | Include directories (`-I`), relative to the case, for parsing and building    |
 | `note`                             | What the case shows                                                           |
 
