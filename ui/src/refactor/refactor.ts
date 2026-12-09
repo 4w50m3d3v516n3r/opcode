@@ -711,8 +711,8 @@ export async function extractAt(doc: Doc, range: LspRange, name: string, fn = fa
   else await showPlan(plan, false);
 }
 
-/** Inline the local variable at `position`: every use, or (without `all`)
- * the use there. Applied at once when Safe and nothing else changes;
+/** Inline the local variable or type alias at `position`: every use, or
+ * (without `all`, variables) the use there. Applied at once when Safe and nothing else changes;
  * otherwise the preview opens. */
 export async function inlineAt(doc: Doc, position: LspPosition, name: string, all = true): Promise<void> {
   const task = startTask({ title: `Inline '${name}'`, message: 'Checking…' });

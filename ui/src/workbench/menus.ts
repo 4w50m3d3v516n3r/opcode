@@ -186,7 +186,7 @@ export const MENUS: Menu[] = [
           cmd('Safe &Delete', 'refactor.safeDelete', { enabled: hasDoc, key: 'alt+delete' }),
           cmd('Extract &Variable…', 'refactor.extractVariable', { enabled: hasDoc, key: 'ctrl+alt+v' }),
           cmd('Extract F&unction…', 'refactor.extractFunction', { enabled: hasDoc, key: 'ctrl+r ctrl+m' }),
-          cmd('&Inline Variable', 'refactor.inline', { enabled: hasDoc, key: 'ctrl+r ctrl+i' }),
+          cmd('&Inline', 'refactor.inline', { enabled: hasDoc, key: 'ctrl+r ctrl+i' }),
           SEP,
           cmd('&Undo Refactoring', 'refactor.undo'),
           cmd('R&edo Refactoring', 'refactor.redo'),

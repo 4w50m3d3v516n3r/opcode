@@ -416,8 +416,9 @@ pub async fn refactor_extract_function(
     extract_plan(&state, &ws, &tc, &r, file, range, new_name, buffers, op).await
 }
 
-/// Inline the local variable at `position`: every use (or, without `all`,
-/// the use at the cursor) becomes its initializer. Fails with the reason
+/// Inline the local variable or type alias at `position`: every use (or,
+/// for a variable without `all`, the use at the cursor) becomes its
+/// initializer or the aliased type. Fails with the reason
 /// when it cannot be inlined, and with "no-engine" without the engine.
 #[tauri::command]
 #[allow(clippy::too_many_arguments)] // Tauri passes state as arguments.
@@ -492,6 +493,28 @@ async fn extract_plan(
         AstOp::ExtractVariable => ("extract/variable", "extractVariable", "Extract variable"),
         AstOp::Inline { all } => {
             params["all"] = json!(all);
+            // A type alias is inlined in every file that mentions it.
+            let name = engine_rename::name_at(&base, &file, range.start);
+            if let (Some(root), Some(name)) = (ws.root(), name) {
+                let label = name.clone();
+                let found = tokio::task::spawn_blocking(move || {
+                    files_mentioning(&root, &name, true, CXX_GLOBS)
+                })
+                .await
+                .unwrap_or_default();
+                if found.len() <= MAX_SEARCHED_FILES {
+                    params["files"] = json!(found);
+                } else {
+                    warnings.push(Note::new(
+                        "partialSearch",
+                        format!(
+                            "{} files mention '{label}'; only the current file was parsed, so uses in others may be missed.",
+                            found.len()
+                        ),
+                        None,
+                    ));
+                }
+            }
             ("inline/plan", "inline", "Inline")
         }
     };

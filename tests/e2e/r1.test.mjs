@@ -47,6 +47,16 @@ int area(const Rect &r) { return r.w * r.h; }
 int scale(int v) { return v * 10; }
 int cube(int v) { return v * v * v; }
 `,
+  'src/units.h': `#pragma once
+
+typedef double celsius;
+
+celsius warmer(celsius t);
+`,
+  'src/units.cpp': `#include "units.h"
+
+celsius warmer(celsius t) { return t + 1.0; }
+`,
 };
 
 function at(rel, needle, offset = 1) {
@@ -87,7 +97,7 @@ describe('R1 engine rename', { skip: (!CLANGD || !existsSync(ENGINE)) && 'clangd
         mkdirSync(dirname(join(ws, rel)), { recursive: true });
         writeFileSync(join(ws, rel), text);
       }
-      const db = ['main.cpp', 'shape.cpp'].map((f) => ({
+      const db = ['main.cpp', 'shape.cpp', 'units.cpp'].map((f) => ({
         directory: join(ws, 'src'),
         file: join(ws, 'src', f),
         arguments: [`${BIN}/g++.exe`, '-std=c++17', '-c', f],
@@ -341,6 +351,40 @@ describe('R1 engine rename', { skip: (!CLANGD || !existsSync(ENGINE)) && 'clangd
       },
       { message: 'undo of the extract failed' },
     );
+  });
+
+  it('Ctrl+R Ctrl+I on a typedef inlines it in the header and the source; undo restores both', async () => {
+    await open('src/units.cpp', 'celsius t');
+    await keys(d, `${CTRL}+r`, `${CTRL}+i`);
+    // Applied at once when Safe, else through the preview.
+    await waitUntil(
+      async () =>
+        (await d.execute(() => !!document.querySelector('.rf-preview .rf-name'))) ||
+        (await editorText(d)).includes('double warmer(double t)'),
+      { timeout: 60000, message: 'neither applied nor previewed' },
+    );
+    if (await d.execute(() => !!document.querySelector('.rf-preview .rf-name')))
+      await (await d.waitFor('[data-action="apply"]:not([disabled])', { timeout: 30000 })).click();
+    await waitUntil(
+      async () => (await shown('src/units.cpp')).includes('double warmer(double t) { return t + 1.0; }'),
+      {
+        message: 'the source was not inlined',
+      },
+    );
+    await waitUntil(
+      async () => {
+        const t = await shown('src/units.h');
+        return t.includes('double warmer(double t);') && !t.includes('typedef');
+      },
+      { message: 'the header was not inlined' },
+    );
+    await d.run('refactor.undo');
+    await waitUntil(async () => (await shown('src/units.h')).includes('typedef double celsius;'), {
+      message: 'undo did not restore the typedef',
+    });
+    await waitUntil(async () => (await shown('src/units.cpp')).includes('celsius warmer(celsius t)'), {
+      message: 'undo did not restore the source',
+    });
   });
 
   it('Ctrl+R Ctrl+M extracts the selected return statement to a function; the call is returned', async () => {

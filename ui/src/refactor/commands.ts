@@ -133,15 +133,15 @@ async function safeDelete(): Promise<void> {
   }
 }
 
-/** Inline the local variable at the cursor: every use, or (`all` false)
- * only the use at the cursor. */
+/** Inline the local variable or type alias at the cursor: every use, or
+ * (`all` false, variables) only the use at the cursor. */
 async function inline(all: boolean): Promise<void> {
   const h = here();
   if (!h) return;
   const pos = h.ed.getPosition();
   const word = pos ? h.doc.model.getWordAtPosition(pos) : null;
   if (!pos || !word || !IDENTIFIER.test(word.word)) {
-    notify({ message: 'Place the cursor on a variable to inline it', severity: 'info', source: 'Refactoring' });
+    notify({ message: 'Place the cursor on a variable or type alias to inline it', severity: 'info', source: 'Refactoring' });
     return;
   }
   try {
@@ -258,10 +258,10 @@ export const refactorCommands: UiCommand[] = [
     category: 'Refactor',
     handler: () => extract(true),
   },
-  { id: 'refactor.inline', title: 'Inline Variable', category: 'Refactor', handler: () => inline(true) },
+  { id: 'refactor.inline', title: 'Inline', category: 'Refactor', handler: () => inline(true) },
   {
     id: 'refactor.inlineHere',
-    title: 'Inline Variable Here Only',
+    title: 'Inline Here Only',
     category: 'Refactor',
     handler: () => inline(false),
   },
