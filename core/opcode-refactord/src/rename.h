@@ -35,4 +35,16 @@ llvm::Expected<llvm::json::Value> planRename(Engine &engine, const llvm::json::O
 llvm::Expected<llvm::json::Value> planDelete(Engine &engine, const llvm::json::Object &params,
                                              const std::atomic<bool> &cancelled);
 
+/// inline/plan on a type alias (`{file, offset, files?, configs?, driver?,
+/// overlays?}`, from planInline): every use, with its qualifier, becomes the
+/// aliased type as written, and every declaration is deleted (for
+/// `typedef struct S {…} T;` only "typedef" and "T"). Fails with the reason
+/// for alias templates, dependent, cv-qualified, pointer, reference, array,
+/// function and unnamed types, several names in one declaration, a macro,
+/// and different types in different configurations. Notes: `macro` and
+/// `maybeUsed` (uses not rewritten), `clash` (a replaced place names another
+/// type), `compile` with `newError`.
+llvm::Expected<llvm::json::Value> planInlineType(Engine &engine, const llvm::json::Object &params,
+                                                 const std::atomic<bool> &cancelled);
+
 } // namespace opcode

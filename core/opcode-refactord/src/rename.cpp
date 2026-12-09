@@ -1,5 +1,9 @@
 #include "rename.h"
 
+#include "ast.h"
+
+#include <clang/AST/RecursiveASTVisitor.h>
+
 #include <clang/AST/ASTContext.h>
 #include <clang/AST/DeclCXX.h>
 #include <clang/AST/DeclTemplate.h>
@@ -21,6 +25,7 @@
 
 #include <algorithm>
 #include <deque>
+#include <functional>
 #include <map>
 #include <mutex>
 #include <optional>
@@ -58,6 +63,13 @@ struct Occurrence {
   // pos's file, and why it cannot be deleted alone ("" when it can).
   unsigned extentBegin = 0, extentEnd = 0;
   std::string undeletable;
+  // A type alias's declaration (inline): the type as written, its canonical
+  // spelling, and why it cannot be inlined ("" when it can). For
+  // `typedef struct S {…} T;` (ownsTag) the declaration stays as the
+  // struct's: the "typedef" and the declarator are removed instead.
+  std::string aliased, canonical, notInlinable;
+  bool ownsTag = false;
+  unsigned typedefBegin = 0, typedefEnd = 0, declaratorBegin = 0, declaratorEnd = 0;
 };
 
 struct ParseResult {
@@ -88,6 +100,14 @@ std::optional<Pos> position(const clang::SourceManager &sm, clang::SourceLocatio
   std::string key = fileKey(path);
   r.paths.emplace(key, std::string(path.str()));
   return Pos{key, offset};
+}
+
+/// A type's canonical spelling, fully qualified (comparable across files).
+std::string canonicalOf(const clang::ASTContext &ctx, clang::QualType t) {
+  clang::PrintingPolicy policy(ctx.getLangOpts());
+  policy.FullyQualifiedName = true;
+  policy.SuppressScope = false;
+  return t.getCanonicalType().getAsString(policy);
 }
 
 std::string nameOf(const clang::NamedDecl *d) {
@@ -179,8 +199,11 @@ public:
       return true;
     // `d` is the canonical declaration; the one written here is OrigD.
     const clang::Decl *written = node.OrigD ? node.OrigD : d;
-    if (o.declaration && o.spelling == Spelling::File && loc == written->getLocation())
+    if (o.declaration && o.spelling == Spelling::File && loc == written->getLocation()) {
       extent(written, sm, o);
+      if (const auto *t = llvm::dyn_cast<clang::TypedefNameDecl>(written))
+        alias(t, sm, o);
+    }
     r_.occurrences.push_back(std::move(o));
     return true;
   }
@@ -312,6 +335,71 @@ private:
       return;
     o.extentBegin = b.second;
     o.extentEnd = e.second;
+  }
+
+  /// What inlining the type alias `t` replaces its uses with, or why it
+  /// cannot be inlined.
+  void alias(const clang::TypedefNameDecl *t, const clang::SourceManager &sm, Occurrence &o) {
+    const clang::LangOptions &lo = ctx_->getLangOpts();
+    clang::QualType u = t->getUnderlyingType();
+    const clang::Type *ty = u.getTypePtr();
+    const auto *tag = llvm::dyn_cast<clang::TagType>(ty);
+    clang::TypeLoc tl = t->getTypeSourceInfo()->getTypeLoc();
+    clang::SourceRange range = tl.getSourceRange();
+    std::string name = t->getName().str();
+    std::string &why = o.notInlinable;
+    bool together = false;
+    for (const clang::Decl *sibling : t->getDeclContext()->decls())
+      if (sibling != t && !sibling->isImplicit() && sibling->getBeginLoc() == t->getBeginLoc() &&
+          !llvm::isa<clang::TagDecl>(sibling))
+        together = true;
+    if (const auto *a = llvm::dyn_cast<clang::TypeAliasDecl>(t); a && a->getDescribedAliasTemplate())
+      why = "it is an alias template";
+    else if (u->isDependentType())
+      why = "its type depends on a template parameter";
+    else if (u.hasLocalQualifiers())
+      why = "its type is const or volatile";
+    else if (llvm::isa<clang::PointerType, clang::ReferenceType, clang::ArrayType, clang::FunctionType,
+                       clang::MemberPointerType, clang::ParenType, clang::BlockPointerType>(ty))
+      why = "its type is a pointer, reference, array or function type: declarations such as 'const " + name +
+            " x' or '" + name + " a, b' would change meaning";
+    else if (tag && !tag->getDecl()->getIdentifier())
+      why = "it names an unnamed " + tag->getDecl()->getKindName().str() + ", which has no other name";
+    else if (together)
+      why = "it is declared together with other names";
+    else if (range.isInvalid() || range.getBegin().isMacroID() || range.getEnd().isMacroID() ||
+             t->getBeginLoc().isMacroID())
+      why = "its type is written by a macro";
+    if (!why.empty())
+      return;
+    o.canonical = canonicalOf(*ctx_, u);
+    auto offset = [&](clang::SourceLocation loc) { return sm.getDecomposedLoc(sm.getFileLoc(loc)).second; };
+    if (tag && tag->isTagOwned()) {
+      // typedef struct S {…} T;  →  struct S {…};  and every T → S (C: struct S).
+      const clang::TagDecl *d = tag->getDecl();
+      o.ownsTag = true;
+      o.aliased = lo.CPlusPlus ? d->getName().str() : d->getKindName().str() + " " + d->getName().str();
+      bool invalid = false;
+      llvm::StringRef buffer = sm.getBufferData(sm.getFileID(sm.getFileLoc(t->getLocation())), &invalid);
+      if (invalid) {
+        why = "its declaration could not be read";
+        return;
+      }
+      o.typedefBegin = offset(t->getBeginLoc());
+      o.typedefEnd = o.typedefBegin + 7; // "typedef"
+      while (o.typedefEnd < buffer.size() && (buffer[o.typedefEnd] == ' ' || buffer[o.typedefEnd] == '\t'))
+        ++o.typedefEnd;
+      if (!buffer.substr(o.typedefBegin).starts_with("typedef")) {
+        why = "it is not declared with 'typedef' first";
+        return;
+      }
+      o.declaratorBegin = offset(clang::Lexer::getLocForEndOfToken(d->getBraceRange().getEnd(), 0, sm, lo));
+      o.declaratorEnd = offset(t->getLocation()) + static_cast<unsigned>(name.size());
+      return;
+    }
+    o.aliased = clang::Lexer::getSourceText(clang::CharSourceRange::getTokenRange(range), sm, lo).str();
+    if (o.aliased.empty())
+      why = "its type could not be read";
   }
 
   void link(const std::string &usr, const clang::NamedDecl *other) {
@@ -742,6 +830,89 @@ std::set<std::string> componentOf(const std::vector<ParseResult> &before, const 
     }
   }
   return symbol;
+}
+
+/// "file.cpp:12" for a position.
+std::string whereOf(Setup &s, const Pos &p) {
+  const std::string *t = s.texts->get(p.first, s.pathOf(p.first));
+  return llvm::sys::path::filename(s.pathOf(p.first)).str() + ":" + std::to_string(t ? lineOf(*t, p.second) : 0);
+}
+
+/// Up to eight positions, "a.cpp:1, b.h:2, …".
+std::string listOf(Setup &s, const std::set<Pos> &ps) {
+  std::string out;
+  size_t n = 0;
+  for (const auto &p : ps) {
+    if (n++ == 8) {
+      out += ", …";
+      break;
+    }
+    out += (out.empty() ? "" : ", ") + whereOf(s, p);
+  }
+  return out;
+}
+
+/// The name in text the indexer did not explain (`covered` are the places it
+/// did), by why: a macro definition, an inactive #if branch, or a name it
+/// could not resolve (a dependent name in a template). Skips `skip`.
+std::map<std::string, std::set<Pos>> unexplained(const std::vector<ParseResult> &before, Setup &s,
+                                                 const std::set<std::string> &keys, const std::set<Pos> &covered,
+                                                 const std::function<bool(const Pos &)> &skip) {
+  std::map<std::string, std::set<Pos>> maybe;
+  for (const auto &key : keys) {
+    const std::string *text = s.texts->get(key, s.pathOf(key));
+    if (!text)
+      continue;
+    bool cxx = !llvm::StringRef(key).ends_with(".c");
+    for (const TextToken &t : scan(*text, s.name, cxx)) {
+      Pos p{key, t.offset};
+      if (covered.count(p) || skip(p))
+        continue;
+      if (t.kind == TokenKind::Define) {
+        maybe["in a macro definition"].insert(p);
+      } else if (t.kind == TokenKind::Code) {
+        bool active = false;
+        for (const auto &r : before) {
+          if (!r.ok || !r.files.count(key))
+            continue;
+          auto sk = r.skipped.find(key);
+          bool skipped = sk != r.skipped.end() &&
+                         std::any_of(sk->second.begin(), sk->second.end(), [&](const std::pair<unsigned, unsigned> &x) {
+                           return x.first <= t.offset && t.offset < x.second;
+                         });
+          if (!skipped)
+            active = true;
+        }
+        maybe[active ? "where it could not be resolved (a dependent name in a template)"
+                     : "in an inactive #if branch"]
+            .insert(p);
+      }
+    }
+  }
+  return maybe;
+}
+
+using Errors = std::vector<std::tuple<std::string, unsigned, std::string>>;
+
+/// A `newError` warning for every error in `after[i]` that `before[i]` did
+/// not have (by file and message: lines move).
+void newErrorNotes(const std::vector<ParseResult> &before, const std::vector<Errors> &after, Setup &s,
+                   const std::string &prefix, json::Array &notes, std::set<std::string> &reported) {
+  for (size_t i = 0; i < before.size() && i < after.size(); ++i) {
+    std::multiset<std::pair<std::string, std::string>> old;
+    for (const auto &[f, line, msg] : before[i].errors)
+      old.insert({f, msg});
+    for (const auto &[f, line, msg] : after[i]) {
+      auto found = old.find({f, msg});
+      if (found != old.end()) {
+        old.erase(found);
+        continue;
+      }
+      std::string text = llvm::sys::path::filename(s.pathOf(f)).str() + ":" + std::to_string(line) + ": " + msg;
+      if (reported.insert(text).second)
+        notes.push_back(note("newError", "warning", prefix + text, s.pathOf(f)));
+    }
+  }
 }
 
 } // namespace
@@ -1247,52 +1418,11 @@ llvm::Expected<json::Value> planDelete(Engine &engine, const json::Object &param
     }
   // Text the indexer did not explain: inactive branches, dependent names,
   // macro definitions.
-  std::map<std::string, std::set<Pos>> maybe; // why → positions
   std::set<std::string> scanKeys(s.fileKeys.begin(), s.fileKeys.end());
   for (const auto &[k, list] : extents)
     scanKeys.insert(k);
-  for (const auto &key : scanKeys) {
-    const std::string *text = texts.get(key, s.pathOf(key));
-    if (!text)
-      continue;
-    bool cxx = !llvm::StringRef(key).ends_with(".c");
-    for (const TextToken &t : scan(*text, name, cxx)) {
-      Pos p{key, t.offset};
-      if (covered.count(p) || inside(p))
-        continue;
-      if (t.kind == TokenKind::Define) {
-        maybe["in a macro definition"].insert(p);
-      } else if (t.kind == TokenKind::Code) {
-        bool active = false;
-        for (const auto &r : before) {
-          if (!r.ok || !r.files.count(key))
-            continue;
-          auto sk = r.skipped.find(key);
-          bool skipped = sk != r.skipped.end() &&
-                         std::any_of(sk->second.begin(), sk->second.end(), [&](const std::pair<unsigned, unsigned> &x) {
-                           return x.first <= t.offset && t.offset < x.second;
-                         });
-          if (!skipped)
-            active = true;
-        }
-        maybe[active ? "where it could not be resolved (a dependent name in a template)"
-                     : "in an inactive #if branch"]
-            .insert(p);
-      }
-    }
-  }
-  auto list = [&](const std::set<Pos> &ps) {
-    std::string out;
-    size_t n = 0;
-    for (const auto &p : ps) {
-      if (n++ == 8) {
-        out += ", …";
-        break;
-      }
-      out += (out.empty() ? "" : ", ") + where(p);
-    }
-    return out;
-  };
+  std::map<std::string, std::set<Pos>> maybe = unexplained(before, s, scanKeys, covered, inside);
+  auto list = [&](const std::set<Pos> &ps) { return listOf(s, ps); };
   if (!uses.empty())
     notes.push_back(note("used", "blocker",
                          "'" + name + "' is used " + std::to_string(uses.size()) +
@@ -1359,21 +1489,294 @@ llvm::Expected<json::Value> planDelete(Engine &engine, const json::Object &param
         return result({});
       }
   std::set<std::string> reported;
-  for (size_t i = 0; i < s.tasks.size(); ++i) {
-    std::multiset<std::pair<std::string, std::string>> old;
-    for (const auto &[f, line, msg] : before[i].errors)
-      old.insert({f, msg});
-    for (const auto &[f, line, msg] : checked[i].errors) {
-      auto found = old.find({f, msg});
-      if (found != old.end()) {
-        old.erase(found);
+  std::vector<Errors> errors(checked.size());
+  for (size_t i = 0; i < checked.size(); ++i)
+    errors[i] = checked[i].errors;
+  newErrorNotes(before, errors, s, "After deleting: ", notes, reported);
+  return result(std::move(edits));
+}
+
+
+namespace {
+
+/// Where a use's qualifier ("ns::", "::", "typename S::") starts; `at` when
+/// it has none. A qualifier after a template argument list stays.
+unsigned qualifiedStart(const std::string &t, unsigned at) {
+  auto space = [](char c) { return c == ' ' || c == '\t' || c == '\n' || c == '\r'; };
+  unsigned b = at;
+  for (;;) {
+    unsigned p = b;
+    while (p > 0 && space(t[p - 1]))
+      --p;
+    if (p < 2 || t[p - 1] != ':' || t[p - 2] != ':')
+      break;
+    p -= 2;
+    unsigned q = p;
+    while (q > 0 && space(t[q - 1]))
+      --q;
+    unsigned id = q;
+    while (id > 0 && isIdentChar(t[id - 1]))
+      --id;
+    if (id == q) {
+      if (q == 0 || t[q - 1] != '>')
+        b = p; // a leading "::"
+      break;
+    }
+    b = id;
+  }
+  if (b != at) {
+    unsigned p = b;
+    while (p > 0 && space(t[p - 1]))
+      --p;
+    if (p >= 8 && t.compare(p - 8, 8, "typename") == 0 && (p == 8 || !isIdentChar(t[p - 9])))
+      b = p - 8;
+  }
+  return b;
+}
+
+/// After inlining a type alias: at every replaced place, whether a type
+/// written there is the alias's type (2), or only other types are (1).
+class AliasChecker : public clang::ASTConsumer {
+public:
+  AliasChecker(const std::map<Pos, std::string> &expected, std::map<Pos, int> &seen)
+      : expected_(expected), seen_(seen) {}
+
+  void HandleTranslationUnit(clang::ASTContext &ctx) override {
+    struct Visitor : clang::RecursiveASTVisitor<Visitor> {
+      bool VisitTypeLoc(clang::TypeLoc tl) {
+        clang::SourceLocation b = tl.getBeginLoc();
+        if (b.isInvalid() || b.isMacroID())
+          return true;
+        const clang::SourceManager &sm = ctx->getSourceManager();
+        auto [fid, offset] = sm.getDecomposedLoc(b);
+        auto entry = sm.getFileEntryRefForID(fid);
+        if (!entry)
+          return true;
+        llvm::SmallString<256> path(entry->getName());
+        sm.getFileManager().makeAbsolutePath(path);
+        auto found = expected->find(Pos{fileKey(path), offset});
+        if (found == expected->end())
+          return true;
+        int &s = (*seen)[found->first];
+        s = std::max(s, canonicalOf(*ctx, tl.getType()) == found->second ? 2 : 1);
+        return true;
+      }
+      clang::ASTContext *ctx = nullptr;
+      const std::map<Pos, std::string> *expected = nullptr;
+      std::map<Pos, int> *seen = nullptr;
+    } v;
+    v.ctx = &ctx;
+    v.expected = &expected_;
+    v.seen = &seen_;
+    v.TraverseAST(ctx);
+  }
+
+private:
+  const std::map<Pos, std::string> &expected_;
+  std::map<Pos, int> &seen_;
+};
+
+} // namespace
+
+llvm::Expected<json::Value> planInlineType(Engine &engine, const json::Object &params,
+                                           const std::atomic<bool> &cancelled) {
+  auto fail = [](const std::string &message) { return llvm::createStringError(message); };
+  auto prepared = prepare(engine, params, "inline/plan");
+  if (!prepared)
+    return prepared.takeError();
+  Setup &s = **prepared;
+  const std::string name = s.name;
+
+  std::vector<ParseResult> before = parseAll(s.tasks, s.overlays, {name}, name, cancelled);
+  if (cancelled)
+    return fail("cancelled");
+  for (const auto &r : before)
+    for (const auto &[k, p] : r.paths)
+      s.display.emplace(k, p);
+  std::string targetUsr = findTarget(before, s);
+  if (targetUsr.empty()) {
+    bool parsed = std::any_of(before.begin(), before.end(), [](const ParseResult &r) { return r.ok; });
+    return fail(parsed ? "'" + name + "' at the cursor is not a type alias" : "the file could not be parsed");
+  }
+  std::map<std::string, std::string> kinds;
+  componentOf(before, targetUsr, false, kinds);
+  Texts &texts = *s.texts;
+
+  // The declarations: what the alias stands for, and why not.
+  std::map<Pos, Occurrence> decls;
+  std::set<std::string> whyNot;
+  std::string aliased, canonical;
+  for (const auto &r : before)
+    for (const auto &o : r.occurrences) {
+      if (o.usr != targetUsr || !o.declaration || o.name != name)
+        continue;
+      if (o.spelling != Spelling::File) {
+        whyNot.insert("it is declared by a macro (" + whereOf(s, o.pos) + ")");
         continue;
       }
-      std::string text = llvm::sys::path::filename(s.pathOf(f)).str() + ":" + std::to_string(line) + ": " + msg;
-      if (reported.insert(text).second)
-        notes.push_back(note("newError", "warning", "After deleting: " + text, s.pathOf(f)));
+      if (!o.notInlinable.empty()) {
+        whyNot.insert(o.notInlinable);
+        continue;
+      }
+      if (o.aliased.empty())
+        continue;
+      if (canonical.empty()) {
+        aliased = o.aliased;
+        canonical = o.canonical;
+      } else if (o.canonical != canonical) {
+        whyNot.insert("it stands for different types (" + canonical + ", " + o.canonical +
+                      ") in different configurations or declarations");
+      }
+      decls.emplace(o.pos, o);
     }
+  if (!whyNot.empty())
+    return fail("'" + name + "' cannot be inlined: " + *whyNot.begin() + ".");
+  if (decls.empty())
+    return fail("'" + name + "' is not a type alias; inlining " +
+                (kinds.count(targetUsr) ? kinds[targetUsr] : std::string("this kind of symbol")) +
+                " is not supported yet.");
+
+  json::Array notes;
+  auto result = [&](json::Array edits) {
+    json::Array declList, parses;
+    std::set<std::string> declFiles;
+    for (const auto &[p, o] : decls)
+      declFiles.insert(p.first);
+    for (const auto &r : before)
+      parses.push_back(json::Object{{"config", r.config},
+                                    {"file", r.file},
+                                    {"ok", r.ok},
+                                    {"errors", static_cast<int64_t>(r.errors.size())}});
+    for (const auto &k : declFiles)
+      declList.push_back(s.pathOf(k));
+    return json::Object{
+        {"symbol", json::Object{{"name", name},
+                                {"newName", ""},
+                                {"kind", kinds.count(targetUsr) ? kinds[targetUsr] : "type-alias"},
+                                {"declarations", std::move(declList)}}},
+        {"edits", std::move(edits)},
+        {"notes", std::move(notes)},
+        {"parses", std::move(parses)},
+    };
+  };
+
+  // The declarations go: whole lines, or for `typedef struct S {…} T;` the
+  // "typedef" and the declarator.
+  std::map<std::string, std::vector<Edit>> changes; // file → edits
+  std::map<std::string, std::vector<std::pair<unsigned, unsigned>>> removed;
+  for (const auto &[p, o] : decls) {
+    const std::string *text = texts.get(p.first, s.pathOf(p.first));
+    if (!text)
+      return fail("cannot read " + s.pathOf(p.first));
+    if (o.ownsTag) {
+      changes[p.first].push_back({o.typedefBegin, o.typedefEnd - o.typedefBegin, "", "code", true});
+      changes[p.first].push_back({o.declaratorBegin, o.declaratorEnd - o.declaratorBegin, "", "code", true});
+      continue;
+    }
+    if (o.extentEnd <= o.extentBegin || o.extentEnd > text->size())
+      return fail("the extent of the declaration at " + whereOf(s, p) + " could not be found");
+    auto [b, e] = widen(*text, o.extentBegin, o.extentEnd);
+    changes[p.first].push_back({b, e - b, "", "code", true});
+    removed[p.first].push_back({b, e});
   }
+  auto inside = [&](const Pos &p) {
+    auto found = removed.find(p.first);
+    return found != removed.end() &&
+           std::any_of(found->second.begin(), found->second.end(),
+                       [&](const std::pair<unsigned, unsigned> &x) { return x.first <= p.second && p.second < x.second; });
+  };
+
+  // The uses.
+  std::set<Pos> uses, inMacros, covered;
+  for (const auto &r : before)
+    for (const auto &o : r.occurrences) {
+      if (o.name != name)
+        continue;
+      if (o.spelling != Spelling::Pasted)
+        covered.insert(o.pos);
+      if (o.usr != targetUsr || o.declaration || o.spelling == Spelling::Macro || inside(o.pos))
+        continue;
+      (o.spelling == Spelling::File ? uses : inMacros).insert(o.pos);
+    }
+  std::set<std::string> scanKeys(s.fileKeys.begin(), s.fileKeys.end());
+  for (const auto &[k, list] : changes)
+    scanKeys.insert(k);
+  std::map<std::string, std::set<Pos>> maybe = unexplained(before, s, scanKeys, covered, inside);
+  if (!inMacros.empty())
+    notes.push_back(note("macro", "blocker",
+                         "'" + name + "' is used through a macro: " + listOf(s, inMacros) +
+                             ". Replace it there by hand first.",
+                         s.pathOf(inMacros.begin()->first), inMacros.begin()->second));
+  for (const auto &[why, ps] : maybe)
+    notes.push_back(note("maybeUsed", "blocker", "'" + name + "' may be used " + why + ": " + listOf(s, ps) + ".",
+                         s.pathOf(ps.begin()->first), ps.begin()->second));
+  if (!inMacros.empty() || !maybe.empty())
+    return result({});
+
+  for (const auto &p : uses) {
+    const std::string *text = texts.get(p.first, s.pathOf(p.first));
+    if (!text)
+      continue;
+    unsigned b = qualifiedStart(*text, p.second);
+    unsigned e = p.second + static_cast<unsigned>(name.size());
+    changes[p.first].push_back({b, e - b, aliased, "code", true});
+  }
+
+  // The edits, the text after them, and where each replacement lands.
+  json::Array edits;
+  std::vector<Overlay> after = s.overlays;
+  std::map<Pos, std::string> expected;
+  for (auto &[key, es] : changes) {
+    const std::string *text = texts.get(key, s.pathOf(key));
+    if (!text)
+      continue;
+    std::sort(es.begin(), es.end(), [](const Edit &a, const Edit &b) { return a.offset < b.offset; });
+    long delta = 0;
+    for (const Edit &e : es) {
+      if (!e.text.empty())
+        expected[Pos{key, static_cast<unsigned>(static_cast<long>(e.offset) + delta)}] = canonical;
+      delta += static_cast<long>(e.text.size()) - static_cast<long>(e.length);
+      edits.push_back(json::Object{{"path", s.pathOf(key)},
+                                   {"offset", static_cast<int64_t>(e.offset)},
+                                   {"length", static_cast<int64_t>(e.length)},
+                                   {"newText", e.text},
+                                   {"kind", "code"},
+                                   {"selected", true}});
+    }
+    std::string changed = applyEdits(*text, es);
+    auto o = std::find_if(after.begin(), after.end(), [&](const Overlay &x) { return fileKey(x.path) == key; });
+    if (o != after.end())
+      o->text = changed;
+    else
+      after.push_back({s.pathOf(key), changed});
+  }
+
+  // Every replaced place names the same type; nothing new fails to compile.
+  std::map<Pos, int> seen;
+  std::vector<Errors> errors(s.tasks.size());
+  for (size_t i = 0; i < s.tasks.size() && !cancelled; ++i) {
+    if (!before[i].ok)
+      continue;
+    errors[i] = ast::run(ast::Task{s.tasks[i].config, s.tasks[i].db}, s.tasks[i].file, after,
+                         [&] { return std::make_unique<AliasChecker>(expected, seen); });
+  }
+  if (cancelled)
+    return fail("cancelled");
+  std::set<Pos> clashes;
+  for (const auto &[p, state] : seen)
+    if (state == 1)
+      clashes.insert(p);
+  if (!clashes.empty())
+    notes.push_back(note("clash", "blocker",
+                         "'" + aliased + "' would name another type than '" + name + "' at " +
+                             std::to_string(clashes.size()) + (clashes.size() == 1 ? " place" : " places") +
+                             " (another declaration is found there, or a qualifier is needed).",
+                         s.pathOf(clashes.begin()->first)));
+  std::set<std::string> reported;
+  newErrorNotes(before, errors, s, "After inlining: ", notes, reported);
+  if (!reported.empty())
+    notes.push_back(note("compile", "blocker", "The inlined code does not compile (" + *reported.begin() + ").",
+                         s.target));
   return result(std::move(edits));
 }
 

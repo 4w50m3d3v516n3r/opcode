@@ -1,6 +1,7 @@
 #include "inline.h"
 
 #include "ast.h"
+#include "rename.h"
 
 #include <clang/AST/ExprCXX.h>
 #include <clang/AST/ParentMapContext.h>
@@ -162,6 +163,7 @@ struct Use {
 struct InlineAnalysis {
   bool parsed = false;
   bool found = false;
+  bool typeAlias = false; // the cursor is on a type alias: planInlineType
   std::string refuse;
   std::string name;
   unsigned initBegin = 0, initEnd = 0;
@@ -213,6 +215,24 @@ public:
           var = v;
         return true;
       }
+      bool VisitTypedefNameDecl(clang::TypedefNameDecl *t) {
+        if (!var && covers(t->getLocation(), t))
+          alias = true;
+        return true;
+      }
+      bool VisitTypedefTypeLoc(clang::TypedefTypeLoc tl) {
+        know(tl.getNameLoc());
+        if (!var && covers(tl.getNameLoc(), tl.getDecl()))
+          alias = true;
+        return true;
+      }
+      bool VisitTemplateSpecializationTypeLoc(clang::TemplateSpecializationTypeLoc tl) {
+        const auto *t = llvm::dyn_cast_or_null<clang::TypeAliasTemplateDecl>(
+            tl.getTypePtr()->getTemplateName().getAsTemplateDecl());
+        if (t && !var && covers(tl.getTemplateNameLoc(), t))
+          alias = true;
+        return true;
+      }
       bool VisitDeclRefExpr(clang::DeclRefExpr *r) {
         know(r->getLocation());
         refs.push_back(r);
@@ -230,6 +250,7 @@ public:
       const clang::VarDecl *var = nullptr;
       const clang::NamedDecl *other = nullptr;
       const clang::DeclRefExpr *at = nullptr;
+      bool alias = false; // a type alias at the cursor
       std::vector<const clang::DeclRefExpr *> refs;
       std::set<unsigned> known; // where the AST has a name
     } find(ctx);
@@ -237,6 +258,10 @@ public:
     find.offset = &off;
     find.cursor = cursor_;
     find.TraverseAST(ctx);
+    if (find.alias && !find.var) {
+      a_.typeAlias = true;
+      return;
+    }
     if (!find.var) {
       if (find.other)
         a_.refuse = "Inlining " + std::string(llvm::isa<clang::FunctionDecl>(find.other) ? "functions" : "this kind of symbol") +
@@ -566,6 +591,8 @@ llvm::Expected<json::Value> planInline(Engine &engine, const json::Object &param
   }
   if (cancelled)
     return fail("cancelled");
+  if (std::any_of(analyses.begin(), analyses.end(), [](const InlineAnalysis &a) { return a.typeAlias; }))
+    return planInlineType(engine, params, cancelled);
   const InlineAnalysis *primary = nullptr;
   for (const auto &a : analyses) {
     if (!a.refuse.empty())
