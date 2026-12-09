@@ -56,4 +56,17 @@ llvm::Expected<llvm::json::Value> planCreateMatching(Engine &engine, const llvm:
 llvm::Expected<llvm::json::Value> planMoveToFile(Engine &engine, const llvm::json::Object &params,
                                                  const std::atomic<bool> &cancelled);
 
+/// move/namespace: `{file, offset, namespace, files?, configs?, driver?,
+/// overlays?}`. The free function or class declared at the cursor moves to
+/// `namespace` ("a::b", from the global namespace): in every candidate,
+/// each declaration of it is wrapped in the namespace (leaving the old
+/// namespaces down to the part they share, entering the new ones, and
+/// back); a definition with a qualified name gets the new qualifier; every
+/// use outside the namespace is qualified with it; inside what moves, names
+/// of the old namespace that the new one does not see are qualified. Fails
+/// with the reason for main, C linkage, unnamed namespaces, uses in macros
+/// and calls through dependent names. Checked like move/definition.
+llvm::Expected<llvm::json::Value> planMoveToNamespace(Engine &engine, const llvm::json::Object &params,
+                                                      const std::atomic<bool> &cancelled);
+
 } // namespace opcode

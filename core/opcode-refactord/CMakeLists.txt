@@ -34,6 +34,7 @@ add_executable(opcode-refactord
   src/inline_function.cpp
   src/move.cpp
   src/move_file.cpp
+  src/move_namespace.cpp
   src/includes.cpp
   src/rename.cpp
 )
