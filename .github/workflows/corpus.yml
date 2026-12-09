@@ -1,0 +1,77 @@
+name: Refactoring corpus
+
+# ADR-020: rename random symbols in pinned open-source projects through the
+# real engine, then build them and run their tests. Nightly (a new seed each
+# day) and on demand; too long for every push.
+on:
+  schedule:
+    - cron: "17 2 * * *"
+  workflow_dispatch:
+    inputs:
+      seed:
+        description: "Seed (empty: the day)"
+        required: false
+      project:
+        description: "One project (empty: all)"
+        required: false
+      renames:
+        description: "Renames per project"
+        required: false
+        default: "5"
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  corpus:
+    name: Rename over the corpus (build + tests)
+    runs-on: windows-latest
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - uses: msys2/setup-msys2@v2
+        id: msys2
+        with:
+          msystem: UCRT64
+          update: false
+          install: >-
+            mingw-w64-ucrt-x86_64-gcc
+            mingw-w64-ucrt-x86_64-clang
+            mingw-w64-ucrt-x86_64-clang-tools-extra
+            mingw-w64-ucrt-x86_64-llvm
+            mingw-w64-ucrt-x86_64-cmake
+            mingw-w64-ucrt-x86_64-ninja
+            tar
+            gzip
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with: { key: corpus }
+      - uses: actions/cache@v4
+        with:
+          path: target/corpus/archives
+          key: corpus-archives-${{ hashFiles('tests/refactor/corpus/corpus.json') }}
+      - name: Build opcode-refactord
+        shell: pwsh
+        run: |
+          $env:OPCODE_MSYS2_ROOT = "${{ steps.msys2.outputs.msys2-location }}"
+          $env:OPCODE_MSYS2_BIN = "$env:OPCODE_MSYS2_ROOT\ucrt64\bin"
+          node scripts/build-refactord.mjs --testing
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+      - name: Corpus
+        shell: pwsh
+        run: |
+          $env:OPCODE_MSYS2_BIN = "${{ steps.msys2.outputs.msys2-location }}\ucrt64\bin"
+          $env:OPCODE_CORPUS = "1"
+          if ("${{ inputs.seed }}") { $env:OPCODE_CORPUS_SEED = "${{ inputs.seed }}" }
+          if ("${{ inputs.project }}") { $env:OPCODE_CORPUS_PROJECT = "${{ inputs.project }}" }
+          if ("${{ inputs.renames }}") { $env:OPCODE_CORPUS_RENAMES = "${{ inputs.renames }}" }
+          cargo test -p opcode-refactor --test corpus -- --nocapture
+      - name: Upload failures
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: corpus-failures
+          path: target/corpus/failures
+          if-no-files-found: ignore

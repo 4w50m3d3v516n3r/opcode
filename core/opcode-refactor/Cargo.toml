@@ -12,6 +12,10 @@ serde_json.workspace = true
 tokio.workspace = true
 toml = "0.8"
 
+[dev-dependencies]
+# The corpus test checks the archives it downloads.
+sha2 = "0.10"
+
 [[bin]]
 # A stand-in for opcode-refactord that speaks the same protocol, so the
 # supervision tests run without an LLVM build.

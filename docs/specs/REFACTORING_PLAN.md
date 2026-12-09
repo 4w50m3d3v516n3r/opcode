@@ -110,7 +110,8 @@ pipeline of spec §4.
    fixup and forward declarations (done; limits in ADR-022).
 9. **Corpus** (ADR-020): pinned open-source C and C++ projects with heavy
    macro and template use; a CI job renames randomly chosen symbols, builds
-   and runs each project's tests. Every failure becomes a golden test.
+   and runs each project's tests. Every failure becomes a golden test (done:
+   cJSON, zlib, tinyxml2, pugixml and fmt; nightly in `corpus.yml`).
 
 ### Tests
 
