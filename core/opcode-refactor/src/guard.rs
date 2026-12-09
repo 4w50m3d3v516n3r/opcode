@@ -4,7 +4,7 @@
 
 use std::path::{Path, PathBuf};
 
-use crate::paths::{is_within, key};
+use crate::paths::{is_within, key, resolved};
 use crate::plan::Note;
 
 #[derive(Debug, Clone, Default)]
@@ -41,20 +41,31 @@ impl Guard {
                 ),
             );
         }
-        if !is_within(path, root) {
+        // Compared as written, or else resolved: the folder may have been
+        // opened by an 8.3 name or through a junction, and clangd reports
+        // long, real paths.
+        let pair = if is_within(path, root) {
+            Some((path.to_path_buf(), root.clone()))
+        } else {
+            resolved(path)
+                .zip(resolved(root))
+                .filter(|(p, r)| is_within(p, r))
+        };
+        let Some((path_in, root)) = pair else {
             return blocked(
                 "outsideProject",
                 format!("{} is outside the project folder.", path.display()),
             );
-        }
-        let rel = key(path)[key(root).len()..]
+        };
+        let root = &root;
+        let rel = key(&path_in)[key(root).len()..]
             .trim_start_matches('\\')
             .to_string();
         let parts: Vec<&str> = rel.split('\\').collect();
         let dirs = &parts[..parts.len().saturating_sub(1)];
         if dirs.first().is_some_and(|d| *d == "build")
             || dirs.iter().any(|d| d.starts_with("cmake-build-"))
-            || in_build_tree(path, root)
+            || in_build_tree(&path_in, root)
         {
             return blocked("generated", format!("{} is build output.", path.display()));
         }
@@ -252,6 +263,25 @@ mod tests {
         write("CMakeCache.txt", "");
         assert_eq!(code("src/hand.c"), None);
         std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn allows_a_project_opened_by_its_short_name() {
+        let short = Path::new(r"C:\PROGRA~1");
+        if !short.exists() {
+            return; // no 8.3 names on this volume
+        }
+        let g = Guard {
+            root: Some(short.join("opcode-guard-proj")),
+            ..Guard::default()
+        };
+        let long = Path::new(r"C:\Program Files\opcode-guard-proj\src\a.c");
+        assert_eq!(g.check(long).map(|n| n.code), None);
+        let outside = Path::new(r"C:\Program Files\other\a.c");
+        assert_eq!(
+            g.check(outside).map(|n| n.code).as_deref(),
+            Some("outsideProject")
+        );
     }
 
     #[test]

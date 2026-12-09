@@ -571,7 +571,11 @@ async fn golden() {
         .collect();
     cases.sort();
     assert!(!cases.is_empty(), "no golden cases");
-    let base = std::env::temp_dir().join(format!("opcode-golden-{}", std::process::id()));
+    // The long, real name: TEMP is an 8.3 name on CI (RUNNER~1), and clangd
+    // reports long paths.
+    let temp = std::env::temp_dir();
+    let temp = opcode_refactor::paths::resolved(&temp).unwrap_or(temp);
+    let base = temp.join(format!("opcode-golden-{}", std::process::id()));
     let mut failures = vec![];
     let engine = engine::exe();
     for case in &cases {

@@ -63,9 +63,43 @@ pub fn is_within(path: &Path, dir: &Path) -> bool {
     !d.is_empty() && (p == d || p.starts_with(&format!("{d}\\")))
 }
 
+/// `path` with 8.3 short names (`RUNNER~1` → `runneradmin`), symbolic
+/// links and junctions resolved, without the `\\?\` prefix. For a path that
+/// does not exist yet (a file a refactoring creates) its nearest existing
+/// folder is resolved and the rest kept. `None` when nothing of it exists.
+pub fn resolved(path: &Path) -> Option<PathBuf> {
+    let mut tail = vec![];
+    let mut p = path;
+    loop {
+        if let Ok(c) = std::fs::canonicalize(p) {
+            let s = c.to_string_lossy();
+            let s = match s.strip_prefix(r"\\?\UNC\") {
+                Some(unc) => format!(r"\\{unc}"),
+                None => s.strip_prefix(r"\\?\").unwrap_or(&s).to_string(),
+            };
+            let mut out = PathBuf::from(s);
+            out.extend(tail.iter().rev());
+            return Some(out);
+        }
+        tail.push(p.file_name()?.to_owned());
+        p = p.parent()?;
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn resolves_short_names_and_new_files() {
+        let short = Path::new(r"C:\PROGRA~1");
+        if !short.exists() {
+            return; // no 8.3 names on this volume
+        }
+        let r = resolved(&short.join(r"new-dir\new.h")).unwrap();
+        assert_eq!(key(&r), key(Path::new(r"C:\Program Files\new-dir\new.h")));
+        assert!(resolved(Path::new(r"Q:\no\such")).is_none() || Path::new(r"Q:\").exists());
+    }
 
     #[test]
     fn converts_uris_both_ways() {
