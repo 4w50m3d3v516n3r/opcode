@@ -1,0 +1,9 @@
+{
+  "refactoring": "engine.rename",
+  "file": "box.h",
+  "cursor": "Box {",
+  "newName": "Crate",
+  "standards": ["c++17"],
+  "clangd": 22,
+  "note": "The primary template, its explicit specialization and their constructors."
+}

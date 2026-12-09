@@ -1,0 +1,11 @@
+{
+  "refactoring": "engine.rename",
+  "file": "main.cpp",
+  "cursor": "run() const",
+  "newName": "execute",
+  "expectWarnings": ["newError", "template"],
+  "apply": false,
+  "standards": ["c++17"],
+  "clangd": 22,
+  "note": "Negative: t.run() in the template cannot be resolved; it is offered unchecked with a warning."
+}

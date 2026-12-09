@@ -1,0 +1,10 @@
+{
+  "refactoring": "engine.rename",
+  "file": "print.h",
+  "cursor": "print(int v);",
+  "newName": "show",
+  "overloads": true,
+  "standards": ["c++17"],
+  "clangd": 22,
+  "note": "With overloads: every function of that name in the scope."
+}

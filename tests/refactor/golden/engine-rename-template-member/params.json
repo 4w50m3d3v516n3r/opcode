@@ -1,0 +1,9 @@
+{
+  "refactoring": "engine.rename",
+  "file": "main.cpp",
+  "cursor": "get(), b",
+  "newName": "value",
+  "standards": ["c++17"],
+  "clangd": 22,
+  "note": "Uses through instantiations (Box<int>, Box<double>) resolve to the template member; the explicit specialization Box<bool> has its own get and keeps it."
+}

@@ -1,0 +1,19 @@
+{
+  "refactoring": "engine.rename",
+  "file": "log.h",
+  "cursor": "log_count();",
+  "newName": "line_count",
+  "configs": [
+    {
+      "name": "debug",
+      "defines": ["TRACE"]
+    },
+    {
+      "name": "release"
+    }
+  ],
+  "expectWarnings": ["inactive"],
+  "standards": ["c++17"],
+  "clangd": 22,
+  "note": "Negative: a use in a branch no configuration compiles is offered unchecked with a warning."
+}

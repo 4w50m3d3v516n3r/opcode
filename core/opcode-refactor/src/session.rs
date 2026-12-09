@@ -32,6 +32,20 @@ pub struct PlanRequest {
     pub atomic: bool,
     #[serde(default)]
     pub warnings: Vec<Note>,
+    #[serde(default)]
+    pub blockers: Vec<Note>,
+}
+
+/// A label and the default selection for the edit of a plan that starts at
+/// `start` in the file with `paths::key` `key`.
+#[derive(Debug, Clone)]
+pub struct EditMark {
+    pub key: String,
+    pub start: crate::text::Position,
+    pub label: Option<String>,
+    pub selected: bool,
+    /// Not part of the unit (see `RefactorPlan::optional`).
+    pub optional: bool,
 }
 
 fn yes() -> bool {
@@ -132,7 +146,7 @@ impl Session {
                 None,
             ));
         }
-        let mut blockers = vec![];
+        let mut blockers = req.blockers;
         for f in &files {
             for p in std::iter::once(&f.path).chain(f.renamed_from.as_ref()) {
                 if let Some(n) = self.guard.check(p) {
@@ -160,6 +174,7 @@ impl Session {
             verification,
             checked: false,
             selected: None,
+            optional: vec![],
         };
         self.recompute(&mut plan);
         self.plans.insert(plan.id, plan.clone());
@@ -227,6 +242,38 @@ impl Session {
                 Some(text.to_string())
             }
         }
+    }
+
+    /// Label edits and leave the unselected ones out of the default
+    /// selection.
+    pub fn mark(&mut self, id: u64, marks: &[EditMark]) -> Option<RefactorPlan> {
+        let mut plan = self.plans.remove(&id)?;
+        let mut selected = vec![];
+        let mut partial = false;
+        plan.optional.clear();
+        for f in &mut plan.files {
+            let k = crate::paths::key(&f.path);
+            for e in &mut f.edits {
+                let m = marks
+                    .iter()
+                    .find(|m| m.key == k && m.start == e.range.start);
+                if let Some(m) = m {
+                    e.label.clone_from(&m.label);
+                    if m.optional {
+                        plan.optional.push(e.id);
+                    }
+                }
+                if m.is_none_or(|m| m.selected) {
+                    selected.push(e.id);
+                } else {
+                    partial = true;
+                }
+            }
+        }
+        plan.selected = partial.then_some(selected);
+        self.recompute(&mut plan);
+        self.plans.insert(id, plan.clone());
+        Some(plan)
     }
 
     /// Choose the edits to apply (`None`: all).

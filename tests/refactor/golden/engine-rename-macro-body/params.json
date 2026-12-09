@@ -1,0 +1,11 @@
+{
+  "refactoring": "engine.rename",
+  "file": "main.cpp",
+  "cursor": "counter = 0",
+  "newName": "hits",
+  "expectWarnings": ["macro", "newError"],
+  "apply": false,
+  "standards": ["c++17"],
+  "clangd": 22,
+  "note": "Negative: the name in the macro body is offered unchecked with a warning, and the check reports that the default selection breaks the macro."
+}

@@ -97,13 +97,6 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
         with: { key: golden }
-      - name: Golden tests
-        shell: pwsh
-        run: |
-          $env:OPCODE_MSYS2_BIN = "${{ steps.msys2.outputs.msys2-location }}\ucrt64\bin"
-          $env:OPCODE_GOLDEN_REQUIRED = "1"
-          & "$env:OPCODE_MSYS2_BIN\clangd.exe" --version
-          cargo test -p opcode-refactor --test golden -- --nocapture
       - name: Build and test opcode-refactord
         shell: pwsh
         run: |
@@ -113,6 +106,14 @@ jobs:
           node scripts/build-refactord.mjs --testing
           if ($LASTEXITCODE -ne 0) { exit 1 }
           cargo test -p opcode-refactor --test refactord -- --nocapture
+      - name: Golden tests (clangd and engine)
+        shell: pwsh
+        run: |
+          $env:OPCODE_MSYS2_BIN = "${{ steps.msys2.outputs.msys2-location }}\ucrt64\bin"
+          $env:OPCODE_GOLDEN_REQUIRED = "1"
+          $env:OPCODE_REFACTORD_REQUIRED = "1"
+          & "$env:OPCODE_MSYS2_BIN\clangd.exe" --version
+          cargo test -p opcode-refactor --test golden -- --nocapture
 
   build-e2e-perf:
     name: Build, E2E & startup benchmark

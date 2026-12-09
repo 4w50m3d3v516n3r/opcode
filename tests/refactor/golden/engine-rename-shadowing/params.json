@@ -1,0 +1,11 @@
+{
+  "refactoring": "engine.rename",
+  "file": "main.cpp",
+  "cursor": "limit = 10",
+  "newName": "n",
+  "expectBlockers": ["clash"],
+  "apply": false,
+  "standards": ["c++17"],
+  "clangd": 22,
+  "note": "Negative: the renamed global would be hidden by the parameter n; the code still compiles, so only the clash check can see it."
+}

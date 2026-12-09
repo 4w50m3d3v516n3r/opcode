@@ -16,6 +16,7 @@
 //! clangd defect: its result must still fail check 3.
 
 mod clangd;
+mod engine;
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -62,6 +63,57 @@ struct Params {
     /// Extra clangd arguments (e.g. `--hidden-features`).
     #[serde(default)]
     clangd_args: Vec<String>,
+
+    // Engine cases (`engine.*`).
+    /// Build configurations with their defines (default: one, none).
+    #[serde(default)]
+    configs: Vec<ConfigSpec>,
+    #[serde(default)]
+    overloads: bool,
+    #[serde(default)]
+    comments: bool,
+    #[serde(default)]
+    strings: bool,
+    /// Also apply the optional (flagged) edits.
+    #[serde(default)]
+    select_optional: bool,
+    /// The plan's warning and blocker codes, exactly.
+    #[serde(default)]
+    expect_warnings: Vec<String>,
+    #[serde(default)]
+    expect_blockers: Vec<String>,
+    /// The engine refuses with an error containing this text.
+    expect_error: Option<String>,
+    /// Apply the plan (negative cases only check the notes).
+    #[serde(default = "yes")]
+    apply: bool,
+    /// Rename back and compare with the input.
+    #[serde(default = "yes")]
+    round_trip: bool,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+struct ConfigSpec {
+    name: String,
+    #[serde(default)]
+    defines: Vec<String>,
+}
+
+impl Params {
+    fn configs(&self) -> Vec<ConfigSpec> {
+        if self.configs.is_empty() {
+            vec![ConfigSpec {
+                name: "default".into(),
+                defines: vec![],
+            }]
+        } else {
+            self.configs.clone()
+        }
+    }
+}
+
+fn yes() -> bool {
+    true
 }
 
 fn one() -> usize {
@@ -190,7 +242,12 @@ fn compile_db(dir: &Path, bin: &Path, files: &BTreeMap<String, String>, std: &st
 }
 
 /// Compile a tree at a standard; with a `main`, run it: (stdout, exit code).
-fn build_and_run(dir: &Path, bin: &Path, std: &str) -> Result<Option<(String, i32)>, String> {
+fn build_and_run(
+    dir: &Path,
+    bin: &Path,
+    std: &str,
+    defines: &[String],
+) -> Result<Option<(String, i32)>, String> {
     let files = read_tree(dir);
     let srcs = sources(&files);
     let c = srcs.iter().all(|f| f.ends_with(".c"));
@@ -205,6 +262,7 @@ fn build_and_run(dir: &Path, bin: &Path, std: &str) -> Result<Option<(String, i3
     cmd.current_dir(dir)
         .env("PATH", &path)
         .arg(format!("-std={std}"))
+        .args(defines.iter().map(|d| format!("-D{d}")))
         .arg("-Wall")
         .args(&srcs);
     if has_main {
@@ -349,6 +407,9 @@ async fn run_case(dir: &Path, bin: &Path, work: &Path) -> Result<(), String> {
             .map_err(|e| format!("params.json: {e}"))?,
     )
     .map_err(|e| format!("params.json: {e}"))?;
+    if p.refactoring.starts_with("engine.") {
+        return engine::run_case(dir, bin, work, &p).await;
+    }
     let input = read_tree(&dir.join("input"));
     let expected_dir = dir.join("expected");
     let bless = std::env::var_os("OPCODE_GOLDEN_BLESS").is_some() && !expected_dir.exists();
@@ -412,6 +473,7 @@ async fn run_case(dir: &Path, bin: &Path, work: &Path) -> Result<(), String> {
         steps: vec![],
         atomic: true,
         warnings: vec![],
+        blockers: vec![],
     };
     let none = BTreeMap::new();
     let plan = session.plan_workspace_edit(req, &edit, &none)?;
@@ -446,8 +508,8 @@ async fn run_case(dir: &Path, bin: &Path, work: &Path) -> Result<(), String> {
     write_tree(&a, &input);
     write_tree(&b, &expected);
     let behaviour = p.standards.iter().try_for_each(|std| {
-        let ra = build_and_run(&a, bin, std)?;
-        let rb = build_and_run(&b, bin, std)?;
+        let ra = build_and_run(&a, bin, std, &[])?;
+        let rb = build_and_run(&b, bin, std, &[])?;
         if ra != rb {
             return Err(format!(
                 "behaviour differs with -std={std}: input {ra:?}, expected {rb:?}"
@@ -492,8 +554,13 @@ async fn golden() {
     assert!(!cases.is_empty(), "no golden cases");
     let base = std::env::temp_dir().join(format!("opcode-golden-{}", std::process::id()));
     let mut failures = vec![];
+    let engine = engine::exe();
     for case in &cases {
         let name = case.file_name().unwrap().to_string_lossy().to_string();
+        if engine.is_none() && name.starts_with("engine-") {
+            eprintln!("skip {name} (opcode-refactord is not built)");
+            continue;
+        }
         let work = base.join(&name);
         match run_case(case, &bin, &work).await {
             Ok(()) => eprintln!("ok   {name}"),
@@ -503,6 +570,7 @@ async fn golden() {
             }
         }
     }
+    engine::shutdown().await;
     let _ = std::fs::remove_dir_all(&base);
     assert!(
         failures.is_empty(),

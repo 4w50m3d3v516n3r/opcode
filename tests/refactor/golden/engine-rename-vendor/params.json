@@ -1,0 +1,11 @@
+{
+  "refactoring": "engine.rename",
+  "file": "main.cpp",
+  "cursor": "lib_value()",
+  "newName": "value",
+  "expectBlockers": ["vendor"],
+  "apply": false,
+  "standards": ["c++17"],
+  "clangd": 22,
+  "note": "Negative: a symbol declared in a vendor folder is not renamed."
+}

@@ -1,0 +1,9 @@
+{
+  "refactoring": "engine.rename",
+  "file": "counter.h",
+  "cursor": "Counter {",
+  "newName": "Tally",
+  "standards": ["c++17"],
+  "clangd": 22,
+  "note": "Constructors, the destructor, qualified names and template arguments follow the class; the string stays."
+}

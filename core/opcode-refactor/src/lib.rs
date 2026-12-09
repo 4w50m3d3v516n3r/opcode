@@ -9,6 +9,7 @@ pub mod guard;
 pub mod history;
 pub mod paths;
 pub mod plan;
+pub mod rename;
 pub mod session;
 pub mod text;
 pub mod transact;

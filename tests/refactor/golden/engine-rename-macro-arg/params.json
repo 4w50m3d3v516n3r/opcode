@@ -1,0 +1,9 @@
+{
+  "refactoring": "engine.rename",
+  "file": "main.cpp",
+  "cursor": "value = 21",
+  "newName": "amount",
+  "standards": ["c++17"],
+  "clangd": 22,
+  "note": "A name passed as a macro argument is renamed."
+}

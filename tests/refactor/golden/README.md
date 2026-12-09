@@ -27,6 +27,29 @@ Run them with `cargo test -p opcode-refactor --test golden`. The harness is
 | `clangdArgs`              | Extra clangd arguments                                                                                                                      |
 | `knownDefect`             | The recorded clangd produces broken code here. The case passes only while the result still fails step 3 or 4, so a fixed clangd is noticed. |
 
+## Engine cases (`engine-*`)
+
+Cases with `"refactoring": "engine.rename"` run the engine's own refactoring
+(`opcode-refactord`, ADR-019) instead of clangd. The harness writes one
+compile database per configuration, asks the engine for the plan, and checks
+the plan's warning and blocker codes exactly. A case that applies then
+also checks undo and redo, renames back (the result must equal `input/` byte
+for byte), and builds both trees in every configuration. Negative cases set
+`"apply": false` and only check the notes. Engine cases are skipped when the
+engine is not built (`npm run build:refactord -- --testing`), unless
+`OPCODE_REFACTORD_REQUIRED=1`.
+
+| `params.json` key                  | Meaning                                                                       |
+| ---------------------------------- | ----------------------------------------------------------------------------- |
+| `configs`                          | `[{"name": "debug", "defines": ["TRACE"]}, …]`; default: one, without defines |
+| `overloads`, `comments`, `strings` | The rename options                                                            |
+| `selectOptional`                   | Also apply the flagged edits that are unchecked by default                    |
+| `expectWarnings`, `expectBlockers` | The plan's note codes, exactly (`macro`, `inactive`, `template`, `clash`, …)  |
+| `expectError`                      | The engine refuses with an error containing this text                         |
+| `apply`                            | `false`: check the notes only                                                 |
+| `roundTrip`                        | `false`: do not rename back (it is skipped anyway when edits are optional)    |
+| `note`                             | What the case shows                                                           |
+
 To add a case:
 
 1. Write `input/` and `params.json`.

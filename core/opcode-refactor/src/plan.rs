@@ -53,6 +53,10 @@ pub struct Edit {
     pub id: u32,
     pub range: Range,
     pub new_text: String,
+    /// Why this edit is special (in a macro body, an inactive branch, a
+    /// comment, ...); shown next to it in the preview.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub label: Option<String>,
 }
 
 /// What happens to one file. `before`/`after` are `None` when the file does
@@ -110,13 +114,18 @@ pub struct RefactorPlan {
     pub checked: bool,
     /// The edit ids to apply; `None` means all of them.
     pub selected: Option<Vec<u32>>,
+    /// Edits outside the unit (flagged candidates, comments): leaving them
+    /// out does not make the plan partial.
+    #[serde(default)]
+    pub optional: Vec<u32>,
 }
 
 impl RefactorPlan {
     pub fn is_partial(&self) -> bool {
         self.selected.as_ref().is_some_and(|s| {
             let s: HashSet<u32> = s.iter().copied().collect();
-            self.all_edit_ids().any(|id| !s.contains(&id))
+            self.all_edit_ids()
+                .any(|id| !s.contains(&id) && !self.optional.contains(&id))
         })
     }
 
@@ -332,6 +341,7 @@ pub fn files_from_workspace_edit(
                     id,
                     range: t.range,
                     new_text: t.new_text,
+                    label: None,
                 }
             })
             .collect();

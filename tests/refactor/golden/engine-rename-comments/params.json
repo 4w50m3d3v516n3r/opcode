@@ -1,0 +1,10 @@
+{
+  "refactoring": "engine.rename",
+  "file": "main.cpp",
+  "cursor": "total = 0",
+  "newName": "sum",
+  "comments": true,
+  "standards": ["c++17"],
+  "clangd": 22,
+  "note": "Comments on request; the string literal stays because strings are off."
+}

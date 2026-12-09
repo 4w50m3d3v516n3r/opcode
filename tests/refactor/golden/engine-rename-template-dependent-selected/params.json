@@ -1,0 +1,12 @@
+{
+  "refactoring": "engine.rename",
+  "file": "main.cpp",
+  "cursor": "run() const",
+  "newName": "execute",
+  "selectOptional": true,
+  "expectWarnings": ["newError", "template"],
+  "roundTrip": false,
+  "standards": ["c++17"],
+  "clangd": 22,
+  "note": "Checking the dependent use renames it too, and the result compiles."
+}
