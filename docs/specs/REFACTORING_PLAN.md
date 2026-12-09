@@ -104,7 +104,7 @@ pipeline of spec §4.
 6. **Extract variable / extract function (engine)** (ADR-021): for selections clangd
    rejects (expressions with side effects in conditions, several outputs via
    reference parameters, `return` inside the selection), with the same checks.
-7. **Inline** function, variable and typedef/alias.
+7. **Inline** function, variable and typedef/alias (ADR-021; variable done).
 8. **Move** function or class to another file or namespace; **move to
    header / move to source**; **create matching header/source**, with include
    fixup and forward declarations.

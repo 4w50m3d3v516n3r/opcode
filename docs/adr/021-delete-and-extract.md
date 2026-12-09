@@ -1,10 +1,10 @@
-# ADR-021: Safe delete and extract — the engine's own, with clangd as the fallback
+# ADR-021: Safe delete, extract and inline — the engine's own, with clangd as the fallback
 
 Status: Accepted (R1)
 
 ## Context
 
-Spec §10 asks for safe delete and for extract variable/function "where
+Spec §10 asks for safe delete, extract variable/function and inline "where
 clangd is weaker". clangd has no safe delete. Its Extract Variable always
 names the variable `placeholder`, extracts one occurrence and does not check
 the name. Its Extract Function refuses a selection with `return`, with a
@@ -69,23 +69,40 @@ Refused with the reason: members (`this`), `__func__`, `break`/`continue`/
 `case`/`goto` leaving the selection, static locals, several variables used
 after it, templates, variadic arguments.
 
-**Checks for both extracts.** The extracted text is parsed again in every
-configuration. A clash is a blocker: the new name refers to something else
-at the replaced places, captures an existing use, or the call resolves to
-another function. New errors are a `compile` blocker.
+**Inline variable** (`inline/plan`). Every use of a local variable (or
+only the use at the cursor) becomes its initializer, in parentheses only
+where the operator precedence at the use needs them, and the declaration
+line goes. The variable must not change after its declaration. A
+reference is replaced by the object it names (a variable or a `.` member
+of one). An initializer with side effects, or one that reads something
+that may change, is inlined only into a single use that runs exactly once
+in the next statement, with nothing that may change it sequenced before.
+Refused with the reason: another type (an implicit conversion or a
+converting constructor would be lost at the use), several declarators, a
+declaration in a condition or without `=`, a use in a macro, and the name
+in code no configuration compiles. Uses are collected over all
+configurations, so a use in one configuration's `#ifdef` is inlined too.
+
+**Checks for all three.** The result is parsed again in every configuration.
+A clash is a blocker: the new name refers to something else at the
+replaced places, captures an existing use, the call resolves to another
+function, or a name of an inlined initializer refers to another
+declaration at the use. New errors are a `compile` blocker.
 
 **UI and verification.** Safe Delete is on Alt+Delete. Extract Variable is
-on Ctrl+R Ctrl+V (also Ctrl+Alt+V), Extract Function on Ctrl+R Ctrl+M (the
-Visual Studio chords; Ctrl+Alt+letter is AltGr on many keyboard layouts). An
-extract that is Safe and changes nothing else applies at once; anything
-else opens the preview. Delete verifies at the build level; the extracts at
-the parse level (ADR-018).
+on Ctrl+R Ctrl+V (also Ctrl+Alt+V), Extract Function on Ctrl+R Ctrl+M, Inline
+Variable on Ctrl+R Ctrl+I (the Visual Studio chords; Ctrl+Alt+letter is AltGr on many keyboard layouts). An
+extract or inline that is Safe and changes nothing else applies at once; anything
+else opens the preview. Delete verifies at the build level; the extracts and
+inline at the parse level (ADR-018).
 
 ## Consequences
 
 - Extract function does not yet make member functions or templates; those
   selections fall back to clangd's tweak. This is an R1 risk, listed at the
   gate.
+- Inline function and typedef are not done yet: the engine refuses them
+  with "not supported yet", and clangd's tweaks remain under Refactor….
 - Read/write classification is conservative: an unknown use counts as a
   write, so a parameter can be a reference where a value would do. It is
   never the other way round.
