@@ -225,7 +225,56 @@ Es gibt vier Wege, eine zu starten:
 - **Rename Symbol…** (F2) fragt nach dem neuen Namen.
 - Rechtsklick im Editor, dann **Refactor…** oder **Rename Symbol…**.
 
-Die Refaktorisierungen kommen von clangd:
+**Edit > Refactor** enthält außerdem die Refaktorisierungen von Opcodes
+eigener Engine. Sie berücksichtigen jede Konfiguration des Projekts (Debug,
+Release und die anderen mit ihren Defines); ein Name in einem
+`#ifdef`-Zweig, der in einer davon abgeschaltet ist, wird also auch
+gefunden:
+
+- **Rename Symbol** (F2): den neuen Namen an Ort und Stelle eintippen;
+  jede Verwendung ändert sich beim Tippen. **Enter** wendet an, wenn die
+  Engine die Änderung als _Safe_ einstuft, **Umschalt+Enter** öffnet die
+  Vorschau, **Escape** bricht ab.
+- **Rename or Move File…**: eine C/C++-Datei bekommt einen neuen Namen oder
+  Ordner; jedes `#include` darauf und jede CMake-Liste, die sie nennt,
+  ziehen mit. Auch über **Rename** auf einer Datei im Explorer.
+- **Safe Delete** (Alt+Entf): löscht Deklarationen und Definition einer
+  Funktion, Variablen oder eines Typs, oder listet auf, wo sie noch
+  verwendet werden.
+- **Extract Variable…** (Strg+Alt+V): der gewählte Ausdruck wird zu einer
+  Variablen.
+- **Extract Function…** (Strg+R Strg+M): die gewählten Anweisungen oder der
+  Ausdruck werden zu einer Funktion. Variablen, die sie ändern, werden zu
+  Referenzparametern (in C zu Zeigern); ein `return` darin funktioniert.
+- **Inline** (Strg+R Strg+I): eine lokale Variable, ein `typedef`- oder
+  `using`-Alias oder eine freie Funktion wird an jeder Verwendung durch
+  ihren Wert, ihren Typ oder ihren Rumpf ersetzt; **Inline Here Only**
+  ändert nur die Verwendung am Cursor.
+- **Move Definition to Source**: eine im Header definierte Funktion bekommt
+  ihren Rumpf in der passenden Quelldatei (die bei Bedarf angelegt wird);
+  der Header behält die Deklaration.
+- **Move Definition to Header**: umgekehrt; der Rumpf kommt in die
+  Deklaration im Header (eine freie Funktion wird `inline`), mit den
+  nötigen `#include`s.
+- **Move to File…**: eine freie Funktion oder Klasse zieht in einen anderen
+  Header um (der bei Bedarf angelegt wird), ihre Definitionen in dessen
+  Quelldatei. Dateien, die sie verwenden, binden den neuen Header ein; der
+  alte bindet ihn ein oder deklariert die Klasse vorab, wenn er nur einen
+  Zeiger oder eine Referenz braucht.
+- **Move to Namespace…**: die Deklarationen einer Funktion oder Klasse
+  werden in einen Namespace gesetzt, ihre Verwendungen qualifiziert.
+- **Create Matching Header/Source**: zu einer Quelldatei ein Header, der
+  ihre Funktionen deklariert; zu einem Header eine Quelldatei, die die
+  Rümpfe seiner Inline-Funktionen bekommt.
+
+Eine neue Quelldatei wird in die CMake-Liste eingetragen, die die Dateien
+daneben nennt; tut das keine, sagt es die Vorschau, und Sie tragen sie
+selbst ein. Kann die Engine eine Refaktorisierung nicht sicher ausführen,
+nennt sie den Grund: der Name wird in einem Makro verwendet, ein Template
+verwendet ihn über einen abhängigen Namen, der neue Name kollidiert, der
+verschobene Code braucht etwas, das zurückbleibt, und so weiter.
+
+**Refactor…** listet außerdem die Refaktorisierungen von clangd:
 
 - Variable oder Funktion extrahieren;
 - einen Funktionsrumpf aus der Klasse heraus- oder zurückverschieben;
@@ -276,6 +325,16 @@ Warnungen, und das Abzeichen zeigt _Needs review_. Ist die Engine nicht
 installiert oder gestoppt, funktionieren Refaktorisierungen trotzdem,
 ungeprüft. **Edit > Refactor > Restart Refactoring Engine**
 startet sie nach wiederholten Abstürzen neu.
+
+**Nach dem Anwenden** baut eine Umbenennung, ein Extract Function oder ein
+Verschieben das Projekt (CMake- und Makefile-Projekte) und vergleicht mit
+dem letzten Build. Ein neuer Fehler oder ein Test, der jetzt fehlschlägt,
+erscheint neben dem Vergleich, mit **Roll back** (jede Datei wie vorher) und
+**Keep**. `refactor.verifyAfterApply` auf `false` schaltet das ab. Vor einer
+Refaktorisierung, die fünf oder mehr Dateien ändert
+(`refactor.checkpointFiles`), während das Git-Arbeitsverzeichnis
+nicht committete Änderungen hat, bietet Opcode einen Sicherungspunkt an: einen
+Stash-Eintrag oder einen WIP-Commit.
 
 ### Assembler
 
