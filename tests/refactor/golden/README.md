@@ -44,8 +44,10 @@ and `"engine.moveToNamespace"` (to the namespace `newName`) run the engine's own
 refactorings (`opcode-refactord`, ADR-019) instead of clangd. The harness writes one
 compile database per configuration, asks the engine for the plan, and checks
 the plan's warning and blocker codes exactly. A case that applies then
-also checks undo and redo, renames back (the result must equal `input/` byte
-for byte; renames only), and builds both trees in every configuration. Negative cases set
+also checks undo and redo, goes back (the result must equal `input/` byte
+for byte: a rename renames back, an extract is inlined again, a move to the
+source moves back to the header), and builds both trees in every
+configuration. Negative cases set
 `"apply": false` and only check the notes. Engine cases are skipped when the
 engine is not built (`npm run build:refactord -- --testing`), unless
 `OPCODE_REFACTORD_REQUIRED=1`.

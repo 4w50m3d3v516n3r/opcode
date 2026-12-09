@@ -7,5 +7,6 @@
     "c++17"
   ],
   "clangd": 22,
-  "note": "A return in the middle of a void function: the function returns bool and the call returns when it is true."
+  "note": "A return in the middle of a void function: the function returns bool and the call returns when it is true. No round trip: Inline function takes a single return statement or a void body, so it cannot take this function back.",
+  "roundTrip": false
 }

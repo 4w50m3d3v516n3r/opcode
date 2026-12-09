@@ -559,6 +559,43 @@ pub async fn run_case(dir: &Path, bin: &Path, work: &Path, p: &Params) -> Result
         if let Some(d) = diff("after renaming back", &input, &source(work)) {
             return Err(d);
         }
+    } else if p.round_trip
+        && (p.refactoring == "engine.extractVariable" || p.refactoring == "engine.extractFunction")
+    {
+        // Inline the new variable or function again: the input, byte for byte.
+        let mut back: Value = serde_json::from_str(
+            &std::fs::read_to_string(dir.join("params.json")).map_err(|e| e.to_string())?,
+        )
+        .map_err(|e| e.to_string())?;
+        let name = p.new_name.clone().ok_or("newName is required")?;
+        let now = source(work)
+            .get(&p.file)
+            .cloned()
+            .ok_or("the file was not written")?;
+        // Its declaration: the first whole-word occurrence.
+        let ident = |c: Option<char>| c.is_some_and(|c| c.is_alphanumeric() || c == '_');
+        let nth = now
+            .match_indices(&name)
+            .position(|(i, _)| {
+                !ident(now[..i].chars().last()) && !ident(now[i + name.len()..].chars().next())
+            })
+            .ok_or("the new variable is not in the file")?;
+        back["refactoring"] = json!("engine.inline");
+        back["cursor"] = json!(name);
+        back["nth"] = json!(nth + 1);
+        back["all"] = json!(true);
+        let back: Params = serde_json::from_value(back).map_err(|e| e.to_string())?;
+        let plan = plan_ast(&mut session, work, &dbs, &back, &work.join(&p.file), &now).await?;
+        if !plan.blockers.is_empty() {
+            return Err(format!(
+                "inlining back is blocked: {}",
+                plan.blockers[0].message
+            ));
+        }
+        session.apply(plan.id, &none).map_err(|e| e.to_string())?;
+        if let Some(d) = diff("after inlining back", &input, &source(work)) {
+            return Err(d);
+        }
     } else if p.round_trip && p.refactoring == "engine.moveToSource" {
         // Move it back to the header: the input again, byte for byte.
         let mut back: Value = serde_json::from_str(

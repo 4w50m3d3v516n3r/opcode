@@ -7,5 +7,6 @@
     "c++17"
   ],
   "clangd": 22,
-  "note": "The selection ends the function: the call is returned."
+  "note": "The selection ends the function: the call is returned. No round trip: Inline function takes a single return statement or a void body, so it cannot take this function back.",
+  "roundTrip": false
 }

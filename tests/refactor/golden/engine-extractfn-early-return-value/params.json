@@ -7,5 +7,6 @@
     "c++17"
   ],
   "clangd": 22,
-  "note": "A value returned from the middle: std::optional, and <optional> is included."
+  "note": "A value returned from the middle: std::optional, and <optional> is included. No round trip: Inline function takes a single return statement or a void body, so it cannot take this function back.",
+  "roundTrip": false
 }

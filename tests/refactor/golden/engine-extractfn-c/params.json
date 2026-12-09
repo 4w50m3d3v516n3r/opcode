@@ -7,5 +7,6 @@
   ],
   "select": "for (int i = 1; i <= n; ++i)\n    total += i * i;",
   "clangd": 22,
-  "note": "In C a changed local is passed by pointer and its uses become (*total)."
+  "note": "In C a changed local is passed by pointer and its uses become (*total). No round trip: In C the output became a pointer parameter; inlining keeps the pointer instead of going back to the variable.",
+  "roundTrip": false
 }
