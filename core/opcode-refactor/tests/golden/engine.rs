@@ -210,6 +210,32 @@ async fn plan_ast(
             "create",
             json!({"file": file, "target": target, "configs": configs, "files": candidates}),
         )
+    } else if p.refactoring == "engine.moveToFile" {
+        let cursor = p.cursor.as_deref().ok_or("cursor is required")?;
+        let (offset, _) = text
+            .match_indices(cursor)
+            .nth(p.nth - 1)
+            .ok_or_else(|| format!("'{cursor}' (occurrence {}) not found", p.nth))?;
+        let target = work.join(
+            p.new_path
+                .as_deref()
+                .ok_or("newPath (the target) is required")?,
+        );
+        // The sources: the same stem, .cpp.
+        let origin_source = file.with_extension("cpp");
+        (
+            "move/file",
+            "move",
+            json!({
+                "file": file,
+                "offset": offset,
+                "target": target,
+                "originSource": if origin_source.exists() { Some(origin_source) } else { None },
+                "targetSource": target.with_extension("cpp"),
+                "configs": configs,
+                "files": candidates,
+            }),
+        )
     } else if p.refactoring.starts_with("engine.moveTo") {
         let cursor = p.cursor.as_deref().ok_or("cursor is required")?;
         let (offset, _) = text
@@ -398,7 +424,8 @@ pub async fn run_case(dir: &Path, bin: &Path, work: &Path, p: &Params) -> Result
     let extracts = p.refactoring.starts_with("engine.extract")
         || p.refactoring == "engine.inline"
         || p.refactoring.starts_with("engine.moveTo")
-        || p.refactoring == "engine.createMatching";
+        || p.refactoring == "engine.createMatching"
+        || p.refactoring == "engine.moveToFile";
     let (position, new_name) = if renames_file || extracts {
         (
             Position {
