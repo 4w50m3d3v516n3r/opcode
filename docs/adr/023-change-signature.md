@@ -86,6 +86,19 @@ qualifiers; Preview. Keyboard only, like the rest. The plan always opens
 the preview (never applied at once): a change of signature is never
 local.
 
+**Implementation notes (R2):** the dialog (`ui/src/refactor/ChangeSignature.tsx`)
+keeps its rules in `signature.ts`, tested without the DOM: names are
+identifiers and distinct, a default is followed only by defaults, C has no
+defaults, a new parameter needs a default or a value at the calls, and an
+unchanged signature cannot be previewed. Keys: Tab between fields,
+Alt+Up/Alt+Down move the current parameter, Alt+A adds, Alt+R removes,
+Enter previews, Escape cancels. A line under the table shows the new
+signature as it will read. `refactor_describe_signature` and
+`refactor_change_signature` share the candidate search of rename (files
+that mention the name, capped at the search limit with a `partialSearch`
+warning); the plan is atomic, so unchecking a call site in the preview
+makes it Unsafe.
+
 ## Consequences
 
 - One missed call breaks the build; the parse check of every candidate unit

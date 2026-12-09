@@ -35,7 +35,9 @@ import {
   type RenameOptions,
   type RenameRequest,
   refactorApi,
+  type SignatureDescription,
 } from './api.ts';
+import { openSignatureDialog } from './signature.ts';
 import { newFailures } from './verify.ts';
 
 export const PREVIEW_PANEL = 'refactor-preview';
@@ -787,6 +789,39 @@ export async function moveToNamespaceAt(
   } catch (e) {
     task.finish('failed', message(e));
     if (message(e) === 'no-engine') throw new Error('Moving a symbol to a namespace needs the refactoring engine.');
+    throw e;
+  }
+  lastRename = null;
+  await showPlan(plan, false);
+}
+
+/** Change the signature of the function at `position` (its name: `name`,
+ * ADR-023): describe it, let the user edit it in the dialog, then show the
+ * plan in the preview (never applied at once). */
+export async function changeSignatureAt(doc: Doc, position: LspPosition, name: string): Promise<void> {
+  const reading = startTask({ title: 'Change signature', message: `Reading the signature of ${name}…` });
+  let description: SignatureDescription;
+  try {
+    description = await refactorApi.describeSignature(doc.path, position, name, buffersFor());
+    reading.finish('done');
+  } catch (e) {
+    reading.finish('failed', message(e));
+    if (message(e) === 'no-engine') throw new Error('Changing a signature needs the refactoring engine.');
+    throw e;
+  }
+  const spec = await openSignatureDialog(description);
+  if (!spec) return;
+  const task = startTask({
+    title: 'Change signature',
+    message: `Changing ${description.calls} call${description.calls === 1 ? '' : 's'}…`,
+  });
+  let plan: RefactorPlan;
+  try {
+    origin = activeDoc()?.path ?? origin;
+    plan = await refactorApi.changeSignature(doc.path, position, name, spec, buffersFor());
+    task.finish('done');
+  } catch (e) {
+    task.finish('failed', message(e));
     throw e;
   }
   lastRename = null;

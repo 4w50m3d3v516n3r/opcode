@@ -1,0 +1,203 @@
+// Refactoring R2 (docs/specs/REFACTORING_SPEC.md §5, ADR-023): Change
+// Signature through its dialog, by keyboard, then the preview: applying
+// changes the header, the definition and every call; undo restores them;
+// unchecking one call site makes the plan partial (Unsafe). Needs the real
+// opcode-refactord (npm run build:refactord -- --testing), clangd and GCC in
+// C:\msys64\ucrt64.
+import assert from 'node:assert/strict';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
+import { after, before, describe, it } from 'node:test';
+import { fileURLToPath } from 'node:url';
+import { Keys, launch, waitUntil, writeSettings } from './harness.mjs';
+
+const repo = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
+const BIN = 'C:/msys64/ucrt64/bin';
+const CLANGD = existsSync(`${BIN}/clangd.exe`);
+const ENGINE = process.env.OPCODE_REFACTORD ?? join(repo, 'target/refactord-testing/opcode-refactord.exe');
+
+const FILES = {
+  'src/geometry.h': `#pragma once
+
+int scale(int value, int factor);
+`,
+  'src/geometry.cpp': `#include "geometry.h"
+
+int scale(int value, int factor) { return value * factor; }
+`,
+  'src/main.cpp': `#include <cstdio>
+
+#include "geometry.h"
+
+int main() {
+  int a = scale(2, 3);
+  int b = scale(a, 10);
+  std::printf("%d %d\\n", a, b);
+  return 0;
+}
+`,
+};
+
+function at(rel, needle) {
+  const text = FILES[rel];
+  const i = text.indexOf(needle);
+  assert.ok(i >= 0, `${needle} not in ${rel}`);
+  const before = text.slice(0, i + 1);
+  return [before.split('\n').length, i + 1 - before.lastIndexOf('\n')];
+}
+
+const editorText = (d) =>
+  d.execute(() => (document.querySelector('.editor-view .view-lines')?.textContent ?? '').replace(/\u00a0/g, ' '));
+
+async function keys(d, ...seq) {
+  const actions = [];
+  for (const k of seq) {
+    const parts = k.split('+');
+    for (const p of parts) actions.push({ type: 'keyDown', value: p });
+    for (const p of parts.reverse()) actions.push({ type: 'keyUp', value: p });
+  }
+  await d.cmd('POST', '/actions', { actions: [{ type: 'key', id: 'kbd', actions }] });
+  await d.cmd('DELETE', '/actions');
+}
+const TAB = '\uE004';
+
+describe('R2 change signature', {
+  skip: (!CLANGD || !existsSync(ENGINE)) && 'clangd or opcode-refactord missing',
+}, () => {
+  let app;
+  let d;
+  let ws;
+
+  before(async () => {
+    process.env.OPCODE_REFACTORD = ENGINE;
+    app = await launch((home) => {
+      ws = join(home, 'ws');
+      for (const [rel, text] of Object.entries(FILES)) {
+        mkdirSync(dirname(join(ws, rel)), { recursive: true });
+        writeFileSync(join(ws, rel), text);
+      }
+      const db = ['main.cpp', 'geometry.cpp'].map((f) => ({
+        directory: join(ws, 'src'),
+        file: join(ws, 'src', f),
+        arguments: [`${BIN}/g++.exe`, '-std=c++17', '-c', f],
+      }));
+      writeFileSync(join(ws, 'compile_commands.json'), JSON.stringify(db, null, 2));
+      writeSettings(home, { 'workspace.lastFolder': ws });
+    });
+    d = app.driver;
+  });
+
+  after(async () => {
+    await app?.close();
+  });
+
+  const open = async (rel, needle) => {
+    const [line, column] = at(rel, needle);
+    await d.run('file.open', { path: join(ws, rel), line, column });
+    await waitUntil(async () => (await editorText(d)).length > 0, { message: `editor for ${rel} did not render` });
+  };
+  const disk = (rel) => readFileSync(join(ws, rel), 'utf8');
+  const shown = async (rel) => {
+    await d.run('file.open', { path: join(ws, rel) });
+    await waitUntil(async () => (await editorText(d)).length > 0, { message: `${rel} did not render` });
+    return editorText(d);
+  };
+  const dialog = () =>
+    d.execute(() => ({
+      title: document.querySelector('.sig-title')?.textContent,
+      meta: document.querySelector('.sig-meta')?.textContent,
+      names: [...document.querySelectorAll('.sig-table tbody tr')].map((r) => r.querySelector('input')?.value),
+      preview: document.querySelector('.sig-preview')?.textContent,
+      error: document.querySelector('.sig-error')?.textContent,
+      focus: document.activeElement?.getAttribute('aria-label'),
+    }));
+  const openDialog = async () => {
+    await open('src/main.cpp', 'scale(2');
+    await d.fire('refactor.changeSignature');
+    await d.waitFor('.sig-dialog', { timeout: 60000 });
+    await waitUntil(async () => (await dialog()).focus === 'Name of parameter 1', {
+      message: 'the first parameter is not focused',
+    });
+  };
+
+  it('the dialog, by keyboard: reorder and add a parameter, preview, apply to every file, undo', async () => {
+    await openDialog();
+    let s = await dialog();
+    assert.equal(s.title, 'Change Signature: scale');
+    assert.match(s.meta, /2 calls found/);
+    assert.deepEqual(s.names, ['value', 'factor']);
+    assert.equal(s.error, 'Change the signature first.');
+
+    await keys(d, `${Keys.Alt}+${Keys.ArrowDown}`); // value below factor
+    await keys(d, `${Keys.Alt}+a`); // a new parameter, focused
+    await d.typeKeys('offset');
+    await keys(d, TAB, TAB); // its type (int), then its default
+    await d.typeKeys('0');
+    s = await dialog();
+    assert.deepEqual(s.names, ['factor', 'value', 'offset']);
+    assert.equal(s.preview, 'int scale(int factor, int value, int offset = 0)');
+    assert.equal(s.error, '');
+
+    await keys(d, Keys.Enter);
+    await d.waitFor('.rf-preview .rf-name', { timeout: 60000 });
+    assert.equal(await d.execute(() => !!document.querySelector('.sig-dialog')), false, 'the dialog closed');
+    assert.match(await d.execute(() => document.querySelector('.rf-name')?.textContent), /signature of 'scale'/);
+    await (await d.waitFor('[data-action="apply"]:not([disabled])', { timeout: 30000 })).click();
+    await waitUntil(async () => (await shown('src/main.cpp')).includes('scale(3, 2)'), {
+      message: 'main.cpp calls were not reordered',
+    });
+    await waitUntil(() => disk('src/geometry.h').includes('int scale(int factor, int value, int offset = 0);'), {
+      message: 'the header was not changed',
+    });
+    await waitUntil(
+      async () => (await shown('src/geometry.cpp')).includes('int scale(int factor, int value, int offset)'),
+      {
+        message: 'the definition was not changed',
+      },
+    );
+    await d.run('refactor.undo');
+    await waitUntil(() => disk('src/geometry.h') === FILES['src/geometry.h'], {
+      message: 'undo did not restore the header',
+    });
+    await waitUntil(async () => (await shown('src/main.cpp')).includes('scale(2, 3)'), {
+      message: 'undo did not restore the calls',
+    });
+  });
+
+  it('Escape closes the dialog; an unchecked call site makes the plan partial and Unsafe', async () => {
+    await openDialog();
+    await keys(d, Keys.Escape);
+    await waitUntil(() => d.execute(() => !document.querySelector('.sig-dialog')), {
+      message: 'Escape did not close it',
+    });
+
+    await openDialog();
+    await keys(d, `${Keys.Alt}+a`);
+    await d.typeKeys('mode');
+    // Its value at the calls: a literal.
+    await d.execute(() => {
+      const select = document.querySelector('select[aria-label="Value of parameter 3 at the calls"]');
+      select.value = 'literal';
+      select.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    await d.waitFor('input[aria-label="Value of parameter 3"]');
+    await d.execute(() => document.querySelector('input[aria-label="Value of parameter 3"]').focus());
+    await d.typeKeys('7');
+    assert.equal((await dialog()).preview, 'int scale(int value, int factor, int mode)');
+    await keys(d, Keys.Enter);
+    await d.waitFor('.rf-preview .rf-name', { timeout: 60000 });
+    const confidence = () => d.execute(() => document.querySelector('.rf-badge')?.dataset.confidence);
+    await waitUntil(async () => (await confidence()) !== undefined, { message: 'no confidence badge' });
+    assert.notEqual(await confidence(), 'unsafe');
+    // Uncheck the edit of one call in main.cpp.
+    await d.execute(() => {
+      const call = [...document.querySelectorAll('.rf-edit')].find((e) => e.textContent.includes(', 7'));
+      call.querySelector('input').click();
+    });
+    await waitUntil(async () => (await confidence()) === 'unsafe', { message: 'the partial plan is not Unsafe' });
+    const notes = await d.execute(() => [...document.querySelectorAll('.rf-note')].map((e) => e.dataset.code));
+    assert.ok(notes.includes('partial'), `notes: ${notes}`);
+    await (await d.waitFor('[data-action="cancel"]')).click();
+    assert.equal(disk('src/main.cpp'), FILES['src/main.cpp'], 'nothing was applied');
+  });
+});

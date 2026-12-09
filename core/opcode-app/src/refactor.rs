@@ -782,6 +782,150 @@ pub async fn refactor_move_to_namespace(
     matching_plan(&state, &ws, &tc, &r, file, op, buffers).await
 }
 
+/// signature/describe or signature/plan (ADR-023) for the function at
+/// `position`, named `name` (the files that mention it are the candidates).
+#[allow(clippy::too_many_arguments)]
+async fn signature_request(
+    state: &AppState,
+    ws: &Workspace,
+    tc: &Toolchains,
+    r: &Refactor,
+    file: &Path,
+    position: opcode_refactor::text::Position,
+    name: &str,
+    signature: Option<serde_json::Value>,
+    buffers: Vec<Buffer>,
+) -> Result<(serde_json::Value, Vec<Note>, BTreeMap<String, String>), String> {
+    let mut warnings = configure(&mut session(r), state, ws, tc);
+    let Some(engine) = engine(r, tc, state).cloned() else {
+        return Err(NO_ENGINE.into());
+    };
+    let overlays: Vec<(PathBuf, String)> = buffers.into_iter().map(|b| (b.path, b.text)).collect();
+    let map: BTreeMap<String, String> = overlays.iter().map(|(p, t)| (key(p), t.clone())).collect();
+    let base = Buffers(&map);
+    let files = match ws.root() {
+        Some(root) => {
+            let n = name.to_string();
+            tokio::task::spawn_blocking(move || files_mentioning(&root, &n, true, CXX_GLOBS))
+                .await
+                .unwrap_or_default()
+        }
+        None => vec![],
+    };
+    if files.len() > MAX_SEARCHED_FILES {
+        warnings.push(Note::new(
+            "partialSearch",
+            format!(
+                "{} files mention {name}; only {MAX_SEARCHED_FILES} were checked.",
+                files.len()
+            ),
+            None,
+        ));
+    }
+    let range = opcode_refactor::text::Range {
+        start: position,
+        end: position,
+    };
+    let (dbs, driver) = engine_context(&engine, ws.root().as_deref(), tc, state).await?;
+    let mut params =
+        engine_rename::extract_params(file, range, "", &base, &overlays, &dbs, driver.as_deref())?;
+    params["files"] = json!(
+        files
+            .into_iter()
+            .take(MAX_SEARCHED_FILES)
+            .collect::<Vec<_>>()
+    );
+    let method = match signature {
+        Some(serde_json::Value::Object(sig)) => {
+            for (k, v) in sig {
+                params[k] = v;
+            }
+            "signature/plan"
+        }
+        Some(_) => return Err("the signature must be an object".into()),
+        None => "signature/describe",
+    };
+    let answer = engine
+        .request(method, params)
+        .await
+        .map_err(engine_message)?;
+    Ok((answer, warnings, map))
+}
+
+/// The signature of the function at `position` (ADR-023), to fill the
+/// Change Signature dialog.
+#[tauri::command]
+#[allow(clippy::too_many_arguments)] // Tauri passes state as arguments.
+pub async fn refactor_describe_signature(
+    state: State<'_, AppState>,
+    ws: State<'_, Workspace>,
+    tc: State<'_, Toolchains>,
+    r: State<'_, Refactor>,
+    file: PathBuf,
+    position: opcode_refactor::text::Position,
+    name: String,
+    buffers: Vec<Buffer>,
+) -> Result<serde_json::Value, String> {
+    let (answer, ..) =
+        signature_request(&state, &ws, &tc, &r, &file, position, &name, None, buffers).await?;
+    Ok(answer)
+}
+
+/// Change the signature of the function at `position` (ADR-023): every
+/// declaration, definition, override and call. Always a preview.
+#[tauri::command]
+#[allow(clippy::too_many_arguments)] // Tauri passes state as arguments.
+pub async fn refactor_change_signature(
+    state: State<'_, AppState>,
+    ws: State<'_, Workspace>,
+    tc: State<'_, Toolchains>,
+    r: State<'_, Refactor>,
+    file: PathBuf,
+    position: opcode_refactor::text::Position,
+    name: String,
+    signature: serde_json::Value,
+    buffers: Vec<Buffer>,
+) -> Result<RefactorPlan, String> {
+    let (answer, mut warnings, map) = signature_request(
+        &state,
+        &ws,
+        &tc,
+        &r,
+        &file,
+        position,
+        &name,
+        Some(signature.clone()),
+        buffers,
+    )
+    .await?;
+    let answer: EngineRename = serde_json::from_value(answer).map_err(|e| e.to_string())?;
+    let base = Buffers(&map);
+    let c = engine_rename::convert(&answer, &base)?;
+    warnings.extend(c.warnings);
+    let mut s = session(&r);
+    let plan = s.plan_workspace_edit(
+        PlanRequest {
+            kind: "signature".into(),
+            title: format!("Change the signature of '{}'", answer.symbol.name),
+            source: Source::Engine,
+            params: json!({"signature": signature, "parsed": answer.parses.len()}),
+            steps: vec![],
+            atomic: true,
+            warnings,
+            blockers: c.blockers,
+        },
+        &c.edit,
+        &map,
+    )?;
+    s.mark(plan.id, &c.marks);
+    let checked = if c.parsed {
+        Ok(c.new_errors)
+    } else {
+        Err("a translation unit did not parse".to_string())
+    };
+    s.set_checked(plan.id, checked).ok_or_else(|| GONE.into())
+}
+
 /// Move the function or class at `position` in a header to the header
 /// `target` (created when missing); its definitions follow to the target's
 /// source, and its users include the target.

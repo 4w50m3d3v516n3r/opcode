@@ -250,6 +250,13 @@ gefunden:
   `using`-Alias oder eine freie Funktion wird an jeder Verwendung durch
   ihren Wert, ihren Typ oder ihren Rumpf ersetzt; **Inline Here Only**
   ändert nur die Verwendung am Cursor.
+- **Change Signature…** (Strg+R Strg+S): ein Dialog ändert die Parameter
+  einer Funktion (Name, Typ, Default, Reihenfolge und für einen neuen
+  Parameter den Wert, den die vorhandenen Aufrufe übergeben), ihren
+  Rückgabetyp, `const`, `noexcept` und `[[nodiscard]]`. Alle Deklarationen,
+  Überschreibungen und Aufrufe folgen; die Vorschau öffnet sich immer.
+  Tastatur: Tab wechselt das Feld, Alt+Auf/Ab verschiebt den Parameter,
+  Alt+A fügt einen hinzu, Alt+R entfernt ihn, Enter zeigt die Vorschau.
 - **Move Definition to Source**: eine im Header definierte Funktion bekommt
   ihren Rumpf in der passenden Quelldatei (die bei Bedarf angelegt wird);
   der Header behält die Deklaration.

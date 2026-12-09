@@ -187,3 +187,101 @@
   background: var(--op-accent-muted);
   outline: 1px solid var(--op-accent);
 }
+
+/* Change Signature (refactor/ChangeSignature.tsx) */
+.sig-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+  padding-top: 64px;
+}
+.sig-dialog {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: min(760px, calc(100vw - 32px));
+  max-height: calc(100vh - 96px);
+  overflow: auto;
+  padding: 14px 16px;
+  background: var(--op-surface-3);
+  border: 1px solid var(--op-border-strong);
+  border-radius: var(--op-radius-l);
+  box-shadow:
+    0 18px 50px var(--op-shadow-color),
+    0 2px 6px var(--op-shadow-color);
+}
+.sig-head {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+}
+.sig-title {
+  font-weight: 600;
+}
+.sig-meta,
+.sig-kept {
+  color: var(--op-text-muted);
+  font-size: 12px;
+}
+.sig-field {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.sig-field .input {
+  flex: 1;
+}
+.sig-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+.sig-table th {
+  text-align: left;
+  font-weight: 500;
+  font-size: 12px;
+  color: var(--op-text-secondary);
+  padding: 2px 4px;
+}
+.sig-table td {
+  padding: 2px 4px;
+}
+.sig-table .input {
+  width: 100%;
+}
+.sig-table tr.current td {
+  background: var(--op-surface-hover);
+}
+.sig-value {
+  display: flex;
+  gap: 4px;
+}
+.sig-rowbuttons,
+.sig-checks,
+.sig-actions {
+  display: flex;
+  gap: 8px;
+}
+.sig-checks label {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.sig-actions {
+  justify-content: flex-end;
+}
+.sig-preview {
+  display: block;
+  padding: 6px 8px;
+  border-radius: var(--op-radius-s);
+  background: var(--op-surface-2);
+  font-family: var(--op-font-code);
+  white-space: pre-wrap;
+}
+.sig-error {
+  min-height: 18px;
+  color: var(--op-diag-error);
+  font-size: 12px;
+}

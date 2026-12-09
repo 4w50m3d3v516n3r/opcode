@@ -21,6 +21,7 @@ import {
   applyPreview,
   cancelPreview,
   canRename,
+  changeSignatureAt,
   codeActionsAt,
   createMatchingFor,
   deleteAt,
@@ -227,6 +228,25 @@ async function moveToNamespace(): Promise<void> {
   }
 }
 
+/** Change the signature of the function at the cursor (ADR-023). */
+async function changeSignature(): Promise<void> {
+  const h = here();
+  if (!h) return;
+  const pos = h.ed.getPosition();
+  const model = h.ed.getModel();
+  if (!pos || !model) return;
+  const word = model.getWordAtPosition(pos)?.word;
+  if (!word) {
+    notify({ message: 'Place the cursor on the name of a function', severity: 'info', source: 'Refactoring' });
+    return;
+  }
+  try {
+    await changeSignatureAt(h.doc, { line: pos.lineNumber - 1, character: pos.column - 1 }, word);
+  } catch (e) {
+    fail(e);
+  }
+}
+
 /** Create the matching source or header of the active file. */
 async function createMatching(): Promise<void> {
   const h = here();
@@ -364,6 +384,12 @@ export const refactorCommands: UiCommand[] = [
     title: 'Move to Namespace…',
     category: 'Refactor',
     handler: () => moveToNamespace(),
+  },
+  {
+    id: 'refactor.changeSignature',
+    title: 'Change Signature…',
+    category: 'Refactor',
+    handler: () => changeSignature(),
   },
   {
     id: 'refactor.createMatching',

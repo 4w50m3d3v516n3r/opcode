@@ -225,11 +225,17 @@ them is found too:
 | **Extract Variable…**             | Ctrl+Alt+V    | The selected expression becomes a variable.                                                                                                                                                                                                                     |
 | **Extract Function…**             | Ctrl+R Ctrl+M | The selected statements or expression become a function. Variables they change become reference parameters (pointers in C); a `return` inside works.                                                                                                            |
 | **Inline**                        | Ctrl+R Ctrl+I | A local variable, a `typedef` or `using` alias, or a free function is replaced by its value, its type or its body at every use; **Inline Here Only** changes the use at the cursor.                                                                             |
+| **Change Signature…**             | Ctrl+R Ctrl+S | A dialog edits a function's parameters (name, type, default, the value the existing calls pass for a new one, order), its return type, `const`, `noexcept` and `[[nodiscard]]`. Every declaration, override and call follows; the preview always opens.         |
 | **Move Definition to Source**     |               | A function defined in a header gets its body in the matching source (created when missing); the header keeps the declaration.                                                                                                                                   |
 | **Move Definition to Header**     |               | The opposite: the body goes into the header's declaration (a free function becomes `inline`), with the `#include`s it needs.                                                                                                                                    |
 | **Move to File…**                 |               | A free function or a class moves to another header (created when missing), its definitions to that header's source. Files that use it include the new header; the old one includes it, or declares the class forward when it only needs a pointer or reference. |
 | **Move to Namespace…**            |               | The declarations of a function or class are wrapped in a namespace, and its uses are qualified.                                                                                                                                                                 |
 | **Create Matching Header/Source** |               | For a source: a header that declares its functions. For a header: a source that gets the bodies of its inline functions.                                                                                                                                        |
+
+In the Change Signature dialog, Tab moves between fields, Alt+Up and
+Alt+Down move the current parameter, Alt+A adds one, Alt+R removes it,
+Enter opens the preview and Escape cancels. The line under the table shows
+the signature as it will read.
 
 A new source file is added to the CMake list that names the files next to
 it; if none does, the preview says so and you add it yourself. When the

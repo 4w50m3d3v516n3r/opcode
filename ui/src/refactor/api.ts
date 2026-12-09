@@ -104,6 +104,37 @@ export interface EngineStatus {
   stderr?: string[];
 }
 
+/** A function's signature as signature/describe gives it (ADR-023). */
+export interface SignatureDescription {
+  name: string;
+  qualifiedName: string;
+  language: 'c' | 'c++';
+  returnType: string;
+  parameters: { name: string; type: string; default: string }[];
+  variadic: boolean;
+  /** A member function that is not static: it can be const. */
+  member: boolean;
+  const: boolean;
+  noexcept: boolean;
+  nodiscard: boolean;
+  virtual: boolean;
+  /** Itself and every function it overrides or that overrides it. */
+  functions: { name: string; path: string; line: number }[];
+  calls: number;
+}
+
+/** How a new parameter is passed at the existing calls. */
+export type CallValue = { kind: 'default' } | { kind: 'literal'; text: string } | { kind: 'todo' };
+
+/** The new signature for signature/plan. */
+export interface SignatureSpec {
+  parameters: { from?: number; name: string; type: string; default?: string; value?: CallValue }[];
+  returnType?: string;
+  const?: boolean;
+  noexcept?: boolean;
+  nodiscard?: boolean;
+}
+
 export const refactorApi = {
   plan: (request: PlanRequest, edit: unknown, buffers: Buffer[]) =>
     invoke<RefactorPlan>('refactor_plan', { request, edit, buffers }),
@@ -126,6 +157,11 @@ export const refactorApi = {
     invoke<RefactorPlan>('refactor_move_definition', { file, position, to, buffers }),
   moveToFile: (file: string, position: LspPosition, target: string, buffers: Buffer[]) =>
     invoke<RefactorPlan>('refactor_move_to_file', { file, position, target, buffers }),
+  /** The signature of the function at `position` (ADR-023); rejects with 'no-engine' or the reason. */
+  describeSignature: (file: string, position: LspPosition, name: string, buffers: Buffer[]) =>
+    invoke<SignatureDescription>('refactor_describe_signature', { file, position, name, buffers }),
+  changeSignature: (file: string, position: LspPosition, name: string, signature: SignatureSpec, buffers: Buffer[]) =>
+    invoke<RefactorPlan>('refactor_change_signature', { file, position, name, signature, buffers }),
   moveToNamespace: (file: string, position: LspPosition, name: string, namespace: string, buffers: Buffer[]) =>
     invoke<RefactorPlan>('refactor_move_to_namespace', { file, position, name, namespace, buffers }),
   createMatching: (file: string, buffers: Buffer[]) =>

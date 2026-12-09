@@ -27,6 +27,12 @@
   - **Move Definition to Source / to Header**, **Move to File…**, **Move
     to Namespace…** and **Create Matching Header/Source**. New sources are
     added to the CMake list next to them.
+- **Change Signature…** (Ctrl+R Ctrl+S, milestone R2): a dialog reorders,
+  renames, adds and removes parameters, changes defaults, the return type,
+  `const`, `noexcept` and `[[nodiscard]]`. Declarations, overrides in the
+  whole hierarchy and every call follow; a new parameter gets its default,
+  a value or a TODO marker at the calls. It refuses when a call is in a
+  macro, the function's address is taken, or a removed parameter is used.
 - After applying, a rename, an extract function or a move builds the
   project and offers **Roll back** when it adds an error or breaks a test.
   Before changing five files or more in a git working tree with uncommitted
