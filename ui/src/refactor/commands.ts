@@ -29,6 +29,7 @@ import {
   type LspCodeAction,
   moveDefinitionAt,
   moveToFileAt,
+  moveToNamespaceAt,
   PREVIEW_PANEL,
   renameAt,
   renameFileTo,
@@ -199,6 +200,33 @@ async function moveToFile(): Promise<void> {
   }
 }
 
+/** Move the function or class declared at the cursor to a namespace. */
+async function moveToNamespace(): Promise<void> {
+  const h = here();
+  if (!h) return;
+  const pos = h.ed.getPosition();
+  const model = h.ed.getModel();
+  if (!pos || !model) return;
+  const word = model.getWordAtPosition(pos)?.word;
+  if (!word) {
+    notify({ message: 'Place the cursor on the name of a function or class', severity: 'info', source: 'Refactoring' });
+    return;
+  }
+  const input = await showInputBox({
+    prompt: `Namespace to move '${word}' to, like geo::detail`,
+    value: '',
+    validate: (v) =>
+      /^(::)?[A-Za-z_]\w*(::[A-Za-z_]\w*)*$/.test(v.trim()) ? null : 'Enter a namespace name, like geo::detail',
+  });
+  const ns = input?.trim();
+  if (!ns) return;
+  try {
+    await moveToNamespaceAt(h.doc, { line: pos.lineNumber - 1, character: pos.column - 1 }, word, ns);
+  } catch (e) {
+    fail(e);
+  }
+}
+
 /** Create the matching source or header of the active file. */
 async function createMatching(): Promise<void> {
   const h = here();
@@ -331,6 +359,12 @@ export const refactorCommands: UiCommand[] = [
     handler: () => moveDefinition('header'),
   },
   { id: 'refactor.moveToFile', title: 'Move to File…', category: 'Refactor', handler: () => moveToFile() },
+  {
+    id: 'refactor.moveToNamespace',
+    title: 'Move to Namespace…',
+    category: 'Refactor',
+    handler: () => moveToNamespace(),
+  },
   {
     id: 'refactor.createMatching',
     title: 'Create Matching Header/Source',

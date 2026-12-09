@@ -190,6 +190,7 @@ export const MENUS: Menu[] = [
           cmd('Move Definition to &Source', 'refactor.moveToSource', { enabled: hasDoc }),
           cmd('Move Definition to &Header', 'refactor.moveToHeader', { enabled: hasDoc }),
           cmd('Move to &File…', 'refactor.moveToFile', { enabled: hasDoc }),
+          cmd('Move to N&amespace…', 'refactor.moveToNamespace', { enabled: hasDoc }),
           cmd('&Create Matching Header/Source', 'refactor.createMatching', { enabled: hasDoc }),
           SEP,
           cmd('&Undo Refactoring', 'refactor.undo'),

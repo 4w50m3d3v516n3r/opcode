@@ -770,6 +770,29 @@ export async function moveToFileAt(doc: Doc, position: LspPosition, target: stri
   await showPlan(plan, false);
 }
 
+/** Move the function or class declared at `position` (its name: `name`)
+ * to `namespace` (ADR-022): always shown in the preview. */
+export async function moveToNamespaceAt(
+  doc: Doc,
+  position: LspPosition,
+  name: string,
+  namespace: string,
+): Promise<void> {
+  const task = startTask({ title: 'Move to namespace', message: 'Checking…' });
+  let plan: RefactorPlan;
+  try {
+    origin = activeDoc()?.path ?? origin;
+    plan = await refactorApi.moveToNamespace(doc.path, position, name, namespace, buffersFor());
+    task.finish('done');
+  } catch (e) {
+    task.finish('failed', message(e));
+    if (message(e) === 'no-engine') throw new Error('Moving a symbol to a namespace needs the refactoring engine.');
+    throw e;
+  }
+  lastRename = null;
+  await showPlan(plan, false);
+}
+
 /** Create the matching source or header of `doc` (ADR-022): always shown
  * in the preview, since it creates a file. */
 export async function createMatchingFor(doc: Doc): Promise<void> {

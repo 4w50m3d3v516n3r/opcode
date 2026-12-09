@@ -558,6 +558,9 @@ enum Matching {
     Create,
     /// Move the function or class at the position to another header.
     ToFile(opcode_refactor::text::Position, PathBuf),
+    /// Move the function or class at the position (named so in the files to
+    /// search) to a namespace.
+    ToNamespace(opcode_refactor::text::Position, String, String),
 }
 
 /// Move a definition between a header and its source, create the matching
@@ -584,6 +587,7 @@ async fn matching_plan(
         Matching::Move(_, to_source) => counterpart(&file, *to_source, &exists_fn)?.0,
         Matching::Create => new_counterpart(&file, &exists_fn)?,
         Matching::ToFile(_, t) => t.clone(),
+        Matching::ToNamespace(..) => file.clone(),
     };
     let header = if is_header(&file) {
         file.clone()
@@ -605,7 +609,12 @@ async fn matching_plan(
     // that name a file of the same stem.
     let (files, cmake_files) = match ws.root() {
         Some(root) => {
-            let n = name_of(&header);
+            // A namespace move searches the symbol's name, the others the
+            // header's.
+            let (n, whole) = match &op {
+                Matching::ToNamespace(_, name, _) => (name.clone(), true),
+                _ => (name_of(&header), false),
+            };
             let stems = [stem_of(&file), stem_of(&target)];
             tokio::task::spawn_blocking(move || {
                 let mut cmake = files_mentioning(&root, &stems[0], false, "CMakeLists.txt,*.cmake");
@@ -614,7 +623,7 @@ async fn matching_plan(
                         cmake.push(c);
                     }
                 }
-                (files_mentioning(&root, &n, false, CXX_GLOBS), cmake)
+                (files_mentioning(&root, &n, whole, CXX_GLOBS), cmake)
             })
             .await
             .unwrap_or_default()
@@ -633,7 +642,7 @@ async fn matching_plan(
         ));
     }
     let position = match &op {
-        Matching::Move(p, _) | Matching::ToFile(p, _) => *p,
+        Matching::Move(p, _) | Matching::ToFile(p, _) | Matching::ToNamespace(p, ..) => *p,
         Matching::Create => opcode_refactor::text::Position {
             line: 0,
             character: 0,
@@ -667,6 +676,10 @@ async fn matching_plan(
                 params["targetSource"] = json!(source);
             }
             "move/file"
+        }
+        Matching::ToNamespace(_, _, ns) => {
+            params["namespace"] = json!(ns);
+            "move/namespace"
         }
     };
     let answer = engine
@@ -720,6 +733,10 @@ async fn matching_plan(
             format!("Move '{}' to {}", answer.symbol.name, name_of(&target)),
         ),
         Matching::Create => ("create", format!("Create {}", name_of(&target))),
+        Matching::ToNamespace(_, _, ns) => (
+            "move",
+            format!("Move '{}' to namespace {ns}", answer.symbol.name),
+        ),
     };
     let mut s = session(r);
     let plan = s.plan_workspace_edit(
@@ -743,6 +760,26 @@ async fn matching_plan(
         Err("a translation unit did not parse".to_string())
     };
     s.set_checked(plan.id, checked).ok_or_else(|| GONE.into())
+}
+
+/// Move the function or class declared at `position` (named `name`) to
+/// the namespace `namespace`: its declarations are wrapped, its uses
+/// qualified.
+#[tauri::command]
+#[allow(clippy::too_many_arguments)] // Tauri passes state as arguments.
+pub async fn refactor_move_to_namespace(
+    state: State<'_, AppState>,
+    ws: State<'_, Workspace>,
+    tc: State<'_, Toolchains>,
+    r: State<'_, Refactor>,
+    file: PathBuf,
+    position: opcode_refactor::text::Position,
+    name: String,
+    namespace: String,
+    buffers: Vec<Buffer>,
+) -> Result<RefactorPlan, String> {
+    let op = Matching::ToNamespace(position, name, namespace);
+    matching_plan(&state, &ws, &tc, &r, file, op, buffers).await
 }
 
 /// Move the function or class at `position` in a header to the header

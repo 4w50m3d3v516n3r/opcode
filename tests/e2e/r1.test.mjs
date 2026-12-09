@@ -542,6 +542,23 @@ describe('R1 engine rename', { skip: (!CLANGD || !existsSync(ENGINE)) && 'clangd
     });
   });
 
+  it('Refactor > Move to Namespace wraps an inline function in the namespace; undo restores it', async () => {
+    await open('src/timer.h', 'lap(int');
+    await d.fire('refactor.moveToNamespace');
+    await inputBox('laps');
+    await d.waitFor('.rf-preview .rf-name', { timeout: 60000 });
+    const s = await previewState();
+    assert.match(s.title, /Move 'lap' to namespace laps/);
+    await (await d.waitFor('[data-action="apply"]:not([disabled])', { timeout: 30000 })).click();
+    await waitUntil(async () => (await shown('src/timer.h')).includes('namespace laps {'), {
+      message: 'the function was not wrapped',
+    });
+    await d.run('refactor.undo');
+    await waitUntil(async () => !(await shown('src/timer.h')).includes('namespace laps'), {
+      message: 'undo did not restore timer.h',
+    });
+  });
+
   it('Refactor > Rename or Move File moves a header to another folder with relative includes', async () => {
     await open('src/shape.h', 'int area');
     await d.fire('refactor.renameFile');
