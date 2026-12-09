@@ -48,9 +48,10 @@ atomic and always open the preview.
    `private` blocker naming them (no `friend` is added behind the user's
    back).
 3. **Free → member function** (`member/fromFree`): a free function whose
-   first parameter is a class of the project by reference or pointer (or
-   none, for a static member) moves into that class, `const` when the
-   parameter is to const. In the body the parameter's member accesses lose
+   first parameter is a class of the project by reference or pointer
+   moves into that class, `const` when the parameter is to const. (A
+   function without such a parameter would need the user to name the
+   class: not offered.) In the body the parameter's member accesses lose
    it (`c.m` and `c->m` → `this->m`), `c` alone becomes `*this` and `&c`
    becomes `this`. Calls: `f(o, a)` → `o.f(a)`, `f(p, a)` → `p->f(a)`.
    The declaration goes at the end of the class's public part (a `public:`
@@ -101,6 +102,17 @@ the class in its header, or in a new header the user names.
 **Refused, with the reason:** templates and members of class templates,
 classes declared in a file the guard blocks, unions, members declared by a
 macro, and anything whose class has no definition in the project.
+
+**As built (R2):** make static, make const, member → free and free →
+member are modes of `signature/plan` (`static`, `const`, `toFree`,
+`toMember`), sharing its collection, hierarchy, call rewriting and
+recheck. The declaration a change writes in a new place (after or before
+a class, inside one) is found again by where its name lands, so the
+binding and overload checks of the recheck cover it; a body moved out of
+its class is checked by the compile check only. Deleting a declaration
+takes its comment and one blank line with it. Member → free adds a
+forward declaration and the function's declaration before the class when
+the class's own inline bodies call it.
 
 ## Consequences
 

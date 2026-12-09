@@ -1,0 +1,12 @@
+{
+  "refactoring": "engine.changeSignature",
+  "file": "main.cpp",
+  "cursor": "area(r)",
+  "signature": {
+    "toMember": true
+  },
+  "roundTrip": false,
+  "note": "Free to member function: the struct gets a const member (the parameter was a reference to const) with the comment; the definition becomes Rect::area and reads this->w; geo::area(r) becomes r.area() and area(*p) becomes p->area().",
+  "standards": ["c++17"],
+  "clangd": 22
+}

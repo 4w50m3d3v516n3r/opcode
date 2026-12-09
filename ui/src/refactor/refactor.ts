@@ -29,6 +29,7 @@ import { basename, EDITOR_PREFIX, openFile } from '../workspace/workspace.ts';
 import {
   type Applied,
   type Buffer,
+  type ConvertSpec,
   type Note,
   type ParameterObjectSpec,
   type PlanRequest,
@@ -829,12 +830,30 @@ export async function qualifyAt(
   });
 }
 
+/** Convert the function at `position` between member and free function
+ * (ADR-024): a member takes its object as a first parameter `self`; a
+ * free function moves into the class of its first parameter. */
+export async function convertAt(doc: Doc, position: LspPosition, name: string, to: 'free' | 'member'): Promise<void> {
+  await signatureAt(
+    doc,
+    position,
+    name,
+    to === 'free' ? 'Convert to free function' : 'Convert to member function',
+    async (d) => {
+      if (to === 'free' && !d.member && !d.static) throw new Error(`'${d.qualifiedName}' is not a member function.`);
+      if (to === 'member' && (d.member || d.static))
+        throw new Error(`'${d.qualifiedName}' is a member function already.`);
+      return to === 'free' ? { toFree: true } : { toMember: true };
+    },
+  );
+}
+
 async function signatureAt(
   doc: Doc,
   position: LspPosition,
   name: string,
   title: string,
-  dialog: (d: SignatureDescription) => Promise<SignatureSpec | ParameterObjectSpec | undefined>,
+  dialog: (d: SignatureDescription) => Promise<SignatureSpec | ParameterObjectSpec | ConvertSpec | undefined>,
 ): Promise<void> {
   const reading = startTask({ title, message: `Reading the signature of ${name}…` });
   let description: SignatureDescription;

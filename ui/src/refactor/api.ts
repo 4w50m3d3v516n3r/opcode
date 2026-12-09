@@ -138,6 +138,9 @@ export interface SignatureSpec {
   static?: boolean;
 }
 
+/** Member ↔ free function (ADR-024): signature/plan in that mode. */
+export type ConvertSpec = { toFree: true; self?: string } | { toMember: true };
+
 /** Introduce parameter object: signature/plan with the chosen parameters
  * (old indices) in a new struct `type`, passed as `name`. */
 export interface ParameterObjectSpec {
@@ -173,7 +176,7 @@ export const refactorApi = {
     file: string,
     position: LspPosition,
     name: string,
-    signature: SignatureSpec | ParameterObjectSpec,
+    signature: SignatureSpec | ParameterObjectSpec | ConvertSpec,
     buffers: Buffer[],
   ) => invoke<RefactorPlan>('refactor_change_signature', { file, position, name, signature, buffers }),
   moveToNamespace: (file: string, position: LspPosition, name: string, namespace: string, buffers: Buffer[]) =>

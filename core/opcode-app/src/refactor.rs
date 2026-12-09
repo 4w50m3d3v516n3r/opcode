@@ -914,6 +914,12 @@ pub async fn refactor_change_signature(
                 None if signature["static"] == true => {
                     format!("Make '{}' static", answer.symbol.name)
                 }
+                None if signature["toFree"] == true => {
+                    format!("Convert '{}' to a free function", answer.symbol.name)
+                }
+                None if signature["toMember"] == true => {
+                    format!("Convert '{}' to a member function", answer.symbol.name)
+                }
                 None => format!("Change the signature of '{}'", answer.symbol.name),
             },
             source: Source::Engine,

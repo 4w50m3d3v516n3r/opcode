@@ -88,6 +88,13 @@ struct ThisUse {
   bool self = true; // `self` in `text` is the new parameter's name
 };
 
+/// The class of a free function's first parameter (free to member, ADR-024).
+struct Owner {
+  std::string cls, key, ns, file, path, indent, refuse;
+  bool ptr = false, isConst = false, publicAtEnd = true, hasName = false, ownLine = true;
+  unsigned close = 0; // where the member declaration goes: the start of the `}` line, or the `}`
+};
+
 /// One declaration or definition of a function, as written.
 struct FnDecl {
   std::string usr, name, qualified, file, path;
@@ -123,6 +130,9 @@ struct FnDecl {
   bool hasComment = false, thisInMacro = false;
   std::vector<ThisUse> thisUses;
   std::vector<std::pair<std::string, unsigned>> nonPublic; // members the body uses that are not public
+  Owner owner;                   // a free function's first parameter's class
+  bool internal = false;         // `static` or in an anonymous namespace
+  std::vector<ThisUse> selfUses; // the first parameter's uses, as uses of `this`
   // For a parameter object (ADR-023): the enclosing namespace, where a struct
   // goes before this declaration (or its outermost class), and which
   // parameters the body changes.
@@ -255,6 +265,12 @@ struct BodyNames : clang::RecursiveASTVisitor<BodyNames> {
   }
   bool VisitDeclRefExpr(clang::DeclRefExpr *r) {
     add(r->getDecl(), r->getLocation());
+    if (d_ && firstParam(r) && !handledParam_.count(r))
+      if (auto w = here(r->getLocation())) {
+        bool ptr = r->getDecl()->getType()->isPointerType();
+        d_->selfUses.push_back({*w, *w + static_cast<unsigned>(r->getDecl()->getName().size()), ptr ? "this" : "*this",
+                                false});
+      }
     if (d_)
       if (const clang::CXXRecordDecl *rec = recordOf(r->getDecl())) {
         access(r->getDecl(), r->getLocation());
@@ -270,6 +286,16 @@ struct BodyNames : clang::RecursiveASTVisitor<BodyNames> {
     add(m->getMemberDecl(), m->getMemberLoc());
     if (!d_)
       return true;
+    if (const auto *r = llvm::dyn_cast<clang::DeclRefExpr>(m->getBase()->IgnoreParenImpCasts()); r && firstParam(r)) {
+      auto pw = here(r->getLocation());
+      auto mw = here(m->getMemberLoc());
+      std::string between = pw && mw && *mw > *pw ? squeeze(text().substr(*pw, *mw - *pw)) : "";
+      std::string name = r->getDecl()->getName().str();
+      if (between == name + "." || between == name + "->") {
+        handledParam_.insert(r);
+        d_->selfUses.push_back({*pw, *mw, "this->", false});
+      }
+    }
     if (recordOf(m->getMemberDecl()))
       access(m->getMemberDecl(), m->getMemberLoc());
     const auto *t = llvm::dyn_cast<clang::CXXThisExpr>(m->getBase()->IgnoreParenImpCasts());
@@ -291,6 +317,19 @@ struct BodyNames : clang::RecursiveASTVisitor<BodyNames> {
     return true;
   }
   bool VisitUnaryOperator(clang::UnaryOperator *u) {
+    if (d_ && (u->getOpcode() == clang::UO_Deref || u->getOpcode() == clang::UO_AddrOf))
+      if (const auto *r = llvm::dyn_cast<clang::DeclRefExpr>(u->getSubExpr()->IgnoreParens()); r && firstParam(r)) {
+        bool ptr = r->getDecl()->getType()->isPointerType();
+        bool deref = u->getOpcode() == clang::UO_Deref;
+        auto ow = here(u->getOperatorLoc());
+        auto pw = here(r->getLocation());
+        std::string name = r->getDecl()->getName().str();
+        if (ow && pw && (deref == ptr) &&
+            squeeze(text().substr(*ow, *pw + name.size() - *ow)) == (deref ? "*" : "&") + name) {
+          handledParam_.insert(r);
+          d_->selfUses.push_back({*ow, *pw + static_cast<unsigned>(name.size()), deref ? "*this" : "this", false});
+        }
+      }
     if (!d_ || u->getOpcode() != clang::UO_Deref)
       return true;
     const auto *t = llvm::dyn_cast<clang::CXXThisExpr>(u->getSubExpr()->IgnoreParens());
@@ -349,6 +388,11 @@ struct BodyNames : clang::RecursiveASTVisitor<BodyNames> {
     return std::nullopt;
   }
   llvm::StringRef text() { return sm_.getBufferData(sm_.getFileID(sm_.getFileLoc(f_->getLocation()))); }
+  /// A use of a free function's first parameter.
+  bool firstParam(const clang::DeclRefExpr *r) const {
+    const auto *p = llvm::dyn_cast<clang::ParmVarDecl>(r->getDecl());
+    return p && !llvm::isa<clang::CXXMethodDecl>(f_) && p->getDeclContext() == f_ && p->getFunctionScopeIndex() == 0;
+  }
 
   const clang::FunctionDecl *f_;
   const clang::SourceManager &sm_;
@@ -356,6 +400,7 @@ struct BodyNames : clang::RecursiveASTVisitor<BodyNames> {
   FnDecl *d_;
   std::map<unsigned, std::string> &out_;
   std::set<const clang::CXXThisExpr *> handled_;
+  std::set<const clang::DeclRefExpr *> handledParam_;
 };
 
 class Visitor : public clang::RecursiveASTVisitor<Visitor> {
@@ -737,6 +782,9 @@ private:
     else
       d.declBegin = d.retBegin;
 
+    d.internal = f->getStorageClass() == clang::SC_Static || f->isInAnonymousNamespace();
+    if (!m && f->getNumParams() > 0)
+      owner(f, d.owner);
     if (m && m->getParent()->getIdentifier()) {
       d.cls = m->getParent()->getName().str();
       d.clsKey = m->getParent()->isStruct() ? "struct" : "class";
@@ -803,6 +851,62 @@ private:
       }
     }
     return d;
+  }
+
+  /// The class a free function's first parameter refers to or points to.
+  void owner(const clang::FunctionDecl *f, Owner &o) {
+    clang::QualType t = f->getParamDecl(0)->getType();
+    o.ptr = t->isPointerType();
+    if (!o.ptr && !t->isReferenceType())
+      return;
+    clang::QualType pt = o.ptr ? t->getPointeeType() : t.getNonReferenceType();
+    const clang::CXXRecordDecl *rec = pt->getAsCXXRecordDecl();
+    if (!rec || !rec->getIdentifier() || rec->isUnion())
+      return;
+    o.cls = rec->getName().str();
+    o.isConst = pt.isConstQualified();
+    o.ns = nsOf(rec->getDeclContext());
+    const clang::CXXRecordDecl *def = rec->getDefinition();
+    if (!def) {
+      o.refuse = "its definition is not in the project";
+      return;
+    }
+    o.key = def->isStruct() ? "struct" : "class";
+    if (sm_.isInSystemHeader(def->getLocation()) || def->getDescribedClassTemplate() ||
+        llvm::isa<clang::ClassTemplateSpecializationDecl>(def)) {
+      o.refuse = "it is a template or a class of the toolchain";
+      return;
+    }
+    if (def->getDeclContext()->isRecord()) {
+      o.refuse = "it is a nested class";
+      return;
+    }
+    o.hasName = !def->lookup(f->getDeclName()).empty();
+    clang::AccessSpecifier a = def->isClass() ? clang::AS_private : clang::AS_public;
+    for (const clang::Decl *x : def->decls())
+      if (const auto *as = llvm::dyn_cast<clang::AccessSpecDecl>(x))
+        a = as->getAccess();
+    o.publicAtEnd = a == clang::AS_public;
+    auto close = placeOf(sm_, def->getBraceRange().getEnd());
+    auto begin = placeOf(sm_, def->getBeginLoc());
+    if (!close || !begin || close->file != begin->file) {
+      o.refuse = "its definition is written in a macro";
+      return;
+    }
+    llvm::StringRef buf = sm_.getBufferData(sm_.getFileID(sm_.getFileLoc(def->getBraceRange().getEnd())));
+    unsigned ls = close->offset, cb = begin->offset;
+    while (ls > 0 && buf[ls - 1] != '\n')
+      --ls;
+    while (cb > 0 && buf[cb - 1] != '\n')
+      --cb;
+    o.indent = buf.substr(cb, begin->offset - cb).str();
+    if (o.indent.find_first_not_of(" \t") != std::string::npos)
+      o.indent.clear();
+    o.ownLine = buf.substr(ls, close->offset - ls).find_first_not_of(" \t") == llvm::StringRef::npos;
+    o.close = o.ownLine ? ls : close->offset;
+    o.file = close->file;
+    o.path = close->path;
+    u_.paths[o.file] = o.path;
   }
 
   clang::ASTContext &ctx_;
@@ -1089,6 +1193,52 @@ std::optional<unsigned> qualifierBefore(const std::string &text, unsigned at, co
   return k;
 }
 
+/// Where a callee's qualifier (`a::b::`, `::`) starts before `at`.
+unsigned qualifiedStart(const std::string &text, unsigned at) {
+  auto space = [](char c) { return std::isspace(static_cast<unsigned char>(c)) != 0; };
+  auto ident = [](char c) { return std::isalnum(static_cast<unsigned char>(c)) || c == '_'; };
+  unsigned start = at;
+  for (;;) {
+    unsigned k = start;
+    while (k > 0 && space(text[k - 1]))
+      --k;
+    if (k < 2 || text.compare(k - 2, 2, "::") != 0)
+      return start;
+    k -= 2;
+    while (k > 0 && space(text[k - 1]))
+      --k;
+    while (k > 0 && ident(text[k - 1]))
+      --k;
+    start = k;
+  }
+}
+
+/// An expression that can stand before `.` or `->` as written.
+bool postfixAsWritten(llvm::StringRef e) {
+  if (e.empty() || !(std::isalpha(static_cast<unsigned char>(e[0])) || e[0] == '_' || e[0] == ':'))
+    return false;
+  int depth = 0;
+  for (size_t i = 0; i < e.size(); ++i) {
+    char c = e[i];
+    if (c == '(' || c == '[')
+      ++depth;
+    else if (c == ')' || c == ']')
+      --depth;
+    else if (depth == 0 && !(std::isalnum(static_cast<unsigned char>(c)) || c == '_' || c == '.' || c == ':' ||
+                             (c == '-' && i + 1 < e.size() && e[i + 1] == '>') || (c == '>' && i > 0 && e[i - 1] == '-')))
+      return false;
+  }
+  return depth == 0;
+}
+
+/// [b, e) of whole lines, with the blank line before it when a blank line
+/// (or the end) follows: no two blank lines are left in a row.
+unsigned withBlankBefore(const std::string &text, unsigned b, unsigned e) {
+  bool blankBefore = b >= 2 && text[b - 1] == '\n' && text[b - 2] == '\n';
+  bool blankAfter = e >= text.size() || text[e] == '\n';
+  return blankBefore && blankAfter ? b - 1 : b;
+}
+
 std::string useText(const ThisUse &u, const std::string &self) {
   if (!u.self)
     return u.text;
@@ -1240,6 +1390,9 @@ llvm::Expected<json::Value> planSignature(Engine &engine, const json::Object &pa
   json::Array notes;
   // Member to free function (ADR-024): `self` first, unless it is static.
   const bool toFree = params.getBoolean("toFree").value_or(false);
+  // Free to member function (ADR-024): the first parameter becomes `this`.
+  const bool toMember = params.getBoolean("toMember").value_or(false);
+  const Owner &O = R.owner;
   const std::string self = trim(params.getString("self").value_or("self"));
 
   // The target's defaults, and every function's own (where written).
@@ -1382,13 +1535,37 @@ llvm::Expected<json::Value> planSignature(Engine &engine, const json::Object &pa
       }
       np.push_back(std::move(p));
     }
+  } else if (toMember) {
+    if (R.member)
+      return fail("'" + f.name + "' is a member function already.");
+    if (O.cls.empty())
+      return fail("The first parameter of '" + f.name + "' is not a class by reference or pointer.");
+    if (!O.refuse.empty())
+      return fail("Cannot make '" + f.name + "' a member of '" + O.cls + "': " + O.refuse + ".");
+    if (O.hasName)
+      return fail("'" + O.cls + "' has a member named '" + f.name + "' already.");
+    if (std::any_of(f.decls.begin(), f.decls.end(), [](const FnDecl *d) { return d->internal; }))
+      return fail("'" + f.name + "' is static or in an anonymous namespace; a member function cannot be. Remove that first.");
+    if (!f.cxx)
+      return fail("C has no member functions.");
+    for (unsigned i = 1; i < n; ++i) {
+      NewParam p;
+      p.from = i;
+      p.name = R.params[i].name;
+      p.type = R.params[i].type;
+      if (auto d = oldDefault(R.usr, i)) {
+        p.def = *d;
+        p.hasDef = true;
+      }
+      np.push_back(std::move(p));
+    }
   } else if (!list) {
     return fail("signature/plan needs parameters");
   }
   const json::Array none;
   std::set<unsigned> used;
   std::set<std::string> names;
-  for (const json::Value &v : po || toFree ? none : *list) {
+  for (const json::Value &v : po || toFree || toMember ? none : *list) {
     const json::Object *o = v.getAsObject();
     if (!o)
       return fail("a parameter must be an object");
@@ -1485,13 +1662,13 @@ llvm::Expected<json::Value> planSignature(Engine &engine, const json::Object &pa
     if (i != j)
       reordered = true;
   }
-  bool typeChanges = reordered || newReturn || newConst || newNoexcept || newStatic || toFree ||
+  bool typeChanges = reordered || newReturn || newConst || newNoexcept || newStatic || toFree || toMember ||
                      std::any_of(retyped.begin(), retyped.end(), [](bool b) { return b; });
   bool defaultsChange = false;
   for (size_t j = 0; j < m; ++j)
     if (np[j].from && oldDefault(R.usr, *np[j].from) != (np[j].hasDef ? std::optional(np[j].def) : std::nullopt))
       defaultsChange = true;
-  bool anything = typeChanges || defaultsChange || newNodiscard || newStatic || toFree ||
+  bool anything = typeChanges || defaultsChange || newNodiscard || newStatic || toFree || toMember ||
                   std::any_of(renamed.begin(), renamed.end(), [](bool b) { return b; });
   if (!anything)
     return fail("The signature is unchanged.");
@@ -1625,6 +1802,7 @@ llvm::Expected<json::Value> planSignature(Engine &engine, const json::Object &pa
          ++k)
       if (text[k] == '\n') {
         delEnd = k + 1;
+        delBegin = withBlankBefore(text, delBegin, delEnd);
         break;
       }
     auto dedent = [&](const std::string &str) {
@@ -1693,6 +1871,89 @@ llvm::Expected<json::Value> planSignature(Engine &engine, const json::Object &pa
     }
   };
 
+  // Free to member function: the class gets the declaration; a definition
+  // becomes `C::f` without its first parameter, which becomes `this`.
+  auto freeToMember = [&](const FnDecl &d, const std::string &text, std::vector<Change> &out) {
+    if (d.thisInMacro)
+      blocker("macro",
+              "The body of '" + d.qualified + "' (" + where(d.path, d.line) +
+                  ") uses its first parameter through a macro; change it by hand.",
+              d.path);
+    auto space = [](char c) { return c == ' ' || c == '\t'; };
+    if (d.first) {
+      // The member declaration, from the first declaration (with its defaults).
+      std::string spec;
+      for (llvm::StringRef rest = llvm::StringRef(text).substr(d.declBegin, d.retBegin - d.declBegin);
+           !rest.empty();) {
+        auto [word, tail] = rest.trim().split(' ');
+        rest = tail;
+        if (!word.empty() && word != "static" && word != "inline" && word != "extern")
+          spec += word.str() + " ";
+      }
+      std::vector<std::string> ps;
+      for (size_t i = 1; i < d.params.size(); ++i)
+        ps.push_back(text.substr(d.params[i].begin, d.params[i].end - d.params[i].begin));
+      if (d.variadic)
+        ps.push_back("...");
+      unsigned tailEnd = d.definition ? d.bodyBegin : (text[d.declEnd - 1] == ';' ? d.declEnd - 1 : d.declEnd);
+      std::string tail = tailEnd > d.qualEnd ? trim(text.substr(d.qualEnd, tailEnd - d.qualEnd)) : "";
+      std::string head = text.substr(d.retBegin, d.nameAt - d.retBegin) + d.name + "(";
+      std::string member = spec + head + joined(ps) + ")" + (O.isConst ? " const" : "") +
+                           (tail.empty() ? "" : " " + tail) + ";";
+      std::string in = O.indent + "  ";
+      std::string lead = O.ownLine ? (O.publicAtEnd ? "" : O.indent + "public:\n") : (O.publicAtEnd ? " " : " public: ");
+      std::string comment;
+      if (d.hasComment)
+        for (llvm::StringRef rest = llvm::StringRef(text).substr(d.commentBegin, d.declBegin - d.commentBegin);
+             !rest.empty();) {
+          auto [line, tail2] = rest.split('\n');
+          if (!line.trim().empty())
+            comment += (O.ownLine ? in : "") + line.trim().str() + (O.ownLine ? "\n" : " ");
+          rest = tail2;
+        }
+      std::string pre = lead + comment + (O.ownLine ? in : "");
+      Change c{O.close, 0, pre + member + (O.ownLine ? "\n" : " ")};
+      c.nameIn = static_cast<int>(pre.size() + spec.size() + head.size() - d.name.size() - 1);
+      paths[O.file] = O.path;
+      changes[O.file].push_back(c);
+    }
+    if (!d.definition) {
+      // A free declaration goes, with its comment and its line.
+      unsigned from = d.hasComment ? d.commentBegin : d.declBegin;
+      unsigned ls = from;
+      while (ls > 0 && text[ls - 1] != '\n')
+        --ls;
+      bool own = std::all_of(text.begin() + ls, text.begin() + from, space);
+      unsigned delBegin = own ? ls : from, delEnd = d.declEnd;
+      unsigned k = delEnd;
+      while (k < text.size() && space(text[k]))
+        ++k;
+      if (own && k < text.size() && text[k] == '\n') {
+        delEnd = k + 1;
+        delBegin = withBlankBefore(text, delBegin, delEnd);
+      }
+      out.push_back({delBegin, delEnd - delBegin, ""});
+      return;
+    }
+    // The definition: `C::f`, without the first parameter or defaults.
+    std::string prefix = (d.ns == O.ns || O.ns.empty() ? "" : O.ns + "::") + O.cls + "::";
+    out.push_back({d.nameAt, 0, prefix});
+    const ParamInfo &p0 = d.params[0];
+    if (d.params.size() > 1)
+      out.push_back({p0.begin, d.params[1].begin - p0.begin, ""});
+    else if (d.variadic && d.ellipsis)
+      out.push_back({p0.begin, d.ellipsis - p0.begin, ""});
+    else
+      out.push_back({p0.begin, p0.end - p0.begin, ""});
+    for (size_t i = 1; i < d.params.size(); ++i)
+      if (d.params[i].hasDefault)
+        out.push_back({d.params[i].beforeDefault, d.params[i].end - d.params[i].beforeDefault, ""});
+    if (O.isConst)
+      out.push_back({d.rparen + 1, 0, " const"});
+    for (const ThisUse &u : sortedUses(d.selfUses))
+      out.push_back({u.begin, u.end - u.begin, u.text});
+  };
+
   for (const FnDecl *dp : f.decls) {
     const FnDecl &d = *dp;
     paths[d.file] = d.path;
@@ -1711,6 +1972,10 @@ llvm::Expected<json::Value> planSignature(Engine &engine, const json::Object &pa
     }
     if (toFree) {
       memberToFree(d, text, out);
+      continue;
+    }
+    if (toMember) {
+      freeToMember(d, text, out);
       continue;
     }
     bool home = isHome(d);
@@ -1920,6 +2185,38 @@ llvm::Expected<json::Value> planSignature(Engine &engine, const json::Object &pa
         }
         out.push_back({lp + 1, 0, obj + (c.args.empty() ? "" : ", ")});
       }
+      continue;
+    }
+    if (toMember) {
+      // `f(o, a)` → `o.f(a)`, `f(p, a)` → `p->f(a)`.
+      if (c.inMacro || !c.written || c.args.empty()) {
+        blocker("macro",
+                "The call of '" + f.name + "' at " + where(c.path, c.line) +
+                    (c.inMacro ? " is in the body of macro " + c.macro + "; change the macro by hand."
+                               : " cannot be rewritten as written; change it by hand."),
+                c.path);
+        continue;
+      }
+      const std::string &text = textOf(c.file, c.path);
+      std::vector<Change> &out = changes[c.file];
+      std::string obj = trim(c.args[0].text);
+      bool arrow = O.ptr;
+      llvm::StringRef rest = llvm::StringRef(obj).drop_front().ltrim();
+      if (!arrow && obj.size() > 1 && obj[0] == '*' && postfixAsWritten(rest)) {
+        obj = rest.str();
+        arrow = true;
+      } else if (arrow && obj.size() > 1 && obj[0] == '&' && postfixAsWritten(rest)) {
+        obj = rest.str();
+        arrow = false;
+      } else if (!postfixAsWritten(obj)) {
+        obj = "(" + obj + ")";
+      }
+      unsigned callee = qualifiedStart(text, c.at);
+      out.push_back({callee, c.at - callee, obj + (arrow ? "->" : ".")});
+      if (c.args.size() > 1)
+        out.push_back({c.args[0].begin, c.args[1].begin - c.args[0].begin, ""});
+      else
+        out.push_back({c.args[0].begin, c.args[0].end - c.args[0].begin, ""});
       continue;
     }
     const size_t w = c.args.size();
@@ -2164,7 +2461,7 @@ llvm::Expected<json::Value> planSignature(Engine &engine, const json::Object &pa
   // Parse every candidate again in every configuration.
   Places declsAfter = inserted;
   for (const FnDecl *d : f.decls)
-    if (!(toFree && d->first)) // the declaration in the class is gone
+    if (!(toFree && d->first) && !(toMember && !d->definition)) // declarations that are gone
       declsAfter.insert({d->file, shift(d->file, d->nameAt)});
   std::map<std::pair<std::string, unsigned>, const CallSite *> callAt;
   for (const CallSite *c : f.calls)

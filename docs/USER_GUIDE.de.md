@@ -267,6 +267,12 @@ gefunden:
   die erste Verwendung), oder `const` in der ganzen Hierarchie, und nur,
   wenn der Compiler zustimmt: ändert der Rumpf einen Member, wird mit der
   Meldung des Compilers abgelehnt.
+- **Class Members > Convert to Free Function / to Member Function**: eine
+  Memberfunktion verlässt ihre Klasse, das Objekt wird erster Parameter
+  `self` und `o.f(a)` wird `f(o, a)` (verwendet der Rumpf private Member,
+  wird abgelehnt; ein `friend` wird nicht ergänzt); umgekehrt zieht eine
+  freie Funktion in die Klasse ihres ersten Parameters, `f(o, a)` wird
+  `o.f(a)`.
 - **Move Definition to Source**: eine im Header definierte Funktion bekommt
   ihren Rumpf in der passenden Quelldatei (die bei Bedarf angelegt wird);
   der Header behält die Deklaration.

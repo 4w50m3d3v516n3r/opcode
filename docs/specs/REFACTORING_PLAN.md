@@ -150,7 +150,8 @@ budgets of spec §6 measured on a large project.
 3. **Make static / make const** (ADR-024), only when proven: a member
    function that uses no `this` becomes `static`; one that writes no member
    and calls only const members becomes `const` (make static and make const
-   done: on change signature, 4 golden cases, E2E). **Member ↔ free function**.
+   done: on change signature, 4 golden cases, E2E). **Member ↔ free function**
+   (done: 9 golden cases, E2E).
 4. **Encapsulate field** (ADR-024): a getter and setter, const-correct;
    every access outside the class goes through them.
 5. **Extract class / interface / superclass, pull members up / push members

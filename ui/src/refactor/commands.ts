@@ -23,6 +23,7 @@ import {
   canRename,
   changeSignatureAt,
   codeActionsAt,
+  convertAt,
   createMatchingFor,
   deleteAt,
   extractAt,
@@ -232,7 +233,9 @@ async function moveToNamespace(): Promise<void> {
 
 /** Change the signature of the function at the cursor (ADR-023), put some
  * of its parameters into a struct, or make it static or const (ADR-024). */
-async function changeSignature(how: 'dialog' | 'object' | 'static' | 'const' = 'dialog'): Promise<void> {
+async function changeSignature(
+  how: 'dialog' | 'object' | 'static' | 'const' | 'free' | 'member' = 'dialog',
+): Promise<void> {
   const h = here();
   if (!h) return;
   const pos = h.ed.getPosition();
@@ -247,6 +250,7 @@ async function changeSignature(how: 'dialog' | 'object' | 'static' | 'const' = '
     const at = { line: pos.lineNumber - 1, character: pos.column - 1 };
     if (how === 'object') await introduceParameterObjectAt(h.doc, at, word);
     else if (how === 'static' || how === 'const') await qualifyAt(h.doc, at, word, how);
+    else if (how === 'free' || how === 'member') await convertAt(h.doc, at, word, how);
     else await changeSignatureAt(h.doc, at, word);
   } catch (e) {
     fail(e);
@@ -405,6 +409,18 @@ export const refactorCommands: UiCommand[] = [
   },
   { id: 'refactor.makeStatic', title: 'Make Static', category: 'Refactor', handler: () => changeSignature('static') },
   { id: 'refactor.makeConst', title: 'Make Const', category: 'Refactor', handler: () => changeSignature('const') },
+  {
+    id: 'refactor.toFreeFunction',
+    title: 'Convert to Free Function',
+    category: 'Refactor',
+    handler: () => changeSignature('free'),
+  },
+  {
+    id: 'refactor.toMemberFunction',
+    title: 'Convert to Member Function',
+    category: 'Refactor',
+    handler: () => changeSignature('member'),
+  },
   {
     id: 'refactor.createMatching',
     title: 'Create Matching Header/Source',

@@ -1,0 +1,13 @@
+{
+  "refactoring": "engine.changeSignature",
+  "file": "main.cpp",
+  "cursor": "area(r)",
+  "signature": {
+    "toMember": true
+  },
+  "expectError": "already",
+  "apply": false,
+  "note": "Negative: the class has a member of that name.",
+  "standards": ["c++17"],
+  "clangd": 22
+}

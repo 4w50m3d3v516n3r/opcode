@@ -241,7 +241,12 @@ them was, and every call builds it: `scale(ScaleArgs{2, 3})`.
 body does not use `this` (the engine names the first use otherwise);
 **Make Const** makes it `const` in the whole hierarchy, and only when the
 compiler agrees: a body that changes a member is refused with the
-compiler's message.
+compiler's message. **Convert to Free Function** takes a member out of
+its class: the object becomes the first parameter `self`, and `o.f(a)`
+becomes `f(o, a)`; a body that uses private members is refused (no
+`friend` is added). **Convert to Member Function** does the opposite for a
+free function whose first parameter is a class of the project: `f(o, a)`
+becomes `o.f(a)`.
 
 In the Change Signature dialog, Tab moves between fields, Alt+Up and
 Alt+Down move the current parameter, Alt+A adds one, Alt+R removes it,

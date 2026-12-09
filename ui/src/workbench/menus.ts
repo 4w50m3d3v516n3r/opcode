@@ -195,6 +195,8 @@ export const MENUS: Menu[] = [
             items: () => [
               cmd('Make &Static', 'refactor.makeStatic', { enabled: hasDoc }),
               cmd('Make &Const', 'refactor.makeConst', { enabled: hasDoc }),
+              cmd('Convert to &Free Function', 'refactor.toFreeFunction', { enabled: hasDoc }),
+              cmd('Convert to &Member Function', 'refactor.toMemberFunction', { enabled: hasDoc }),
             ],
           },
           cmd('Move Definition to &Source', 'refactor.moveToSource', { enabled: hasDoc }),

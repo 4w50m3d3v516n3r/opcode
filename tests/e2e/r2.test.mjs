@@ -267,4 +267,29 @@ describe('R2 change signature', {
       message: 'undo did not restore units.h',
     });
   });
+
+  it('Class Members > Convert to Free Function: the member leaves the class, the call takes the object', async () => {
+    await open('src/units.h', 'toMillis');
+    await d.fire('refactor.toFreeFunction');
+    await d.waitFor('.rf-preview .rf-name', { timeout: 60000 });
+    assert.match(
+      await d.execute(() => document.querySelector('.rf-name')?.textContent),
+      /'toMillis' to a free function/,
+    );
+    await (await d.waitFor('[data-action="apply"]:not([disabled])', { timeout: 30000 })).click();
+    await waitUntil(
+      async () =>
+        (await shown('src/units.h')).includes(
+          'inline int toMillis(const Units &self, int seconds) { return seconds * 1000; }',
+        ),
+      { message: 'toMillis did not leave the class' },
+    );
+    await waitUntil(async () => (await shown('src/main.cpp')).includes('toMillis(Units(), b)'), {
+      message: 'the call does not pass the object',
+    });
+    await d.run('refactor.undo');
+    await waitUntil(async () => (await shown('src/units.h')).includes('int toMillis(int seconds) const {'), {
+      message: 'undo did not restore units.h',
+    });
+  });
 });
