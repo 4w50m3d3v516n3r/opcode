@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.2.2
+
 **Fixed**
 
 - The Debug Console showed the program's output only when the program
