@@ -132,6 +132,41 @@ pub fn cmake_edits(cmake: &Path, text: &str, from: &Path, to: &Path) -> Vec<Engi
     out
 }
 
+/// The edit that lists a new source `new` in a CMake file: right after the
+/// first of `siblings` it names (its header, or another file of the same
+/// folder), in the same spelling style. None when it names none of them
+/// (a glob, or another target).
+pub fn cmake_add_source(
+    cmake: &Path,
+    text: &str,
+    new: &Path,
+    siblings: &[PathBuf],
+) -> Option<EngineEdit> {
+    let dir = cmake.parent()?;
+    let new_rel = relative(new, dir)?;
+    if !cmake_edits(cmake, text, new, new).is_empty() {
+        return None; // already listed
+    }
+    for s in siblings {
+        if let Some(e) = cmake_edits(cmake, text, s, s).into_iter().next() {
+            let prefix = &text[..e.offset];
+            let dir_var = ["${CMAKE_CURRENT_SOURCE_DIR}/", "${CMAKE_CURRENT_LIST_DIR}/"]
+                .into_iter()
+                .find(|v| prefix.ends_with(v))
+                .unwrap_or("");
+            return Some(EngineEdit {
+                path: cmake.to_path_buf(),
+                offset: e.offset + e.length,
+                length: 0,
+                new_text: format!(" {dir_var}{new_rel}"),
+                kind: "code".into(),
+                selected: true,
+            });
+        }
+    }
+    None
+}
+
 /// Whether `i` is after a `#` on its line (a CMake comment; quotes ignored).
 fn in_comment(text: &str, i: usize) -> bool {
     let line = text[..i].rsplit('\n').next().unwrap_or("");
@@ -235,6 +270,52 @@ mod tests {
         );
         assert_eq!(sub.len(), 1);
         assert_eq!(sub[0].new_text, "new.cpp");
+    }
+
+    #[test]
+    fn a_new_source_is_listed_after_its_header_or_a_sibling() {
+        let cmake = PathBuf::from(r"C:\p\CMakeLists.txt");
+        let text = "add_executable(app src/main.cpp src/shape.h) # src/util.h\n";
+        let new = PathBuf::from(r"C:\p\src\shape.cpp");
+        let e =
+            cmake_add_source(&cmake, text, &new, &[PathBuf::from(r"C:\p\src\shape.h")]).unwrap();
+        assert_eq!(
+            e.offset,
+            text.find(" src/shape.h)").unwrap() + " src/shape.h".len()
+        );
+        assert_eq!(e.new_text, " src/shape.cpp");
+        // Not the header: another source of the folder.
+        let text = "add_library(lib ${CMAKE_CURRENT_SOURCE_DIR}/src/main.cpp)\n";
+        let e = cmake_add_source(
+            &cmake,
+            text,
+            &new,
+            &[
+                PathBuf::from(r"C:\p\src\shape.h"),
+                PathBuf::from(r"C:\p\src\main.cpp"),
+            ],
+        )
+        .unwrap();
+        assert_eq!(e.new_text, " ${CMAKE_CURRENT_SOURCE_DIR}/src/shape.cpp");
+        // Already listed, or nothing to go by.
+        assert!(
+            cmake_add_source(
+                &cmake,
+                "add_executable(app src/shape.cpp src/main.cpp)",
+                &new,
+                &[PathBuf::from(r"C:\p\src\main.cpp")]
+            )
+            .is_none()
+        );
+        assert!(
+            cmake_add_source(
+                &cmake,
+                "file(GLOB SRC src/*.cpp)",
+                &new,
+                &[PathBuf::from(r"C:\p\src\main.cpp")]
+            )
+            .is_none()
+        );
     }
 
     #[test]
