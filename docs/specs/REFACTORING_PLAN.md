@@ -126,3 +126,73 @@ pipeline of spec §4.
 
 - Rename over the corpus passes build and tests.
 - All negative tests for macros, `#ifdef` and name clashes pass.
+
+## R2: Core refactorings II
+
+Goal (spec §10): the refactorings that change signatures and class
+structure, the constants and C-specific refactorings, and the performance
+budgets of spec §6 measured on a large project.
+
+### Deliverables, in build order
+
+1. **Change signature** (ADR-023): `signature/describe` (the function's
+   parameters, return type, qualifiers and hierarchy) and `signature/plan`:
+   add, remove, reorder and rename parameters, change their types and
+   default values, the return type, `const`, `noexcept` and `[[nodiscard]]`.
+   Every declaration, definition and override in the hierarchy and every
+   call site changes; a new parameter's value at the calls is the user's
+   choice (its default, a literal, or a flagged `/* TODO */` marker). Calls
+   the engine cannot rewrite (macro bodies, the function's address taken,
+   dependent calls in templates) are listed. A dialog edits the signature;
+   the preview follows.
+2. **Introduce parameter object** (ADR-023): a struct from selected
+   parameters, built on change signature.
+3. **Make static / make const** (ADR-024), only when proven: a member
+   function that uses no `this` becomes `static`; one that writes no member
+   and calls only const members becomes `const`. **Member ↔ free function**.
+4. **Encapsulate field** (ADR-024): a getter and setter, const-correct;
+   every access outside the class goes through them.
+5. **Extract class / interface / superclass, pull members up / push members
+   down** (ADR-024), keeping access and virtual-ness.
+6. **Magic number or string → named constant** (ADR-025): `constexpr`,
+   `static const` or `#define`, by language and the user's choice; every
+   equal literal in the scope on request.
+7. **C refactorings** (ADR-025): a function-like macro → `static inline`
+   function (only when the macro is expression-safe, else the reason);
+   object-like macros → `enum`, `static const` or `constexpr` (C23); `const`
+   on pointer parameters never written through; file-scope functions and
+   variables not used elsewhere → `static`; struct and its functions →
+   opaque handle.
+8. **Performance** (ADR-026): a benchmark project of about 1,000 files and
+   300k lines, pinned like the corpus; benchmarks for every budget of spec
+   §6 (Refactor menu, rename preview, inline rename, change signature with
+   200 call sites, memory) in CI with regressions tracked.
+9. **Corpus:** extract function and change signature (a parameter added
+   with a default) join the random renames.
+
+### Tests
+
+- Golden cases for every refactoring above; negative cases for every refusal.
+- Change signature on a virtual function with three overrides and 50+ call
+  sites in several files: builds and behaves the same.
+- Round trips: change signature and back (reorder, rename, add then remove)
+  is byte-identical.
+- E2E: change signature through the dialog; preview with an unchecked call
+  site marks the plan partial.
+
+### Acceptance (spec)
+
+- Change signature on a virtual function with 3 overrides and 50+ call
+  sites passes build and tests.
+- The performance budgets are met.
+
+### Risks
+
+- Change signature touches every call site: one missed call breaks the
+  build. The parse check of every affected unit in every configuration
+  catches it before applying, but files outside the candidates (found by
+  the function's name) are not parsed.
+- The benchmark project must build with MSYS2's GCC on Windows; most large
+  C++ projects need some patching or many dependencies.
+- The class refactorings move code between files: the include and forward
+  declaration logic of the moves (ADR-022) is reused and carries its limits.

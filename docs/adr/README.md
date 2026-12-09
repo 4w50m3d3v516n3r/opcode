@@ -27,3 +27,4 @@ Superseded records stay in place with a pointer to the replacement.
 | [020](020-refactoring-corpus.md)               | The refactoring corpus: pinned projects, random renames, build and tests | Accepted |
 | [021](021-delete-and-extract.md)               | Safe delete, extract and inline: the engine's own                        | Accepted |
 | [022](022-move.md)                             | Move: definitions, symbols, namespaces and matching files                | Accepted |
+| [023](023-change-signature.md)                 | Change signature and introduce parameter object                          | Accepted |
