@@ -210,6 +210,24 @@ async fn plan_ast(
             "create",
             json!({"file": file, "target": target, "configs": configs, "files": candidates}),
         )
+    } else if p.refactoring == "engine.changeSignature" {
+        let cursor = p.cursor.as_deref().ok_or("cursor is required")?;
+        let (offset, _) = text
+            .match_indices(cursor)
+            .nth(p.nth - 1)
+            .ok_or_else(|| format!("'{cursor}' (occurrence {}) not found", p.nth))?;
+        let mut params = p
+            .signature
+            .clone()
+            .ok_or("signature (the new signature) is required")?;
+        let o = params
+            .as_object_mut()
+            .ok_or("signature must be an object")?;
+        o.insert("file".into(), json!(file));
+        o.insert("offset".into(), json!(offset));
+        o.insert("configs".into(), json!(configs));
+        o.insert("files".into(), json!(candidates));
+        ("signature/plan", "signature", params)
     } else if p.refactoring == "engine.moveToNamespace" {
         let cursor = p.cursor.as_deref().ok_or("cursor is required")?;
         let (offset, _) = text
@@ -443,7 +461,8 @@ pub async fn run_case(dir: &Path, bin: &Path, work: &Path, p: &Params) -> Result
         || p.refactoring.starts_with("engine.moveTo")
         || p.refactoring == "engine.createMatching"
         || p.refactoring == "engine.moveToFile"
-        || p.refactoring == "engine.moveToNamespace";
+        || p.refactoring == "engine.moveToNamespace"
+        || p.refactoring == "engine.changeSignature";
     let (position, new_name) = if renames_file || extracts {
         (
             Position {

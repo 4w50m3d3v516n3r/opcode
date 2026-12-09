@@ -1,0 +1,15 @@
+{
+  "refactoring": "engine.changeSignature",
+  "file": "main.cpp",
+  "cursor": "scale(2",
+  "signature": {
+    "parameters": [
+      { "from": 1, "name": "factor", "type": "int" },
+      { "from": 0, "name": "amount", "type": "int" },
+      { "name": "offset", "type": "int", "default": "0", "value": { "kind": "default" } }
+    ]
+  },
+  "standards": ["c++17"],
+  "clangd": 22,
+  "note": "Reorder, rename and add a parameter with a default: the declaration in the header, the definition and its body, and every call follow; the calls leave the new parameter to its default."
+}

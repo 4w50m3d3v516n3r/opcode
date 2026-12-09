@@ -35,6 +35,7 @@ add_executable(opcode-refactord
   src/move.cpp
   src/move_file.cpp
   src/move_namespace.cpp
+  src/signature.cpp
   src/includes.cpp
   src/rename.cpp
 )

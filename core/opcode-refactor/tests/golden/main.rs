@@ -70,6 +70,9 @@ struct Params {
     /// plan warns about exactly that, e.g. a stringified macro argument).
     /// The case fails if both trees behave alike.
     expect_behaviour_change: Option<String>,
+    /// `engine.changeSignature`: the new signature, as signature/plan takes
+    /// it (parameters, returnType, const, noexcept, nodiscard).
+    signature: Option<serde_json::Value>,
     /// Extra clangd arguments (e.g. `--hidden-features`).
     #[serde(default)]
     clangd_args: Vec<String>,

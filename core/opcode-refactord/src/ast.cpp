@@ -3,11 +3,13 @@
 #include <clang/AST/ExprCXX.h>
 #include <clang/AST/ParentMapContext.h>
 #include <clang/AST/StmtCXX.h>
+#include <clang/Index/USRGeneration.h>
 #include <llvm/Support/MemoryBuffer.h>
 
 #include <algorithm>
 #include <cctype>
 #include <set>
+#include <thread>
 
 namespace opcode::ast {
 
@@ -525,6 +527,27 @@ bool needParens(clang::ASTContext &ctx, const clang::Expr *use, int p) {
 
 unsigned lineOf(const std::string &text, unsigned offset) {
   return 1 + static_cast<unsigned>(std::count(text.begin(), text.begin() + std::min<size_t>(offset, text.size()), '\n'));
+}
+
+std::string declUsr(const clang::Decl *d) {
+  llvm::SmallString<128> buf;
+  if (!d || clang::index::generateUSRForDecl(d, buf))
+    return {};
+  return buf.str().str();
+}
+
+void parallel(size_t n, const std::function<void(size_t)> &fn, const std::atomic<bool> &cancelled) {
+  std::atomic<size_t> next{0};
+  unsigned threads = std::max(1u, std::thread::hardware_concurrency() / 2);
+  threads = static_cast<unsigned>(std::min<size_t>(threads, n));
+  std::vector<std::thread> pool;
+  for (unsigned i = 0; i < threads; ++i)
+    pool.emplace_back([&] {
+      for (size_t k; !cancelled && (k = next++) < n;)
+        fn(k);
+    });
+  for (auto &t : pool)
+    t.join();
 }
 
 } // namespace opcode::ast

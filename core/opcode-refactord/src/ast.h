@@ -15,8 +15,11 @@
 #include <llvm/Support/Error.h>
 #include <llvm/Support/JSON.h>
 
+#include <atomic>
+#include <functional>
 #include <memory>
 #include <optional>
+#include <type_traits>
 #include <string>
 #include <tuple>
 #include <vector>
@@ -133,8 +136,13 @@ public:
     struct Action : clang::ASTFrontendAction {
       Make make;
       explicit Action(Make m) : make(std::move(m)) {}
-      std::unique_ptr<clang::ASTConsumer> CreateASTConsumer(clang::CompilerInstance &, llvm::StringRef) override {
-        return make();
+      // A maker that takes the CompilerInstance can add preprocessor
+      // callbacks before the file is read.
+      std::unique_ptr<clang::ASTConsumer> CreateASTConsumer(clang::CompilerInstance &ci, llvm::StringRef) override {
+        if constexpr (std::is_invocable_v<Make &, clang::CompilerInstance &>)
+          return make(ci);
+        else
+          return make();
       }
     };
     return std::make_unique<Action>(make_);
@@ -213,5 +221,13 @@ bool needParens(clang::ASTContext &ctx, const clang::Expr *use, int p);
 
 /// The 1-based line of `offset` in `text`.
 unsigned lineOf(const std::string &text, unsigned offset);
+
+/// A declaration's USR, "" when it has none.
+std::string declUsr(const clang::Decl *d);
+
+/// Runs `fn(0)` … `fn(n - 1)` on CPU cores / 2 threads (spec §6: the
+/// sidecar's memory stays bounded); jobs not started yet are skipped once
+/// `cancelled` is set.
+void parallel(size_t n, const std::function<void(size_t)> &fn, const std::atomic<bool> &cancelled);
 
 } // namespace opcode::ast
