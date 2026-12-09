@@ -2931,6 +2931,7 @@ dependencies = [
  "opcode-lsp-host",
  "opcode-nasm-dwarf",
  "opcode-pkg",
+ "opcode-refactor",
  "opcode-toolchain",
  "portable-pty",
  "semver",

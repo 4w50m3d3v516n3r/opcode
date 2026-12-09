@@ -238,22 +238,26 @@ impl Session {
         Some(plan)
     }
 
-    /// Record the result of the pre-apply parse check (ADR-018): errors the
-    /// planned text adds, or `None` when the check could not run.
-    pub fn set_checked(&mut self, id: u64, new_errors: Option<Vec<Note>>) -> Option<RefactorPlan> {
+    /// Record the result of the pre-apply parse check (ADR-018): the errors
+    /// the planned text adds, or why the check could not run.
+    pub fn set_checked(
+        &mut self,
+        id: u64,
+        result: Result<Vec<Note>, String>,
+    ) -> Option<RefactorPlan> {
         let plan = self.plans.get_mut(&id)?;
         plan.warnings
             .retain(|w| w.code != "newError" && w.code != "notChecked");
-        match new_errors {
-            Some(errors) => {
+        match result {
+            Ok(errors) => {
                 plan.checked = errors.is_empty();
                 plan.warnings.extend(errors);
             }
-            None => {
+            Err(reason) => {
                 plan.checked = false;
                 plan.warnings.push(Note::new(
                     "notChecked",
-                    "Not checked: the refactoring engine is not available, so the result was not parsed before applying.",
+                    format!("Not checked before applying: {reason}."),
                     None,
                 ));
             }
@@ -313,11 +317,14 @@ impl Session {
             .collect();
         let outcome = commit(&changes, buffers).map_err(ApplyError::Tx)?;
         let plan = self.plans.remove(&id).expect("checked above");
-        self.history.push(Entry {
-            plan_id: plan.id,
-            title: plan.title.clone(),
-            changes,
-        });
+        // A refactoring that changed nothing is not an undo step.
+        if !changes.is_empty() {
+            self.history.push(Entry {
+                plan_id: plan.id,
+                title: plan.title.clone(),
+                changes,
+            });
+        }
         Ok(Applied {
             title: plan.title,
             outcome,
@@ -407,7 +414,7 @@ mod tests {
             .unwrap();
         assert_eq!(plan.confidence, Confidence::NeedsReview, "not checked yet");
         assert_eq!(plan.verification, Level::Parse);
-        let plan = s.set_checked(plan.id, Some(vec![])).unwrap();
+        let plan = s.set_checked(plan.id, Ok(vec![])).unwrap();
         assert_eq!(plan.confidence, Confidence::Safe);
 
         let applied = s.apply(plan.id, &buffers).unwrap();

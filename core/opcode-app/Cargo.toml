@@ -19,6 +19,7 @@ opcode-build = { path = "../opcode-build" }
 opcode-dap = { path = "../opcode-dap" }
 opcode-nasm-dwarf = { path = "../opcode-nasm-dwarf" }
 opcode-pkg = { path = "../opcode-pkg" }
+opcode-refactor = { path = "../opcode-refactor" }
 opcode-toolchain = { path = "../opcode-toolchain" }
 tauri = { version = "2.12", features = [] }
 tauri-plugin-dialog = "2.8"

@@ -3,7 +3,8 @@
 //!
 //! `initialize` reports `FAKE_LLVM_VERSION` (default 22.1.4);
 //! `debug/sleep {ms}` answers after a delay; `debug/crash` exits with 3;
-//! `document/check` echoes the overlay paths it was given.
+//! `document/check` echoes the overlay paths it was given (after
+//! `FAKE_CHECK_DELAY_MS`).
 
 use std::io::{BufRead, BufReader, Write};
 
@@ -62,6 +63,13 @@ fn main() {
                 std::process::exit(3);
             }
             "document/check" => {
+                // Lets tests kill the engine while a check is running.
+                if let Some(ms) = std::env::var("FAKE_CHECK_DELAY_MS")
+                    .ok()
+                    .and_then(|v| v.parse().ok())
+                {
+                    std::thread::sleep(std::time::Duration::from_millis(ms));
+                }
                 let overlays: Vec<Value> = params["overlays"]
                     .as_array()
                     .map(|a| a.iter().map(|o| o["path"].clone()).collect())

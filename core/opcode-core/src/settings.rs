@@ -159,6 +159,14 @@ pub fn core_schema() -> Map<String, Value> {
             "enum": ["x64", "x86"], "default": "x64",
             "description": "Active target architecture."
         },
+        "refactor.excludedDirs": {
+            "type": "array", "items": { "type": "string" }, "default": ["third_party", "external", "vendor"],
+            "description": "Folders refactorings never change: a name matches a folder of that name anywhere in the project, a path with a slash (libs/zlib) a folder from the project root."
+        },
+        "refactor.verification": {
+            "type": "object", "default": {},
+            "description": "Verification per refactoring kind, overriding the defaults: for example { \"rename\": \"test\" }. Levels: parse, build, test."
+        },
         "packages.vcpkgRoot": {
             "type": "string", "default": "",
             "description": "vcpkg folder. Empty: %LOCALAPPDATA%\\Opcode\\vcpkg (installed on demand)."
