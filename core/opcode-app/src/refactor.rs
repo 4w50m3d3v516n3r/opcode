@@ -523,41 +523,76 @@ fn counterpart(
     ))
 }
 
-/// Move the function definition at `position` to the matching source
-/// (`to: "source"`) or header (`"header"`), creating a missing source and
-/// listing it in the CMake target next to its header or a sibling.
-#[tauri::command]
-#[allow(clippy::too_many_arguments)] // Tauri passes state as arguments.
-pub async fn refactor_move_definition(
-    state: State<'_, AppState>,
-    ws: State<'_, Workspace>,
-    tc: State<'_, Toolchains>,
-    r: State<'_, Refactor>,
+fn is_header(file: &Path) -> bool {
+    let ext = file
+        .extension()
+        .map(|e| e.to_string_lossy().to_ascii_lowercase())
+        .unwrap_or_default();
+    HEADER_EXTS.contains(&ext.as_str())
+}
+
+/// Where the matching source or header of `file` is created; an error when
+/// it exists.
+fn new_counterpart(file: &Path, exists: &dyn Fn(&Path) -> bool) -> Result<PathBuf, String> {
+    let header = is_header(file);
+    if !header && !filerename::is_cxx(file) {
+        return Err("Create Matching Header/Source works on a C or C++ source or header.".into());
+    }
+    match counterpart(file, header, exists) {
+        Ok((p, true)) => Err(format!(
+            "{} exists already.",
+            p.file_name()
+                .map(|n| n.to_string_lossy().into_owned())
+                .unwrap_or_default()
+        )),
+        Ok((p, false)) => Ok(p),
+        Err(_) => Ok(file.with_extension("h")), // a source without a header
+    }
+}
+
+/// What [`matching_plan`] does.
+enum Matching {
+    /// Move the definition at the position to the source (true) or header.
+    Move(opcode_refactor::text::Position, bool),
+    /// Create the matching source or header.
+    Create,
+}
+
+/// Move a definition between a header and its source, or create the
+/// matching file; a new source is listed in the CMake target next to its
+/// header or a sibling.
+async fn matching_plan(
+    state: &AppState,
+    ws: &Workspace,
+    tc: &Toolchains,
+    r: &Refactor,
     file: PathBuf,
-    position: opcode_refactor::text::Position,
-    to: String,
+    op: Matching,
     buffers: Vec<Buffer>,
 ) -> Result<RefactorPlan, String> {
-    let to_source = to == "source";
-    let mut warnings = configure(&mut session(&r), &state, &ws, &tc);
-    let Some(engine) = engine(&r, &tc, &state).cloned() else {
+    let mut warnings = configure(&mut session(r), state, ws, tc);
+    let Some(engine) = engine(r, tc, state).cloned() else {
         return Err(NO_ENGINE.into());
     };
     let overlays: Vec<(PathBuf, String)> = buffers.into_iter().map(|b| (b.path, b.text)).collect();
     let map: BTreeMap<String, String> = overlays.iter().map(|(p, t)| (key(p), t.clone())).collect();
     let base = Buffers(&map);
-    let (target, exists) = counterpart(&file, to_source, &|p: &Path| {
-        map.contains_key(&key(p)) || p.is_file()
-    })?;
-    let header = if to_source {
+    let exists_fn = |p: &Path| map.contains_key(&key(p)) || p.is_file();
+    let (target, exists) = match &op {
+        Matching::Move(_, to_source) => counterpart(&file, *to_source, &exists_fn)?,
+        Matching::Create => (new_counterpart(&file, &exists_fn)?, false),
+    };
+    let header = if is_header(&file) {
         file.clone()
     } else {
         target.clone()
     };
-    let header_name = header
-        .file_name()
-        .map(|n| n.to_string_lossy().into_owned())
-        .unwrap_or_default();
+    let name_of = |p: &Path| {
+        p.file_name()
+            .map(|n| n.to_string_lossy().into_owned())
+            .unwrap_or_default()
+    };
+    let header_name = name_of(&header);
 
     // Candidates: the files that include the header (by name); CMake lists.
     let (files, cmake_files) = match ws.root() {
@@ -582,14 +617,20 @@ pub async fn refactor_move_definition(
         }
         None => (vec![], vec![]),
     };
+    let position = match &op {
+        Matching::Move(p, _) => *p,
+        Matching::Create => opcode_refactor::text::Position {
+            line: 0,
+            character: 0,
+        },
+    };
     let range = opcode_refactor::text::Range {
         start: position,
         end: position,
     };
-    let (dbs, driver) = engine_context(&engine, ws.root().as_deref(), &tc, &state).await?;
+    let (dbs, driver) = engine_context(&engine, ws.root().as_deref(), tc, state).await?;
     let mut params =
         engine_rename::extract_params(&file, range, "", &base, &overlays, &dbs, driver.as_deref())?;
-    params["to"] = json!(if to_source { "source" } else { "header" });
     params["target"] = json!(target);
     params["files"] = json!(
         files
@@ -597,15 +638,22 @@ pub async fn refactor_move_definition(
             .take(MAX_SEARCHED_FILES)
             .collect::<Vec<_>>()
     );
+    let method = match &op {
+        Matching::Move(_, to_source) => {
+            params["to"] = json!(if *to_source { "source" } else { "header" });
+            "move/definition"
+        }
+        Matching::Create => "files/createMatching",
+    };
     let answer = engine
-        .request("move/definition", params)
+        .request(method, params)
         .await
         .map_err(engine_message)?;
     let mut answer: EngineRename = serde_json::from_value(answer).map_err(|e| e.to_string())?;
 
-    // A new source goes into the build next to its header or a sibling.
+    // A new file goes into the build next to its counterpart or a sibling.
     if !exists {
-        let mut siblings = vec![header.clone()];
+        let mut siblings = vec![file.clone()];
         if let Some(dir) = target.parent()
             && let Ok(rd) = std::fs::read_dir(dir)
         {
@@ -622,12 +670,12 @@ pub async fn refactor_move_definition(
                 filerename::cmake_add_source(c, &text?, &target, &siblings)
             })
             .collect();
-        if added.is_empty() {
+        if added.is_empty() && target != header {
             warnings.push(Note::new(
                 "notInBuild",
                 format!(
                     "{} is new and no CMake list names its header or a file next to it; add it to your build.",
-                    target.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()
+                    name_of(&target)
                 ),
                 None,
             ));
@@ -636,17 +684,20 @@ pub async fn refactor_move_definition(
     }
     let c = engine_rename::convert(&answer, &base)?;
     warnings.extend(c.warnings);
-    let target_name = target
-        .file_name()
-        .map(|n| n.to_string_lossy().into_owned())
-        .unwrap_or_default();
-    let mut s = session(&r);
+    let (kind, title) = match &op {
+        Matching::Move(..) => (
+            "move",
+            format!("Move '{}' to {}", answer.symbol.name, name_of(&target)),
+        ),
+        Matching::Create => ("create", format!("Create {}", name_of(&target))),
+    };
+    let mut s = session(r);
     let plan = s.plan_workspace_edit(
         PlanRequest {
-            kind: "move".into(),
-            title: format!("Move '{}' to {target_name}", answer.symbol.name),
+            kind: kind.into(),
+            title,
             source: Source::Engine,
-            params: json!({"to": to, "target": target, "parsed": answer.parses.len()}),
+            params: json!({"target": target, "parsed": answer.parses.len()}),
             steps: vec![],
             atomic: true,
             warnings,
@@ -662,6 +713,38 @@ pub async fn refactor_move_definition(
         Err("a translation unit did not parse".to_string())
     };
     s.set_checked(plan.id, checked).ok_or_else(|| GONE.into())
+}
+
+/// Move the function definition at `position` to the matching source
+/// (`to: "source"`) or header (`"header"`), creating a missing source.
+#[tauri::command]
+#[allow(clippy::too_many_arguments)] // Tauri passes state as arguments.
+pub async fn refactor_move_definition(
+    state: State<'_, AppState>,
+    ws: State<'_, Workspace>,
+    tc: State<'_, Toolchains>,
+    r: State<'_, Refactor>,
+    file: PathBuf,
+    position: opcode_refactor::text::Position,
+    to: String,
+    buffers: Vec<Buffer>,
+) -> Result<RefactorPlan, String> {
+    let op = Matching::Move(position, to == "source");
+    matching_plan(&state, &ws, &tc, &r, file, op, buffers).await
+}
+
+/// Create the matching source of a header (its inline functions move
+/// there) or the matching header of a source (declaring its functions).
+#[tauri::command]
+pub async fn refactor_create_matching(
+    state: State<'_, AppState>,
+    ws: State<'_, Workspace>,
+    tc: State<'_, Toolchains>,
+    r: State<'_, Refactor>,
+    file: PathBuf,
+    buffers: Vec<Buffer>,
+) -> Result<RefactorPlan, String> {
+    matching_plan(&state, &ws, &tc, &r, file, Matching::Create, buffers).await
 }
 
 /// What [`extract_plan`] asks the engine for.
@@ -1129,7 +1212,11 @@ mod tests {
 
     #[test]
     fn the_counterpart_is_found_next_to_the_file_or_in_a_sibling_folder() {
-        let files = [r"C:\p\src\shape.cpp", r"C:\p\include\util.h", r"C:\p\src\util.cpp"];
+        let files = [
+            r"C:\p\src\shape.cpp",
+            r"C:\p\include\util.h",
+            r"C:\p\src\util.cpp",
+        ];
         let exists = |p: &Path| files.iter().any(|f| key(Path::new(f)) == key(p));
         let next = counterpart(Path::new(r"C:\p\src\shape.h"), true, &exists).unwrap();
         assert_eq!(key(&next.0), key(Path::new(r"C:\p\src\shape.cpp")));
@@ -1145,5 +1232,12 @@ mod tests {
         assert!(!new.1);
         assert!(counterpart(Path::new(r"C:\p\src\shape.cpp"), false, &exists).is_err());
         assert!(counterpart(Path::new(r"C:\p\src\shape.cpp"), true, &exists).is_err());
+        // Creating: the missing one, or an error when it exists.
+        let header = new_counterpart(Path::new(r"C:\p\src\shape.cpp"), &exists).unwrap();
+        assert_eq!(key(&header), key(Path::new(r"C:\p\src\shape.h")));
+        let source = new_counterpart(Path::new(r"C:\p\src\box.h"), &exists).unwrap();
+        assert_eq!(key(&source), key(Path::new(r"C:\p\src\box.cpp")));
+        assert!(new_counterpart(Path::new(r"C:\p\src\util.cpp"), &exists).is_err());
+        assert!(new_counterpart(Path::new(r"C:\p\notes.txt"), &exists).is_err());
     }
 }

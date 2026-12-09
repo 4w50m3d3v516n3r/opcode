@@ -752,6 +752,24 @@ export async function moveDefinitionAt(doc: Doc, position: LspPosition, to: 'sou
   else await showPlan(plan, false);
 }
 
+/** Create the matching source or header of `doc` (ADR-022): always shown
+ * in the preview, since it creates a file. */
+export async function createMatchingFor(doc: Doc): Promise<void> {
+  const task = startTask({ title: 'Create matching file', message: 'Checking…' });
+  let plan: RefactorPlan;
+  try {
+    origin = activeDoc()?.path ?? origin;
+    plan = await refactorApi.createMatching(doc.path, buffersFor());
+    task.finish('done');
+  } catch (e) {
+    task.finish('failed', message(e));
+    if (message(e) === 'no-engine') throw new Error('Creating the matching file needs the refactoring engine.');
+    throw e;
+  }
+  lastRename = null;
+  await showPlan(plan, false);
+}
+
 /** Rename or move a C/C++ file and fix the includes of it (R1). A rename
  * that changes no other file is applied at once; otherwise the preview opens.
  * Resolves false when the engine is not installed: the caller renames the

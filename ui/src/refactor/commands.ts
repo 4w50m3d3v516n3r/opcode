@@ -22,6 +22,7 @@ import {
   cancelPreview,
   canRename,
   codeActionsAt,
+  createMatchingFor,
   deleteAt,
   extractAt,
   inlineAt,
@@ -169,6 +170,17 @@ async function moveDefinition(to: 'source' | 'header'): Promise<void> {
   }
 }
 
+/** Create the matching source or header of the active file. */
+async function createMatching(): Promise<void> {
+  const h = here();
+  if (!h) return;
+  try {
+    await createMatchingFor(h.doc);
+  } catch (e) {
+    fail(e);
+  }
+}
+
 /** Rename or move the active file: its includes and CMake lists follow. */
 async function renameFile(): Promise<void> {
   const doc = activeDoc();
@@ -288,6 +300,12 @@ export const refactorCommands: UiCommand[] = [
     title: 'Move Definition to Header',
     category: 'Refactor',
     handler: () => moveDefinition('header'),
+  },
+  {
+    id: 'refactor.createMatching',
+    title: 'Create Matching Header/Source',
+    category: 'Refactor',
+    handler: () => createMatching(),
   },
   {
     id: 'refactor.inlineHere',

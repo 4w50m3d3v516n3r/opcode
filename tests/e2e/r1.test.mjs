@@ -63,6 +63,10 @@ inline int ticks(int s) { return s * 60; }
 `,
   'src/clock.cpp': `#include "clock.h"
 `,
+  'src/timer.h': `#pragma once
+
+inline int lap(int t) { return t + 1; }
+`,
 };
 
 function at(rel, needle, offset = 1) {
@@ -432,6 +436,26 @@ describe('R1 engine rename', { skip: (!CLANGD || !existsSync(ENGINE)) && 'clangd
     });
     await waitUntil(async () => !(await shown('src/clock.cpp')).includes('ticks'), {
       message: 'undo did not restore the source',
+    });
+  });
+
+  it('Create Matching Header/Source creates the source of a header in the preview; undo deletes it', async () => {
+    await open('src/timer.h', 'lap(int');
+    await d.run('refactor.createMatching');
+    await d.waitFor('.rf-preview .rf-name', { timeout: 60000 });
+    const s = await previewState();
+    assert.match(s.title, /Create timer\.cpp/);
+    await (await d.waitFor('[data-action="apply"]:not([disabled])', { timeout: 30000 })).click();
+    await waitUntil(() => (disk('src/timer.cpp') ?? '').includes('int lap(int t) { return t + 1; }'), {
+      message: 'the source was not created with the definition',
+    });
+    await waitUntil(async () => (await shown('src/timer.h')).includes('int lap(int t);'), {
+      message: 'the header did not keep a declaration',
+    });
+    await d.run('refactor.undo');
+    await waitUntil(() => disk('src/timer.cpp') === null, { message: 'undo did not delete the source' });
+    await waitUntil(async () => (await shown('src/timer.h')).includes('inline int lap(int t) { return t + 1; }'), {
+      message: 'undo did not restore the header',
     });
   });
 

@@ -307,6 +307,7 @@ fn main() {
             refactor::refactor_extract_function,
             refactor::refactor_inline,
             refactor::refactor_move_definition,
+            refactor::refactor_create_matching,
             refactor::refactor_rename_file,
             refactor::refactor_git_uncommitted,
             refactor::refactor_git_checkpoint,
