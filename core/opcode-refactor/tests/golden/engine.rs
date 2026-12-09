@@ -210,6 +210,23 @@ async fn plan_ast(
             "create",
             json!({"file": file, "target": target, "configs": configs, "files": candidates}),
         )
+    } else if p.refactoring == "engine.moveToNamespace" {
+        let cursor = p.cursor.as_deref().ok_or("cursor is required")?;
+        let (offset, _) = text
+            .match_indices(cursor)
+            .nth(p.nth - 1)
+            .ok_or_else(|| format!("'{cursor}' (occurrence {}) not found", p.nth))?;
+        (
+            "move/namespace",
+            "move",
+            json!({
+                "file": file,
+                "offset": offset,
+                "namespace": p.new_name.as_deref().ok_or("newName (the namespace) is required")?,
+                "configs": configs,
+                "files": candidates,
+            }),
+        )
     } else if p.refactoring == "engine.moveToFile" {
         let cursor = p.cursor.as_deref().ok_or("cursor is required")?;
         let (offset, _) = text
@@ -425,7 +442,8 @@ pub async fn run_case(dir: &Path, bin: &Path, work: &Path, p: &Params) -> Result
         || p.refactoring == "engine.inline"
         || p.refactoring.starts_with("engine.moveTo")
         || p.refactoring == "engine.createMatching"
-        || p.refactoring == "engine.moveToFile";
+        || p.refactoring == "engine.moveToFile"
+        || p.refactoring == "engine.moveToNamespace";
     let (position, new_name) = if renames_file || extracts {
         (
             Position {
