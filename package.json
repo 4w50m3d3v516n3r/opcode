@@ -10,7 +10,7 @@
   ],
   "scripts": {
     "dev": "tauri dev --config core/opcode-app/tauri.conf.json",
-    "build": "tauri build --config core/opcode-app/tauri.conf.json",
+    "build": "npm run build:refactord && tauri build --config core/opcode-app/tauri.conf.json --config core/opcode-app/tauri.refactord.conf.json",
     "build:nobundle": "tauri build --no-bundle --config core/opcode-app/tauri.conf.json",
     "tauri": "tauri",
     "build:plugins": "node scripts/build-plugins.mjs",

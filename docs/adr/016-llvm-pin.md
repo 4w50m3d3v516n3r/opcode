@@ -31,25 +31,38 @@ import `libstdc++-6.dll`), so the UCRT64 GCC can build the sidecar.
    one-line change plus whatever API updates the compiler asks for.
 2. **The sidecar ships with its own DLLs** in `<install>\refactord\`, copied
    from the MSYS2 environment at build time (the list is computed from the
-   import tables, not hard-coded). It does not use the user's MSYS2 at run
-   time, so an MSYS2 update cannot break it; clangd keeps coming from the
-   user's MSYS2.
-3. **Size:** the installer grows from about 6 MB to about 48 MB, installed
-   size by about 215 MB. It is worth it: the transformer cannot exist without
+   import tables, not hard-coded), and with Clang's builtin headers
+   (`clang-resource\include`, 15 MB), which LibTooling needs to parse
+   anything that includes `<stddef.h>` or the intrinsics. It does not use the
+   user's MSYS2 at run time, so an MSYS2 update cannot break it; clangd and
+   GCC (whose include paths the sidecar queries, like clangd's
+   `--query-driver`) keep coming from the user's MSYS2.
+3. **Size (measured, R0):** the installer grows from 6.3 MB to 48.9 MB; the
+   installed size grows by 219 MB. It is worth it: the transformer cannot exist without
    Clang's semantic AST, and Clang's own DLLs are the supported way to get it
    on MinGW. A static link of only the needed Clang/LLVM components may be
    smaller; it is measured once the sidecar has its R1 operations and adopted
    if it saves at least a third.
-4. **Building it is part of the release build.** `npm run build:refactord`
-   (CMake + Ninja in the UCRT64 environment) runs before `tauri build`; the
-   app looks for the sidecar next to its executable (installed) or in
-   `target/refactord` (development). Without the MSYS2 `llvm` package the
+4. **Building it is part of the release build.** `npm run build` runs
+   `npm run build:refactord` (CMake + Ninja in the UCRT64 environment) and
+   then `tauri build` with `tauri.refactord.conf.json`, which adds
+   `target/refactord` to the bundle's resources. The resource is not in
+   `tauri.conf.json`, so `cargo build`, `cargo test` and `build:nobundle`
+   work without LLVM. The app looks for the sidecar in
+   `<exe dir>\refactord\` (installed) or `target/refactord` (development);
+   `OPCODE_REFACTORD` overrides both. Without the MSYS2 `llvm` package the
    script stops with the `pacman` command to run.
+5. **The test variant never ships.** `npm run build:refactord -- --testing`
+   adds `debug/sleep`, `debug/crash` and a check delay for the supervision
+   tests, and deploys to `target/refactord-testing`, a folder no installer
+   reads.
 
 ## Consequences
 
 - Installer and installed size grow substantially (numbers above).
 - An LLVM upgrade is a deliberate change of one file, tested by CI, never a
-  side effect of `pacman -Syu`.
-  </content>
-  </invoke>
+  side effect of `pacman -Syu`. The CI job installs MSYS2's current LLVM, so
+  when MSYS2 moves to a new major version the job fails on the pin until the
+  pin is raised.
+- The release machine needs the MSYS2 packages `llvm`, `clang`, `cmake` and
+  `ninja` (docs/RELEASING.md).

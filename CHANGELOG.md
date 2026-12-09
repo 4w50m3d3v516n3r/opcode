@@ -15,7 +15,15 @@
   - **Guards:** files outside the folder, toolchain headers, build output
     and vendor folders are never changed.
 - `opcode-refactord`, the refactoring engine, parses a refactoring's result
-  before it is applied. It restarts with backoff after a crash.
+  before it is applied. Errors the refactoring would add are shown as
+  warnings in the preview. The engine restarts with backoff after a crash.
+  It ships with its LLVM libraries, which makes the installer about 49 MB.
+
+**Fixed**
+
+- A language server that sent an unreadable message stayed running with its
+  requests left waiting forever. It is now stopped, so it restarts like
+  after a crash.
 
 **Changed**
 
