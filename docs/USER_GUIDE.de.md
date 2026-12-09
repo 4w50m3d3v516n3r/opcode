@@ -279,6 +279,18 @@ gefunden:
   `o.setX(v)` und `o.x += v` zu `o.setX(o.x() + v)`. Seine Adresse, eine
   nicht-konstante Referenz darauf und Aggregat-Initialisierung der Klasse
   werden aufgelistet statt geändert.
+- **Class Members > Extract Interface… / Extract Superclass… / Extract
+  Class… / Pull Members Up… / Push Members Down…**: ändern die Gestalt
+  einer Klasse. Der Dialog listet die Member, die sich verschieben lassen
+  (der unter dem Cursor ist angekreuzt). Eine Schnittstelle deklariert die
+  gewählten öffentlichen Memberfunktionen rein virtuell, die Klasse erbt
+  von ihr und bekommt `override`; eine Oberklasse bekommt die gewählten
+  Member; eine extrahierte Klasse wird als Member gehalten (`o.x` wird
+  `o.part.x`); Hoch- und Herunterziehen verschiebt Member in die Basis
+  bzw. in jede abgeleitete Klasse. Eine verschobene Funktion, die einen
+  zurückbleibenden Member nutzt, ein Konstruktor, der ein verschobenes
+  Feld initialisiert, und eine Nutzung über die Basis werden aufgelistet
+  und verhindern die Änderung.
 - **Move Definition to Source**: eine im Header definierte Funktion bekommt
   ihren Rumpf in der passenden Quelldatei (die bei Bedarf angelegt wird);
   der Header behält die Deklaration.

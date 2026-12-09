@@ -1,5 +1,6 @@
 import type { JSX } from 'solid-js';
 import { ChangeSignature } from './refactor/ChangeSignature.tsx';
+import { ClassMembers } from './refactor/ClassMembers.tsx';
 import { EncapsulateField } from './refactor/EncapsulateField.tsx';
 import { ParameterObject } from './refactor/ParameterObject.tsx';
 import { Workbench } from './ui/Dock.tsx';
@@ -20,6 +21,7 @@ export function App(props: { version: string }): JSX.Element {
       <ChangeSignature />
       <ParameterObject />
       <EncapsulateField />
+      <ClassMembers />
       <Notifications />
     </div>
   );

@@ -73,7 +73,8 @@ struct Params {
     /// `engine.changeSignature`: the new signature, as signature/plan takes
     /// it (parameters, returnType, const, noexcept, nodiscard, or a mode:
     /// parameterObject, static, toFree, toMember); `engine.encapsulateField`:
-    /// field/encapsulate's getter, setter and field.
+    /// field/encapsulate's getter, setter and field; `engine.classes`:
+    /// class/plan's mode, members, name and base.
     signature: Option<serde_json::Value>,
     /// Extra clangd arguments (e.g. `--hidden-features`).
     #[serde(default)]

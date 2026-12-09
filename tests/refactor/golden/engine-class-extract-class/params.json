@@ -1,0 +1,14 @@
+{
+  "refactoring": "engine.classes",
+  "file": "person.h",
+  "cursor": "Person {",
+  "signature": {
+    "mode": "extractClass",
+    "members": [1, 2, 3],
+    "name": "Address",
+    "field": "home"
+  },
+  "note": "Extract class: street, city and address() move to Address before Person, which holds it as home where street was. p.street becomes p.home.street, q->city q->home.city, p.address() p.home.address(); label, which stays, reads home.city.",
+  "standards": ["c++17"],
+  "clangd": 22
+}

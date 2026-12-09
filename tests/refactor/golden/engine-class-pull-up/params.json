@@ -1,0 +1,13 @@
+{
+  "refactoring": "engine.classes",
+  "file": "vehicle.h",
+  "cursor": "Truck :",
+  "signature": {
+    "mode": "pullUp",
+    "members": [1, 2, 3],
+    "base": "Vehicle"
+  },
+  "note": "Pull up: setId, id and id_ move to the end of Vehicle (in its protected part, so the public ones get a public: label; id_ becomes protected).",
+  "standards": ["c++17"],
+  "clangd": 22
+}

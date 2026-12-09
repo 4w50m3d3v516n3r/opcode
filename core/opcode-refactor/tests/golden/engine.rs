@@ -210,7 +210,10 @@ async fn plan_ast(
             "create",
             json!({"file": file, "target": target, "configs": configs, "files": candidates}),
         )
-    } else if p.refactoring == "engine.changeSignature" || p.refactoring == "engine.encapsulateField" {
+    } else if p.refactoring == "engine.changeSignature"
+        || p.refactoring == "engine.encapsulateField"
+        || p.refactoring == "engine.classes"
+    {
         let cursor = p.cursor.as_deref().ok_or("cursor is required")?;
         let (offset, _) = text
             .match_indices(cursor)
@@ -229,6 +232,8 @@ async fn plan_ast(
         o.insert("files".into(), json!(candidates));
         if p.refactoring == "engine.encapsulateField" {
             ("field/encapsulate", "encapsulateField", params)
+        } else if p.refactoring == "engine.classes" {
+            ("class/plan", "class", params)
         } else {
             ("signature/plan", "signature", params)
         }
@@ -467,7 +472,8 @@ pub async fn run_case(dir: &Path, bin: &Path, work: &Path, p: &Params) -> Result
         || p.refactoring == "engine.moveToFile"
         || p.refactoring == "engine.moveToNamespace"
         || p.refactoring == "engine.changeSignature"
-        || p.refactoring == "engine.encapsulateField";
+        || p.refactoring == "engine.encapsulateField"
+        || p.refactoring == "engine.classes";
     let (position, new_name) = if renames_file || extracts {
         (
             Position {
@@ -740,7 +746,10 @@ async fn signature_back(
     none: &BTreeMap<String, String>,
 ) -> Result<(), String> {
     let sig = p.signature.as_ref().ok_or("signature is required")?;
-    if sig.get("parameterObject").is_some() || sig.get("toFree").is_some() || sig.get("toMember").is_some() {
+    if sig.get("parameterObject").is_some()
+        || sig.get("toFree").is_some()
+        || sig.get("toMember").is_some()
+    {
         // Its inverse, inlining the parameter object, is not a refactoring.
         return Ok(());
     }

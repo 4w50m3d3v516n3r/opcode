@@ -1,6 +1,8 @@
 /** Typed wrappers for the refactoring IPC (core/opcode-app/src/refactor.rs, ADR-017). */
+
 import { invoke } from '@tauri-apps/api/core';
 import type { LspPosition, LspRange } from '../lsp/client.ts';
+import type { ClassDescription, ClassSpec } from './classes.ts';
 
 export type Confidence = 'safe' | 'needsReview' | 'unsafe';
 export type Level = 'parse' | 'build' | 'test';
@@ -179,6 +181,12 @@ export const refactorApi = {
     signature: SignatureSpec | ParameterObjectSpec | ConvertSpec,
     buffers: Buffer[],
   ) => invoke<RefactorPlan>('refactor_change_signature', { file, position, name, signature, buffers }),
+  /** The class at `position` and its members (ADR-024). */
+  describeClass: (file: string, position: LspPosition, name: string, buffers: Buffer[]) =>
+    invoke<ClassDescription>('refactor_describe_class', { file, position, name, buffers }),
+  /** A class refactoring (ADR-024); `search`: the class and the moved members' names. */
+  classPlan: (file: string, position: LspPosition, search: string[], spec: ClassSpec, buffers: Buffer[]) =>
+    invoke<RefactorPlan>('refactor_class_plan', { file, position, search, spec, buffers }),
   /** Encapsulate the data member at `position` (ADR-024); `setter` empty: none. */
   encapsulateField: (
     file: string,

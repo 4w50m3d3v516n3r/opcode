@@ -782,9 +782,9 @@ pub async fn refactor_move_to_namespace(
     matching_plan(&state, &ws, &tc, &r, file, op, buffers).await
 }
 
-/// `method` (signature/describe, signature/plan or field/encapsulate, ADR-023
-/// and ADR-024) for the function or field at `position`, named `name` (the
-/// files that mention it are the candidates), with `extra` parameters.
+/// `method` (signature/*, field/encapsulate or class/*, ADR-023 and ADR-024)
+/// for the declaration at `position`; the files that mention any of `names`
+/// are the candidates; `extra` parameters are added.
 #[allow(clippy::too_many_arguments)]
 async fn signature_request(
     state: &AppState,
@@ -793,7 +793,7 @@ async fn signature_request(
     r: &Refactor,
     file: &Path,
     position: opcode_refactor::text::Position,
-    name: &str,
+    names: &[String],
     request: (&str, Option<serde_json::Value>),
     buffers: Vec<Buffer>,
 ) -> Result<(serde_json::Value, Vec<Note>, BTreeMap<String, String>), String> {
@@ -807,10 +807,20 @@ async fn signature_request(
     let base = Buffers(&map);
     let files = match ws.root() {
         Some(root) => {
-            let n = name.to_string();
-            tokio::task::spawn_blocking(move || files_mentioning(&root, &n, true, CXX_GLOBS))
-                .await
-                .unwrap_or_default()
+            let names = names.to_vec();
+            tokio::task::spawn_blocking(move || {
+                let mut all: Vec<PathBuf> = vec![];
+                for n in &names {
+                    for f in files_mentioning(&root, n, true, CXX_GLOBS) {
+                        if !all.contains(&f) {
+                            all.push(f);
+                        }
+                    }
+                }
+                all
+            })
+            .await
+            .unwrap_or_default()
         }
         None => vec![],
     };
@@ -818,8 +828,9 @@ async fn signature_request(
         warnings.push(Note::new(
             "partialSearch",
             format!(
-                "{} files mention {name}; only {MAX_SEARCHED_FILES} were checked.",
-                files.len()
+                "{} files mention {}; only {MAX_SEARCHED_FILES} were checked.",
+                files.len(),
+                names.join(", ")
             ),
             None,
         ));
@@ -874,7 +885,7 @@ pub async fn refactor_describe_signature(
         &r,
         &file,
         position,
-        &name,
+        std::slice::from_ref(&name),
         ("signature/describe", None),
         buffers,
     )
@@ -904,7 +915,7 @@ pub async fn refactor_change_signature(
         &r,
         &file,
         position,
-        &name,
+        std::slice::from_ref(&name),
         ("signature/plan", Some(signature.clone())),
         buffers,
     )
@@ -1000,7 +1011,7 @@ pub async fn refactor_encapsulate_field(
         &r,
         &file,
         position,
-        &name,
+        std::slice::from_ref(&name),
         ("field/encapsulate", Some(request.clone())),
         buffers,
     )
@@ -1013,6 +1024,81 @@ pub async fn refactor_encapsulate_field(
         &map,
         ("encapsulateField", title),
         json!({ "field": request }),
+    )
+}
+
+/// The class at `position`, named `name`, and its members (ADR-024): what
+/// the class refactorings' dialog offers.
+#[tauri::command]
+#[allow(clippy::too_many_arguments)] // Tauri passes state as arguments.
+pub async fn refactor_describe_class(
+    state: State<'_, AppState>,
+    ws: State<'_, Workspace>,
+    tc: State<'_, Toolchains>,
+    r: State<'_, Refactor>,
+    file: PathBuf,
+    position: opcode_refactor::text::Position,
+    name: String,
+    buffers: Vec<Buffer>,
+) -> Result<serde_json::Value, String> {
+    let (answer, _, _) = signature_request(
+        &state,
+        &ws,
+        &tc,
+        &r,
+        &file,
+        position,
+        std::slice::from_ref(&name),
+        ("class/describe", None),
+        buffers,
+    )
+    .await?;
+    Ok(answer)
+}
+
+/// A class refactoring (ADR-024) of the class at `position`: `spec` is
+/// class/plan's `{mode, members, name, base, field}`. The files that mention
+/// any of `search` (the class and the members that move) are the
+/// candidates. Always a preview.
+#[tauri::command]
+#[allow(clippy::too_many_arguments)] // Tauri passes state as arguments.
+pub async fn refactor_class_plan(
+    state: State<'_, AppState>,
+    ws: State<'_, Workspace>,
+    tc: State<'_, Toolchains>,
+    r: State<'_, Refactor>,
+    file: PathBuf,
+    position: opcode_refactor::text::Position,
+    search: Vec<String>,
+    spec: serde_json::Value,
+    buffers: Vec<Buffer>,
+) -> Result<RefactorPlan, String> {
+    if search.is_empty() {
+        return Err("name the class".into());
+    }
+    let (answer, warnings, map) = signature_request(
+        &state,
+        &ws,
+        &tc,
+        &r,
+        &file,
+        position,
+        &search,
+        ("class/plan", Some(spec.clone())),
+        buffers,
+    )
+    .await?;
+    let title = answer["symbol"]["title"]
+        .as_str()
+        .unwrap_or("Change a class")
+        .to_string();
+    engine_plan(
+        &r,
+        answer,
+        warnings,
+        &map,
+        ("class", title),
+        json!({ "class": spec }),
     )
 }
 

@@ -128,6 +128,33 @@ the accessors too; the class's own members, its constructor's initializer
 list and its out-of-line members follow a rename only. A field declared
 together with others (`int w, h;`), an array and a reference are refused.
 
+**Class refactorings, as built:** one method pair in `classes.cpp`,
+`class/describe` (the class at the cursor, its members with kind, access
+and signature, its bases) and `class/plan` with a `mode`
+(`extractInterface`, `extractSuperclass`, `extractClass`, `pullUp`,
+`pushDown`) and the members as indices into describe's list. Differences
+from the design above:
+- Extract superclass and pull up make a moved private member protected:
+  the code that stays in the derived class could not reach it otherwise.
+  Moved members are grouped under access labels at the new place.
+- A constructor that initializes a moved data member is a `ctorInit`
+  blocker (give it a default member initializer first); this covers the
+  layout case of extract superclass and pull up.
+- Push down also blocks when a member that stays uses a non-virtual
+  member that goes down. A derived class that has a member of the same
+  name keeps it (its override); a field of that name is a `clash`.
+  Out-of-line definitions are copied, requalified, after the original.
+- Extract class moves non-static, non-virtual members; the new data
+  member takes the place of the first one moved, so its access is that
+  member's. Every use outside the moved bodies gets `part.` before the
+  member's name (`o.x` → `o.part.x`, `x` → `part.x`), which is one
+  insertion whatever the form; a member pointer, a qualified name
+  (`C::x`) or a use in a macro is a `use` blocker. The default names in
+  the dialog are `<Class>Part` and `part`.
+- Static data members, operators, member templates, constructors and
+  destructors are not offered; a nested, local or template class and a
+  union are refused.
+
 ## Consequences
 
 - One engine file per family (`members.cpp`, `fields.cpp`, `classes.cpp`)

@@ -4,6 +4,7 @@
  * context menu, Rename (F2), and Ctrl+Z on a refactored file. Every path ends
  * in the Refactoring Preview (ADR-015 §8).
  */
+
 import type * as Monaco from 'monaco-editor/editor/editor.api.js';
 import { run, type UiCommand } from '../core/commands.ts';
 import { notify } from '../core/notifications.ts';
@@ -15,6 +16,7 @@ import { layoutActions } from '../workbench/layoutStore.ts';
 import { showInputBox, showQuickPick } from '../workbench/palette.ts';
 import { relativePath, workspace } from '../workspace/workspace.ts';
 import { refactorApi } from './api.ts';
+import type { ClassMode } from './classes.ts';
 import { startInlineRename } from './inlineRename.ts';
 import { suggestVariableName } from './names.ts';
 import {
@@ -22,6 +24,7 @@ import {
   cancelPreview,
   canRename,
   changeSignatureAt,
+  classRefactoringAt,
   codeActionsAt,
   convertAt,
   createMatchingFor,
@@ -277,6 +280,23 @@ async function encapsulateField(): Promise<void> {
   }
 }
 
+/** A class refactoring (ADR-024) of the class at the cursor. */
+async function classRefactoring(mode: ClassMode): Promise<void> {
+  const h = here();
+  if (!h) return;
+  const pos = h.ed.getPosition();
+  const word = pos && h.ed.getModel()?.getWordAtPosition(pos)?.word;
+  if (!pos || !word) {
+    notify({ message: 'Place the cursor on a class or one of its members', severity: 'info', source: 'Refactoring' });
+    return;
+  }
+  try {
+    await classRefactoringAt(h.doc, { line: pos.lineNumber - 1, character: pos.column - 1 }, word, mode);
+  } catch (e) {
+    fail(e);
+  }
+}
+
 /** Create the matching source or header of the active file. */
 async function createMatching(): Promise<void> {
   const h = here();
@@ -440,6 +460,36 @@ export const refactorCommands: UiCommand[] = [
     title: 'Encapsulate Field…',
     category: 'Refactor',
     handler: () => encapsulateField(),
+  },
+  {
+    id: 'refactor.extractInterface',
+    title: 'Extract Interface…',
+    category: 'Refactor',
+    handler: () => classRefactoring('extractInterface'),
+  },
+  {
+    id: 'refactor.extractSuperclass',
+    title: 'Extract Superclass…',
+    category: 'Refactor',
+    handler: () => classRefactoring('extractSuperclass'),
+  },
+  {
+    id: 'refactor.extractClass',
+    title: 'Extract Class…',
+    category: 'Refactor',
+    handler: () => classRefactoring('extractClass'),
+  },
+  {
+    id: 'refactor.pullMembersUp',
+    title: 'Pull Members Up…',
+    category: 'Refactor',
+    handler: () => classRefactoring('pullUp'),
+  },
+  {
+    id: 'refactor.pushMembersDown',
+    title: 'Push Members Down…',
+    category: 'Refactor',
+    handler: () => classRefactoring('pushDown'),
   },
   {
     id: 'refactor.toMemberFunction',

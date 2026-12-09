@@ -325,4 +325,29 @@ describe('R2 change signature', {
       message: 'undo did not restore point.h',
     });
   });
+
+  it('Class Members > Extract Interface: the member at the cursor is chosen; the class derives from the interface', async () => {
+    await open('src/units.h', 'toMillis(int');
+    await d.fire('refactor.extractInterface');
+    await d.waitFor('.sig-dialog', { timeout: 30000 });
+    const checked = await d.execute(() => [...document.querySelectorAll('.sig-members input')].map((i) => i.checked));
+    assert.deepEqual(checked, [true]);
+    await keys(d, Keys.Enter);
+    await d.waitFor('.rf-preview .rf-name', { timeout: 60000 });
+    assert.match(
+      await d.execute(() => document.querySelector('.rf-name')?.textContent),
+      /Extract interface 'IUnits' from 'Units'/,
+    );
+    await (await d.waitFor('[data-action="apply"]:not([disabled])', { timeout: 30000 })).click();
+    await waitUntil(async () => (await shown('src/units.h')).includes('class Units : public IUnits {'), {
+      message: 'Units does not derive from IUnits',
+    });
+    const text = await shown('src/units.h');
+    assert.ok(text.includes('virtual int toMillis(int seconds) const = 0;'), 'the interface declares it');
+    assert.ok(text.includes('const override { return'), 'the member overrides it');
+    await d.run('refactor.undo');
+    await waitUntil(async () => !(await shown('src/units.h')).includes('IUnits'), {
+      message: 'undo did not restore units.h',
+    });
+  });
 });

@@ -40,6 +40,7 @@ import {
   type SignatureDescription,
   type SignatureSpec,
 } from './api.ts';
+import { type ClassDescription, type ClassMode, MODE_TITLES, openClassDialog } from './classes.ts';
 import { openFieldDialog } from './field.ts';
 import { draftOf, openParameterObjectDialog, openSignatureDialog, specOf } from './signature.ts';
 import { newFailures } from './verify.ts';
@@ -863,6 +864,45 @@ export async function encapsulateFieldAt(doc: Doc, position: LspPosition, name: 
   } catch (e) {
     task.finish('failed', message(e));
     if (message(e) === 'no-engine') throw new Error('Encapsulating a field needs the refactoring engine.');
+    throw e;
+  }
+  lastRename = null;
+  await showPlan(plan, false);
+}
+
+/** A class refactoring (ADR-024) of the class at `position` (`name`: the
+ * word there, the class's or a member's): the dialog chooses the members;
+ * always shown in the preview. */
+export async function classRefactoringAt(
+  doc: Doc,
+  position: LspPosition,
+  name: string,
+  mode: ClassMode,
+): Promise<void> {
+  const title = MODE_TITLES[mode];
+  const reading = startTask({ title, message: `Reading the class at ${name}…` });
+  let description: ClassDescription;
+  try {
+    description = await refactorApi.describeClass(doc.path, position, name, buffersFor());
+    reading.finish('done');
+  } catch (e) {
+    reading.finish('failed', message(e));
+    if (message(e) === 'no-engine') throw new Error(`${title} needs the refactoring engine.`);
+    throw e;
+  }
+  const spec = await openClassDialog(description, mode);
+  if (!spec) return;
+  const search = [description.name, ...spec.members.map((i) => description.members[i]?.name ?? '')].filter(
+    (n, i, all) => n && all.indexOf(n) === i,
+  );
+  const task = startTask({ title, message: `Changing ${description.name}…` });
+  let plan: RefactorPlan;
+  try {
+    origin = activeDoc()?.path ?? origin;
+    plan = await refactorApi.classPlan(doc.path, position, search, spec, buffersFor());
+    task.finish('done');
+  } catch (e) {
+    task.finish('failed', message(e));
     throw e;
   }
   lastRename = null;

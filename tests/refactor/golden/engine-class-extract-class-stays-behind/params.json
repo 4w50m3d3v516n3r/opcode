@@ -1,0 +1,17 @@
+{
+  "refactoring": "engine.classes",
+  "file": "person.h",
+  "cursor": "Person {",
+  "signature": {
+    "mode": "extractClass",
+    "members": [2, 4],
+    "name": "Address",
+    "field": "home"
+  },
+  "expectBlockers": ["staysBehind", "compile"],
+  "expectWarnings": ["newError"],
+  "apply": false,
+  "note": "Negative: label (defined out of line) uses name, which stays in Person.",
+  "standards": ["c++17"],
+  "clangd": 22
+}

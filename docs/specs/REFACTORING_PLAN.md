@@ -156,7 +156,8 @@ budgets of spec §6 measured on a large project.
    every access outside the class goes through them (done: 6 golden cases,
    E2E).
 5. **Extract class / interface / superclass, pull members up / push members
-   down** (ADR-024), keeping access and virtual-ness.
+   down** (ADR-024), keeping access and virtual-ness (done: 13 golden
+   cases, E2E for extract interface).
 6. **Magic number or string → named constant** (ADR-025): `constexpr`,
    `static const` or `#define`, by language and the user's choice; every
    equal literal in the scope on request.
