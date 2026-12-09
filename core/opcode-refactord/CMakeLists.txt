@@ -28,6 +28,7 @@ add_executable(opcode-refactord
   src/main.cpp
   src/rpc.cpp
   src/engine.cpp
+  src/rename.cpp
 )
 target_include_directories(opcode-refactord PRIVATE ${LLVM_INCLUDE_DIRS} ${CLANG_INCLUDE_DIRS})
 # LLVM_DEFINITIONS is one string of -D flags.

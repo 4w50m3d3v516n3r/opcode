@@ -18,6 +18,27 @@ namespace opcode {
 
 namespace json = llvm::json;
 
+std::vector<Overlay> parseOverlays(const json::Object &params) {
+  std::vector<Overlay> overlays;
+  if (const json::Array *list = params.getArray("overlays"))
+    for (const json::Value &v : *list)
+      if (const json::Object *o = v.getAsObject())
+        overlays.push_back({o->getString("path").value_or("").str(), o->getString("text").value_or("").str()});
+  return overlays;
+}
+
+std::string fileKey(llvm::StringRef path) {
+  llvm::SmallString<256> p(path);
+  llvm::sys::fs::make_absolute(p);
+  llvm::sys::path::remove_dots(p, /*remove_dot_dot=*/true);
+  llvm::sys::path::native(p);
+#ifdef _WIN32
+  return llvm::StringRef(p).lower();
+#else
+  return p.str().str();
+#endif
+}
+
 llvm::IntrusiveRefCntPtr<llvm::vfs::FileSystem> overlayFileSystem(const std::vector<Overlay> &overlays) {
   auto memory = llvm::makeIntrusiveRefCnt<llvm::vfs::InMemoryFileSystem>();
   for (const auto &o : overlays) {
@@ -25,7 +46,10 @@ llvm::IntrusiveRefCntPtr<llvm::vfs::FileSystem> overlayFileSystem(const std::vec
     llvm::sys::path::native(path);
     memory->addFile(path, 0, llvm::MemoryBuffer::getMemBufferCopy(o.text, path));
   }
-  auto overlay = llvm::makeIntrusiveRefCnt<llvm::vfs::OverlayFileSystem>(llvm::vfs::getRealFileSystem());
+  // Not getRealFileSystem(): ClangTool sets the working directory per
+  // command, and the shared one would change the process's for every thread.
+  llvm::IntrusiveRefCntPtr<llvm::vfs::FileSystem> disk(llvm::vfs::createPhysicalFileSystem().release());
+  auto overlay = llvm::makeIntrusiveRefCnt<llvm::vfs::OverlayFileSystem>(disk);
   overlay->pushOverlay(memory);
   return overlay;
 }
@@ -111,11 +135,11 @@ clang::tooling::ArgumentsAdjuster gccAdjuster(std::string resourceDir) {
   };
 }
 
-class Collector : public clang::DiagnosticConsumer {
-public:
-  json::Array diagnostics;
+std::string g_resourceDir;
 
-  void HandleDiagnostic(clang::DiagnosticsEngine::Level level, const clang::Diagnostic &info) override {
+} // namespace
+
+void DiagnosticCollector::HandleDiagnostic(clang::DiagnosticsEngine::Level level, const clang::Diagnostic &info) {
     clang::DiagnosticConsumer::HandleDiagnostic(level, info);
     if (level < clang::DiagnosticsEngine::Warning)
       return;
@@ -136,12 +160,52 @@ public:
       }
     }
     diagnostics.push_back(std::move(d));
+}
+
+void configureTool(clang::tooling::ClangTool &tool) {
+  tool.appendArgumentsAdjuster(gccAdjuster(g_resourceDir));
+  tool.appendArgumentsAdjuster(clang::tooling::getClangSyntaxOnlyAdjuster());
+  tool.appendArgumentsAdjuster(clang::tooling::getClangStripOutputAdjuster());
+  tool.appendArgumentsAdjuster(clang::tooling::getClangStripDependencyFileAdjuster());
+  tool.setPrintErrorMessage(false);
+}
+
+namespace {
+class FallbackDatabase : public clang::tooling::CompilationDatabase {
+public:
+  explicit FallbackDatabase(std::string driver) : driver_(std::move(driver)) {}
+
+  std::vector<clang::tooling::CompileCommand> getCompileCommands(llvm::StringRef file) const override {
+    bool c = file.ends_with_insensitive(".c");
+    std::string driver = driver_.empty() ? std::string(c ? "gcc" : "g++") : driver_;
+    if (c && !driver_.empty()) {
+      // The C driver next to the C++ one.
+      llvm::SmallString<256> gcc(llvm::sys::path::parent_path(driver_));
+      std::string name = llvm::sys::path::filename(driver_).str();
+      if (size_t at = name.find("g++"); at != std::string::npos)
+        name.replace(at, 3, "gcc");
+      llvm::sys::path::append(gcc, name);
+      driver = gcc.str().str();
+    }
+    return {clang::tooling::CompileCommand(llvm::sys::path::parent_path(file), file,
+                                           {driver, c ? "-std=c17" : "-std=c++17", "-c", file.str()}, "")};
   }
+
+private:
+  std::string driver_;
 };
-
-std::string g_resourceDir;
-
 } // namespace
+
+std::unique_ptr<clang::tooling::CompilationDatabase> fallbackDatabase(llvm::StringRef driver) {
+  return std::make_unique<FallbackDatabase>(driver.str());
+}
+
+std::vector<std::string> Engine::configs() const {
+  std::vector<std::string> out;
+  for (const auto &[name, db] : databases_)
+    out.push_back(name);
+  return out;
+}
 
 void setResourceDir(std::string dir) { g_resourceDir = std::move(dir); }
 
@@ -187,20 +251,14 @@ llvm::Expected<json::Value> Engine::check(const json::Object &params, const std:
   std::string file = params.getString("file").value_or("").str();
   if (file.empty())
     return llvm::createStringError("document/check needs a file");
-  std::vector<Overlay> overlays;
-  if (const json::Array *list = params.getArray("overlays"))
-    for (const json::Value &v : *list)
-      if (const json::Object *o = v.getAsObject())
-        overlays.push_back({o->getString("path").value_or("").str(), o->getString("text").value_or("").str()});
+  std::vector<Overlay> overlays = parseOverlays(params);
 
   std::string error;
   clang::tooling::CompilationDatabase *db =
       database(params.getString("config").value_or(""), params.getString("compileDatabase").value_or(""), error);
   std::unique_ptr<clang::tooling::CompilationDatabase> fallback;
   if (!db) {
-    // No database: parse as plain C++17 (or C).
-    std::vector<std::string> flags{llvm::StringRef(file).ends_with_insensitive(".c") ? "-std=c11" : "-std=c++17"};
-    fallback = std::make_unique<clang::tooling::FixedCompilationDatabase>(".", flags);
+    fallback = fallbackDatabase(params.getString("driver").value_or(""));
     db = fallback.get();
   }
   if (cancelled)
@@ -208,12 +266,8 @@ llvm::Expected<json::Value> Engine::check(const json::Object &params, const std:
 
   clang::tooling::ClangTool tool(*db, {file}, std::make_shared<clang::PCHContainerOperations>(),
                                  overlayFileSystem(overlays));
-  tool.appendArgumentsAdjuster(gccAdjuster(g_resourceDir));
-  tool.appendArgumentsAdjuster(clang::tooling::getClangSyntaxOnlyAdjuster());
-  tool.appendArgumentsAdjuster(clang::tooling::getClangStripOutputAdjuster());
-  tool.appendArgumentsAdjuster(clang::tooling::getClangStripDependencyFileAdjuster());
-  tool.setPrintErrorMessage(false);
-  Collector collector;
+  configureTool(tool);
+  DiagnosticCollector collector;
   tool.setDiagnosticConsumer(&collector);
   int rc = tool.run(clang::tooling::newFrontendActionFactory<clang::SyntaxOnlyAction>().get());
   return json::Object{{"diagnostics", std::move(collector.diagnostics)}, {"exitCode", rc}};

@@ -1,0 +1,934 @@
+#include "rename.h"
+
+#include <clang/AST/ASTContext.h>
+#include <clang/AST/DeclCXX.h>
+#include <clang/AST/DeclTemplate.h>
+#include <clang/Basic/IdentifierTable.h>
+#include <clang/Basic/SourceManager.h>
+#include <clang/Frontend/CompilerInstance.h>
+#include <clang/Frontend/FrontendAction.h>
+#include <clang/Index/IndexDataConsumer.h>
+#include <clang/Index/IndexSymbol.h>
+#include <clang/Index/IndexingAction.h>
+#include <clang/Index/USRGeneration.h>
+#include <clang/Lex/Lexer.h>
+#include <clang/Lex/PPCallbacks.h>
+#include <clang/Lex/Preprocessor.h>
+#include <llvm/ADT/SmallString.h>
+#include <llvm/Support/FileSystem.h>
+#include <llvm/Support/MemoryBuffer.h>
+#include <llvm/Support/Path.h>
+
+#include <algorithm>
+#include <deque>
+#include <map>
+#include <mutex>
+#include <optional>
+#include <set>
+#include <thread>
+
+namespace opcode {
+
+namespace json = llvm::json;
+
+namespace {
+
+bool isIdentChar(char c) { return std::isalnum(static_cast<unsigned char>(c)) || c == '_'; }
+
+bool isIdentifier(llvm::StringRef s) {
+  if (s.empty() || std::isdigit(static_cast<unsigned char>(s[0])))
+    return false;
+  return std::all_of(s.begin(), s.end(), isIdentChar);
+}
+
+/// A file position: normalized file key and byte offset.
+using Pos = std::pair<std::string, unsigned>;
+
+enum class Spelling { File, MacroArg, MacroBody, Pasted, Macro };
+
+struct Occurrence {
+  Pos pos;            // where the name is spelled (the expansion, for Pasted)
+  Spelling spelling;
+  std::string usr;
+  std::string name;
+  Pos decl;           // the canonical declaration's name
+  bool declaration = false;
+  std::string macro;  // the macro whose body or pasting produced it
+};
+
+struct ParseResult {
+  std::string config;
+  std::string file;
+  bool ok = false;
+  bool newNameIsKeyword = false;
+  std::vector<Occurrence> occurrences;
+  std::vector<std::pair<std::string, std::string>> edges;
+  std::map<std::string, std::string> overloadKey; // function USR → scope
+  std::map<std::string, std::string> kind;        // USR → symbol kind
+  std::map<std::string, std::vector<std::pair<unsigned, unsigned>>> skipped;
+  std::set<std::string> files;
+  std::map<std::string, std::string> paths;       // key → path as Clang saw it
+  std::vector<std::tuple<std::string, unsigned, std::string>> errors; // file key, line, message
+  std::string failure;
+};
+
+std::optional<Pos> position(const clang::SourceManager &sm, clang::SourceLocation loc, ParseResult &r) {
+  if (loc.isInvalid())
+    return std::nullopt;
+  auto [fid, offset] = sm.getDecomposedLoc(loc);
+  auto entry = sm.getFileEntryRefForID(fid);
+  if (!entry)
+    return std::nullopt;
+  llvm::SmallString<256> path(entry->getName());
+  sm.getFileManager().makeAbsolutePath(path);
+  std::string key = fileKey(path);
+  r.paths.emplace(key, std::string(path.str()));
+  return Pos{key, offset};
+}
+
+std::string nameOf(const clang::NamedDecl *d) {
+  if (const auto *c = llvm::dyn_cast<clang::CXXConstructorDecl>(d))
+    return c->getParent()->getName().str();
+  if (const auto *c = llvm::dyn_cast<clang::CXXDestructorDecl>(d))
+    return c->getParent()->getName().str();
+  if (const auto *g = llvm::dyn_cast<clang::CXXDeductionGuideDecl>(d))
+    return g->getDeducedTemplate()->getName().str();
+  if (d->getDeclName().isIdentifier())
+    return d->getName().str();
+  return {};
+}
+
+/// The declaration written in the source for `d`: the template pattern for
+/// instantiations, the templated declaration for a template, the first
+/// declaration.
+const clang::NamedDecl *normalize(const clang::NamedDecl *d) {
+  if (const auto *t = llvm::dyn_cast<clang::TemplateDecl>(d))
+    if (const clang::NamedDecl *templated = t->getTemplatedDecl())
+      d = templated;
+  if (const auto *f = llvm::dyn_cast<clang::FunctionDecl>(d)) {
+    if (const clang::FunctionDecl *p = f->getTemplateInstantiationPattern(/*ForDefinition=*/false))
+      d = p;
+  } else if (const auto *r = llvm::dyn_cast<clang::CXXRecordDecl>(d)) {
+    if (const clang::CXXRecordDecl *p = r->getTemplateInstantiationPattern())
+      d = p;
+  } else if (const auto *v = llvm::dyn_cast<clang::VarDecl>(d)) {
+    if (const clang::VarDecl *p = v->getTemplateInstantiationPattern())
+      d = p;
+  } else if (const auto *e = llvm::dyn_cast<clang::EnumDecl>(d)) {
+    if (const clang::EnumDecl *p = e->getTemplateInstantiationPattern())
+      d = p;
+  } else {
+    // Members of an instantiated class: the pattern's member of that name.
+    const clang::DeclContext *dc = d->getDeclContext();
+    const clang::DeclContext *pattern = nullptr;
+    if (const auto *r = llvm::dyn_cast<clang::CXXRecordDecl>(dc))
+      pattern = r->getTemplateInstantiationPattern();
+    else if (const auto *e = llvm::dyn_cast<clang::EnumDecl>(dc))
+      pattern = e->getTemplateInstantiationPattern();
+    if (pattern && pattern != dc && d->getDeclName())
+      for (const clang::NamedDecl *m : pattern->lookup(d->getDeclName()))
+        if (m->getKind() == d->getKind()) {
+          d = m;
+          break;
+        }
+  }
+  return llvm::cast<clang::NamedDecl>(d->getCanonicalDecl());
+}
+
+std::string usrOf(const clang::Decl *d) {
+  llvm::SmallString<128> buf;
+  if (clang::index::generateUSRForDecl(d, buf))
+    return {};
+  return buf.str().str();
+}
+
+class Consumer : public clang::index::IndexDataConsumer {
+public:
+  Consumer(ParseResult &r, std::set<std::string> names) : r_(r), names_(std::move(names)) {}
+
+  void initialize(clang::ASTContext &ctx) override { ctx_ = &ctx; }
+
+  bool handleDeclOccurrence(const clang::Decl *d, clang::index::SymbolRoleSet roles,
+                            llvm::ArrayRef<clang::index::SymbolRelation>, clang::SourceLocation loc,
+                            ASTNodeInfo) override {
+    const auto *nd = llvm::dyn_cast_or_null<clang::NamedDecl>(d);
+    if (!nd || loc.isInvalid() || !ctx_)
+      return true;
+    std::string name = nameOf(nd);
+    if (!names_.count(name))
+      return true;
+    const clang::NamedDecl *norm = normalize(nd);
+    std::string usr = usrOf(norm);
+    if (usr.empty())
+      return true;
+    relate(norm, usr);
+
+    const clang::SourceManager &sm = ctx_->getSourceManager();
+    Occurrence o;
+    o.usr = usr;
+    o.name = name;
+    o.declaration = roles & (static_cast<unsigned>(clang::index::SymbolRole::Declaration) |
+                             static_cast<unsigned>(clang::index::SymbolRole::Definition));
+    if (auto p = position(sm, sm.getFileLoc(norm->getLocation()), r_))
+      o.decl = *p;
+    if (!spell(sm, loc, name, o))
+      return true;
+    r_.occurrences.push_back(std::move(o));
+    return true;
+  }
+
+  bool handleMacroOccurrence(const clang::IdentifierInfo *name, const clang::MacroInfo *,
+                             clang::index::SymbolRoleSet, clang::SourceLocation loc) override {
+    if (!ctx_ || !name || !names_.count(name->getName().str()))
+      return true;
+    const clang::SourceManager &sm = ctx_->getSourceManager();
+    Occurrence o;
+    o.usr = "macro@" + name->getName().str();
+    o.name = name->getName().str();
+    o.spelling = Spelling::Macro;
+    if (auto p = position(sm, sm.getSpellingLoc(loc), r_)) {
+      o.pos = *p;
+      r_.occurrences.push_back(std::move(o));
+    }
+    return true;
+  }
+
+  void finish() override { r_.ok = true; }
+
+private:
+  /// Where `loc` spells `name`; false for occurrences that do not spell it
+  /// (implicit references at another token).
+  /// The macro used where `loc` is expanded (the outermost one).
+  static std::string expandedMacro(const clang::SourceManager &sm, clang::SourceLocation loc) {
+    bool invalid = false;
+    const char *c = sm.getCharacterData(sm.getExpansionLoc(loc), &invalid);
+    std::string out;
+    for (; !invalid && c && isIdentChar(*c); ++c)
+      out += *c;
+    return out;
+  }
+
+  bool spell(const clang::SourceManager &sm, clang::SourceLocation loc, const std::string &name, Occurrence &o) {
+    clang::SourceLocation at = loc;
+    if (loc.isFileID()) {
+      o.spelling = Spelling::File;
+    } else {
+      clang::SourceLocation spelling = sm.getSpellingLoc(loc);
+      o.macro = clang::Lexer::getImmediateMacroName(loc, sm, ctx_->getLangOpts()).str();
+      if (sm.isWrittenInScratchSpace(spelling)) {
+        o.spelling = Spelling::Pasted;
+        o.macro = expandedMacro(sm, loc);
+        auto p = position(sm, sm.getExpansionLoc(loc), r_);
+        if (!p)
+          return false;
+        o.pos = *p;
+        return true;
+      }
+      o.spelling = sm.isMacroArgExpansion(loc) ? Spelling::MacroArg : Spelling::MacroBody;
+      at = spelling;
+    }
+    bool invalid = false;
+    const char *c = sm.getCharacterData(at, &invalid);
+    if (invalid || !c)
+      return false;
+    unsigned skip = 0;
+    if (c[0] == '~') // destructor names
+      for (skip = 1; c[skip] == ' ' || c[skip] == '\t'; ++skip) {
+      }
+    if (llvm::StringRef(c + skip).substr(0, name.size()) != name || isIdentChar(c[skip + name.size()])) {
+      if (o.spelling == Spelling::MacroBody) {
+        // Built from other tokens inside the macro.
+        o.spelling = Spelling::Pasted;
+        o.macro = expandedMacro(sm, loc);
+        auto p = position(sm, sm.getExpansionLoc(loc), r_);
+        if (!p)
+          return false;
+        o.pos = *p;
+        return true;
+      }
+      return false;
+    }
+    auto p = position(sm, at, r_);
+    if (!p)
+      return false;
+    o.pos = {p->first, p->second + skip};
+    return true;
+  }
+
+  void link(const std::string &usr, const clang::NamedDecl *other) {
+    if (!other)
+      return;
+    std::string u = usrOf(normalize(other));
+    if (!u.empty() && u != usr)
+      r_.edges.push_back({usr, u});
+  }
+
+  void relate(const clang::NamedDecl *d, const std::string &usr) {
+    if (!seen_.insert(usr).second)
+      return;
+    r_.kind[usr] = clang::index::getSymbolKindString(clang::index::getSymbolInfo(d).Kind).str();
+    if (const auto *m = llvm::dyn_cast<clang::CXXMethodDecl>(d))
+      for (const clang::CXXMethodDecl *o : m->overridden_methods())
+        link(usr, o);
+    if (llvm::isa<clang::CXXConstructorDecl, clang::CXXDestructorDecl>(d))
+      link(usr, llvm::cast<clang::CXXMethodDecl>(d)->getParent());
+    if (const auto *g = llvm::dyn_cast<clang::CXXDeductionGuideDecl>(d))
+      link(usr, g->getDeducedTemplate());
+    if (const auto *s = llvm::dyn_cast<clang::ClassTemplateSpecializationDecl>(d))
+      link(usr, s->getSpecializedTemplate());
+    if (const auto *s = llvm::dyn_cast<clang::VarTemplateSpecializationDecl>(d))
+      link(usr, s->getSpecializedTemplate());
+    if (const auto *f = llvm::dyn_cast<clang::FunctionDecl>(d)) {
+      if (const clang::FunctionTemplateDecl *primary = f->getPrimaryTemplate())
+        link(usr, primary);
+      if (!llvm::isa<clang::CXXConstructorDecl, clang::CXXDestructorDecl, clang::CXXDeductionGuideDecl>(f)) {
+        const clang::DeclContext *dc = f->getDeclContext()->getRedeclContext();
+        std::string scope = llvm::isa<clang::TranslationUnitDecl>(dc) ? "::" : usrOf(llvm::cast<clang::Decl>(dc));
+        if (!f->isExternallyVisible())
+          scope += "@" + r_.file;
+        r_.overloadKey[usr] = scope;
+      }
+    }
+  }
+
+  ParseResult &r_;
+  std::set<std::string> names_;
+  std::set<std::string> seen_;
+  clang::ASTContext *ctx_ = nullptr;
+};
+
+/// Inactive branches and the files a translation unit includes.
+class Tracker : public clang::PPCallbacks {
+public:
+  Tracker(ParseResult &r, const clang::SourceManager &sm) : r_(r), sm_(sm) {}
+
+  void FileChanged(clang::SourceLocation loc, FileChangeReason reason, clang::SrcMgr::CharacteristicKind,
+                   clang::FileID) override {
+    if (reason == EnterFile)
+      if (auto p = position(sm_, loc, r_))
+        r_.files.insert(p->first);
+  }
+
+  void SourceRangeSkipped(clang::SourceRange range, clang::SourceLocation) override {
+    auto b = position(sm_, range.getBegin(), r_);
+    auto e = position(sm_, range.getEnd(), r_);
+    if (b && e && b->first == e->first)
+      r_.skipped[b->first].push_back({b->second, e->second});
+  }
+
+private:
+  ParseResult &r_;
+  const clang::SourceManager &sm_;
+};
+
+class Action : public clang::WrapperFrontendAction {
+public:
+  Action(std::unique_ptr<clang::FrontendAction> inner, ParseResult &r, std::string newName)
+      : clang::WrapperFrontendAction(std::move(inner)), r_(r), newName_(std::move(newName)) {}
+
+protected:
+  bool BeginSourceFileAction(clang::CompilerInstance &ci) override {
+    clang::Preprocessor &pp = ci.getPreprocessor();
+    pp.addPPCallbacks(std::make_unique<Tracker>(r_, ci.getSourceManager()));
+    r_.newNameIsKeyword = pp.getIdentifierInfo(newName_)->isKeyword(ci.getLangOpts());
+    return clang::WrapperFrontendAction::BeginSourceFileAction(ci);
+  }
+
+private:
+  ParseResult &r_;
+  std::string newName_;
+};
+
+class Factory : public clang::tooling::FrontendActionFactory {
+public:
+  Factory(ParseResult &r, std::set<std::string> names, std::string newName)
+      : r_(r), names_(std::move(names)), newName_(std::move(newName)) {}
+
+  std::unique_ptr<clang::FrontendAction> create() override {
+    clang::index::IndexingOptions opts;
+    opts.SystemSymbolFilter = clang::index::IndexingOptions::SystemSymbolFilterKind::None;
+    opts.IndexFunctionLocals = true;
+    opts.IndexParametersInDeclarations = true;
+    opts.IndexTemplateParameters = true;
+    opts.IndexImplicitInstantiation = false;
+    opts.IndexMacros = true;
+    opts.IndexMacrosInPreprocessor = true;
+    auto consumer = std::make_shared<Consumer>(r_, names_);
+    return std::make_unique<Action>(clang::index::createIndexingAction(consumer, opts), r_, newName_);
+  }
+
+private:
+  ParseResult &r_;
+  std::set<std::string> names_;
+  std::string newName_;
+};
+
+struct Task {
+  std::string config;
+  clang::tooling::CompilationDatabase *db;
+  std::string file;
+};
+
+ParseResult parse(const Task &t, const std::vector<Overlay> &overlays, const std::set<std::string> &names,
+                  const std::string &newName) {
+  ParseResult r;
+  r.config = t.config;
+  r.file = t.file;
+  clang::tooling::ClangTool tool(*t.db, {t.file}, std::make_shared<clang::PCHContainerOperations>(),
+                                 overlayFileSystem(overlays));
+  configureTool(tool);
+  DiagnosticCollector diags;
+  tool.setDiagnosticConsumer(&diags);
+  Factory factory(r, names, newName);
+  tool.run(&factory);
+  for (const json::Value &v : diags.diagnostics) {
+    const json::Object *d = v.getAsObject();
+    if (!d || d->getString("severity") != "error")
+      continue;
+    r.errors.emplace_back(fileKey(d->getString("path").value_or("")),
+                          static_cast<unsigned>(d->getInteger("line").value_or(0)),
+                          d->getString("message").value_or("").str());
+  }
+  if (!r.ok && r.failure.empty())
+    r.failure = "could not parse";
+  r.files.insert(fileKey(t.file));
+  return r;
+}
+
+/// Parses every task, `CPU cores / 2` at a time.
+std::vector<ParseResult> parseAll(const std::vector<Task> &tasks, const std::vector<Overlay> &overlays,
+                                  const std::set<std::string> &names, const std::string &newName,
+                                  const std::atomic<bool> &cancelled) {
+  std::vector<ParseResult> results(tasks.size());
+  std::atomic<size_t> next{0};
+  unsigned n = std::max(1u, std::thread::hardware_concurrency() / 2);
+  n = std::min<unsigned>(n, static_cast<unsigned>(tasks.size()));
+  std::vector<std::thread> threads;
+  for (unsigned i = 0; i < n; ++i)
+    threads.emplace_back([&] {
+      for (size_t k; !cancelled && (k = next++) < tasks.size();)
+        results[k] = parse(tasks[k], overlays, names, newName);
+    });
+  for (auto &t : threads)
+    t.join();
+  return results;
+}
+
+/// File contents: overlays first, then the disk (read once).
+class Texts {
+public:
+  explicit Texts(const std::vector<Overlay> &overlays) {
+    for (const auto &o : overlays)
+      texts_[fileKey(o.path)] = o.text;
+  }
+  const std::string *get(const std::string &key, const std::string &path) {
+    auto found = texts_.find(key);
+    if (found != texts_.end())
+      return &found->second;
+    auto buf = llvm::MemoryBuffer::getFile(path, /*IsText=*/false, /*RequiresNullTerminator=*/false);
+    if (!buf)
+      return nullptr;
+    return &(texts_[key] = (*buf)->getBuffer().str());
+  }
+
+private:
+  std::map<std::string, std::string> texts_;
+};
+
+unsigned lineOf(const std::string &text, unsigned offset) {
+  return 1 + static_cast<unsigned>(std::count(text.begin(), text.begin() + std::min<size_t>(offset, text.size()), '\n'));
+}
+
+enum class TokenKind { Code, Comment, String, Define, Other };
+
+struct TextToken {
+  unsigned offset;
+  TokenKind kind;
+};
+
+void findWords(llvm::StringRef text, unsigned base, const std::string &name, TokenKind kind,
+               std::vector<TextToken> &out) {
+  for (size_t at = text.find(name); at != llvm::StringRef::npos; at = text.find(name, at + 1)) {
+    bool before = at > 0 && isIdentChar(text[at - 1]);
+    bool after = at + name.size() < text.size() && isIdentChar(text[at + name.size()]);
+    if (!before && !after)
+      out.push_back({base + static_cast<unsigned>(at), kind});
+  }
+}
+
+/// Every whole-word `name` in `text`, by where it is: code, comment, string
+/// literal, a #define body, or another directive.
+std::vector<TextToken> scan(const std::string &text, const std::string &name, bool cxx) {
+  clang::LangOptions lo;
+  lo.CPlusPlus = lo.CPlusPlus11 = lo.CPlusPlus14 = lo.CPlusPlus17 = lo.CPlusPlus20 = cxx;
+  lo.RawStringLiterals = cxx;
+  lo.C99 = lo.C11 = !cxx;
+  lo.LineComment = true;
+  lo.Digraphs = true;
+  const char *begin = text.data();
+  clang::Lexer lex(clang::SourceLocation(), lo, begin, begin, begin + text.size());
+  lex.SetCommentRetentionState(true);
+  enum { None, Hash, DefineName, DefineBody, Directive } dir = None;
+  std::vector<TextToken> out;
+  clang::Token tok;
+  for (;;) {
+    bool last = lex.LexFromRawLexer(tok);
+    if (tok.is(clang::tok::eof))
+      break;
+    unsigned end = static_cast<unsigned>(lex.getBufferLocation() - begin);
+    unsigned start = end - tok.getLength();
+    if (tok.isAtStartOfLine())
+      dir = None;
+    if (dir == None && tok.isAtStartOfLine() && tok.is(clang::tok::hash)) {
+      dir = Hash;
+    } else if (dir == Hash) {
+      dir = tok.is(clang::tok::raw_identifier) && tok.getRawIdentifier() == "define" ? DefineName : Directive;
+    } else if (tok.is(clang::tok::comment)) {
+      findWords(llvm::StringRef(begin + start, tok.getLength()), start, name, TokenKind::Comment, out);
+    } else if (clang::tok::isStringLiteral(tok.getKind()) || tok.is(clang::tok::char_constant)) {
+      findWords(llvm::StringRef(begin + start, tok.getLength()), start, name, TokenKind::String, out);
+    } else if (tok.is(clang::tok::raw_identifier)) {
+      if (tok.getRawIdentifier() == name)
+        out.push_back({start, dir == None ? TokenKind::Code : dir == DefineBody ? TokenKind::Define : TokenKind::Other});
+      if (dir == DefineName)
+        dir = DefineBody;
+    }
+    if (last)
+      break;
+  }
+  return out;
+}
+
+struct Edit {
+  unsigned offset;
+  unsigned length;
+  std::string text;
+  std::string kind;
+  bool selected;
+};
+
+/// `offset` after `edits` (sorted, non-overlapping) are applied.
+unsigned mapOffset(const std::vector<Edit> &edits, unsigned offset) {
+  long delta = 0;
+  for (const Edit &e : edits) {
+    if (e.offset >= offset)
+      break;
+    if (e.selected)
+      delta += static_cast<long>(e.text.size()) - static_cast<long>(e.length);
+  }
+  return static_cast<unsigned>(static_cast<long>(offset) + delta);
+}
+
+std::string applyEdits(const std::string &text, const std::vector<Edit> &edits) {
+  std::string out;
+  unsigned at = 0;
+  for (const Edit &e : edits) {
+    if (!e.selected)
+      continue;
+    out.append(text, at, e.offset - at);
+    out += e.text;
+    at = e.offset + e.length;
+  }
+  out.append(text, at, std::string::npos);
+  return out;
+}
+
+json::Object note(const std::string &code, const std::string &severity, const std::string &message,
+                  const std::string &path = {}, std::optional<unsigned> offset = std::nullopt) {
+  json::Object n{{"code", code}, {"severity", severity}, {"message", message}};
+  if (!path.empty())
+    n["path"] = path;
+  if (offset)
+    n["offset"] = static_cast<int64_t>(*offset);
+  return n;
+}
+
+std::string replaceAll(std::string s, const std::string &from, const std::string &to) {
+  for (size_t at = s.find(from); at != std::string::npos; at = s.find(from, at + to.size()))
+    s.replace(at, from.size(), to);
+  return s;
+}
+
+} // namespace
+
+llvm::Expected<json::Value> planRename(Engine &engine, const json::Object &params,
+                                       const std::atomic<bool> &cancelled) {
+  auto fail = [](const std::string &message) { return llvm::createStringError(message); };
+  std::string target = params.getString("file").value_or("").str();
+  auto cursor = params.getInteger("offset");
+  std::string newName = params.getString("newName").value_or("").str();
+  if (target.empty() || !cursor)
+    return fail("rename/plan needs file and offset");
+  if (!isIdentifier(newName))
+    return fail("'" + newName + "' is not a valid identifier");
+  bool overloads = params.getBoolean("overloads").value_or(false);
+  bool comments = params.getBoolean("comments").value_or(false);
+  bool strings = params.getBoolean("strings").value_or(false);
+  std::vector<Overlay> overlays = parseOverlays(params);
+  Texts texts(overlays);
+
+  // The old name: the identifier under the cursor.
+  std::string targetKey = fileKey(target);
+  const std::string *targetText = texts.get(targetKey, target);
+  if (!targetText)
+    return fail("cannot read " + target);
+  size_t b = std::min<size_t>(static_cast<size_t>(*cursor), targetText->size());
+  size_t e = b;
+  while (b > 0 && isIdentChar((*targetText)[b - 1]))
+    --b;
+  while (e < targetText->size() && isIdentChar((*targetText)[e]))
+    ++e;
+  std::string oldName = targetText->substr(b, e - b);
+  if (!isIdentifier(oldName))
+    return fail("there is no name at the cursor");
+  if (oldName == newName)
+    return fail("the new name is the same as the old one");
+
+  // Candidate files (the target first) × configurations.
+  std::vector<std::string> files{target};
+  std::set<std::string> fileKeys{targetKey};
+  std::map<std::string, std::string> display{{targetKey, target}};
+  if (const json::Array *list = params.getArray("files"))
+    for (const json::Value &v : *list)
+      if (auto f = v.getAsString()) {
+        std::string k = fileKey(*f);
+        display.emplace(k, f->str());
+        if (fileKeys.insert(k).second)
+          files.push_back(f->str());
+      }
+  for (const auto &o : overlays)
+    display.emplace(fileKey(o.path), o.path);
+  std::vector<std::string> configs;
+  if (const json::Array *list = params.getArray("configs"))
+    for (const json::Value &v : *list)
+      if (auto c = v.getAsString())
+        configs.push_back(c->str());
+  if (configs.empty())
+    configs = engine.configs();
+  std::unique_ptr<clang::tooling::CompilationDatabase> fallback;
+  std::vector<Task> tasks;
+  if (configs.empty()) {
+    fallback = fallbackDatabase(params.getString("driver").value_or(""));
+    for (const auto &f : files)
+      tasks.push_back({"", fallback.get(), f});
+  } else {
+    for (const auto &c : configs) {
+      std::string error;
+      clang::tooling::CompilationDatabase *db = engine.database(c, "", error);
+      if (!db)
+        return fail("configuration '" + c + "' has no compile database loaded");
+      for (const auto &f : files)
+        tasks.push_back({c, db, f});
+    }
+  }
+
+  // Pass 1: every occurrence of anything named like the old or the new name.
+  std::vector<ParseResult> before = parseAll(tasks, overlays, {oldName, newName}, newName, cancelled);
+  if (cancelled)
+    return fail("cancelled");
+  for (const auto &r : before)
+    for (const auto &[k, p] : r.paths)
+      display.emplace(k, p);
+  auto pathOf = [&](const std::string &key) {
+    auto found = display.find(key);
+    return found != display.end() ? found->second : key;
+  };
+  for (const auto &r : before)
+    if (r.newNameIsKeyword)
+      return fail("'" + newName + "' is a keyword");
+
+  // The symbol under the cursor.
+  std::string targetUsr;
+  for (const auto &r : before)
+    for (const auto &o : r.occurrences)
+      if (targetUsr.empty() && o.name == oldName && o.pos.first == targetKey && o.pos.second <= *cursor &&
+          *cursor <= static_cast<int64_t>(o.pos.second + oldName.size()) &&
+          (o.spelling == Spelling::File || o.spelling == Spelling::MacroArg || o.spelling == Spelling::Macro))
+        targetUsr = o.usr;
+  if (targetUsr.empty()) {
+    bool parsed = std::any_of(before.begin(), before.end(), [](const ParseResult &r) { return r.ok; });
+    return fail(parsed ? "'" + oldName + "' at the cursor is not a symbol that can be renamed"
+                       : "the file could not be parsed");
+  }
+  if (llvm::StringRef(targetUsr).starts_with("macro@"))
+    return fail("renaming macros is not supported yet");
+
+  // The symbol: the component of the target over the relations (and the
+  // overloads, on request).
+  std::map<std::string, std::set<std::string>> graph;
+  std::map<std::string, std::string> overloadKey, kinds;
+  for (const auto &r : before) {
+    for (const auto &[a, c] : r.edges) {
+      graph[a].insert(c);
+      graph[c].insert(a);
+    }
+    overloadKey.insert(r.overloadKey.begin(), r.overloadKey.end());
+    kinds.insert(r.kind.begin(), r.kind.end());
+  }
+  std::set<std::string> symbol{targetUsr};
+  for (bool grew = true; grew;) {
+    grew = false;
+    std::deque<std::string> queue(symbol.begin(), symbol.end());
+    while (!queue.empty()) {
+      std::string u = queue.front();
+      queue.pop_front();
+      for (const auto &v : graph[u])
+        if (symbol.insert(v).second) {
+          queue.push_back(v);
+          grew = true;
+        }
+    }
+    if (overloads) {
+      std::set<std::string> scopes;
+      for (const auto &u : symbol)
+        if (overloadKey.count(u))
+          scopes.insert(overloadKey[u]);
+      for (const auto &[u, scope] : overloadKey)
+        if (scopes.count(scope) && symbol.insert(u).second)
+          grew = true;
+    }
+  }
+
+  // Edits from the symbol's occurrences.
+  std::map<std::string, std::map<unsigned, Edit>> edits; // file key → offset → edit
+  std::set<Pos> covered;
+  std::set<std::string> declarations;
+  json::Array notes;
+  std::map<std::string, std::set<Pos>> macroBodies;    // macro → body positions
+  std::map<std::string, std::set<Pos>> pasted;         // macro → expansion positions
+  for (const auto &r : before)
+    for (const auto &o : r.occurrences) {
+      if (o.name != oldName)
+        continue;
+      if (o.spelling != Spelling::Pasted)
+        covered.insert(o.pos);
+      if (!symbol.count(o.usr))
+        continue;
+      if (o.declaration)
+        declarations.insert(o.pos.first);
+      switch (o.spelling) {
+      case Spelling::File:
+      case Spelling::MacroArg:
+        edits[o.pos.first].emplace(o.pos.second, Edit{o.pos.second, static_cast<unsigned>(oldName.size()), newName,
+                                                      o.spelling == Spelling::File ? "code" : "macroArg", true});
+        break;
+      case Spelling::MacroBody:
+        edits[o.pos.first].emplace(o.pos.second,
+                                   Edit{o.pos.second, static_cast<unsigned>(oldName.size()), newName, "macroBody", false});
+        macroBodies[o.macro].insert(o.pos);
+        break;
+      case Spelling::Pasted:
+        pasted[o.macro].insert(o.pos);
+        break;
+      case Spelling::Macro:
+        break;
+      }
+    }
+
+  auto where = [&](const Pos &p) {
+    const std::string *t = texts.get(p.first, pathOf(p.first));
+    return llvm::sys::path::filename(pathOf(p.first)).str() + ":" + std::to_string(t ? lineOf(*t, p.second) : 0);
+  };
+  for (const auto &[macro, positions] : macroBodies)
+    notes.push_back(note("macro", "warning",
+                         "'" + oldName + "' is used in the body of macro " + macro + " (" + where(*positions.begin()) +
+                             "). Renaming it there changes every use of the macro, so that change is not checked; "
+                             "check it if every use refers to this symbol.",
+                         pathOf(positions.begin()->first), positions.begin()->second));
+  for (const auto &[macro, positions] : pasted) {
+    std::string at;
+    for (const auto &p : positions)
+      at += (at.empty() ? "" : ", ") + where(p);
+    notes.push_back(note("macro", "blocker",
+                         "Macro " + macro + " builds the name '" + oldName + "' from other tokens (" + at +
+                             "); it cannot be renamed automatically. Change the macro by hand.",
+                         pathOf(positions.begin()->first), positions.begin()->second));
+  }
+
+  // The text the indexer did not explain: inactive branches, unresolved
+  // names (dependent names in templates), macro definitions never expanded,
+  // comments and strings.
+  std::set<std::string> scanKeys(fileKeys.begin(), fileKeys.end());
+  for (const auto &[k, es] : edits)
+    scanKeys.insert(k);
+  std::map<std::string, std::map<std::string, std::vector<unsigned>>> flagged; // kind → file → offsets
+  for (const auto &key : scanKeys) {
+    const std::string *text = texts.get(key, pathOf(key));
+    if (!text)
+      continue;
+    bool cxx = !llvm::StringRef(key).ends_with(".c");
+    for (const TextToken &t : scan(*text, oldName, cxx)) {
+      Pos p{key, t.offset};
+      if (covered.count(p) || edits[key].count(t.offset))
+        continue;
+      std::string kind;
+      bool selected = false;
+      if (t.kind == TokenKind::Comment && comments) {
+        kind = "comment";
+        selected = true;
+      } else if (t.kind == TokenKind::String && strings) {
+        kind = "string";
+        selected = true;
+      } else if (t.kind == TokenKind::Define) {
+        kind = "macroDefinition";
+      } else if (t.kind == TokenKind::Code) {
+        bool included = false, active = false;
+        for (const auto &r : before) {
+          if (!r.ok || !r.files.count(key))
+            continue;
+          included = true;
+          auto s = r.skipped.find(key);
+          bool inside = s != r.skipped.end() &&
+                        std::any_of(s->second.begin(), s->second.end(), [&](const std::pair<unsigned, unsigned> &range) {
+                          return range.first <= t.offset && t.offset < range.second;
+                        });
+          if (!inside)
+            active = true;
+        }
+        kind = included && !active ? "inactive" : "unresolved";
+      } else {
+        continue;
+      }
+      edits[key].emplace(t.offset, Edit{t.offset, static_cast<unsigned>(oldName.size()), newName, kind, selected});
+      if (!selected)
+        flagged[kind][key].push_back(t.offset);
+    }
+  }
+  const std::map<std::string, std::pair<std::string, std::string>> explain{
+      {"inactive",
+       {"inactive", "is in code no configuration compiles (an inactive #if branch); it may or may not refer to this "
+                    "symbol. Check the change if it does."}},
+      {"unresolved",
+       {"template", "could not be resolved to a declaration (a dependent name in a template, or code that does not "
+                    "parse); it may refer to this symbol. Check the change if it does."}},
+      {"macroDefinition",
+       {"macro", "is in a macro definition that no parsed file expands. Check the change if the macro refers to "
+                 "this symbol."}},
+  };
+  for (const auto &[kind, byFile] : flagged)
+    for (const auto &[key, offsets] : byFile) {
+      std::string lines;
+      const std::string *text = texts.get(key, pathOf(key));
+      for (unsigned off : offsets)
+        lines += (lines.empty() ? "" : ", ") + std::to_string(text ? lineOf(*text, off) : 0);
+      const auto &[code, why] = explain.at(kind);
+      notes.push_back(note(code, "warning",
+                           "'" + oldName + "' in " + llvm::sys::path::filename(pathOf(key)).str() + " (line" +
+                               (offsets.size() > 1 ? "s " : " ") + lines + ") " + why,
+                           pathOf(key), offsets.front()));
+    }
+
+  // Sorted edits per file.
+  std::map<std::string, std::vector<Edit>> sorted;
+  for (auto &[key, byOffset] : edits)
+    for (auto &[off, edit] : byOffset)
+      sorted[key].push_back(edit);
+
+  // Pass 2: the renamed text. Every edited name must still refer to the
+  // symbol, and every use of the new name to what it referred to before.
+  std::vector<Overlay> after = overlays;
+  for (const auto &[key, es] : sorted) {
+    if (std::none_of(es.begin(), es.end(), [](const Edit &e) { return e.selected; }))
+      continue;
+    const std::string *text = texts.get(key, pathOf(key));
+    if (!text)
+      continue;
+    std::string renamed = applyEdits(*text, es);
+    auto o = std::find_if(after.begin(), after.end(), [&](const Overlay &x) { return fileKey(x.path) == key; });
+    if (o != after.end())
+      o->text = renamed;
+    else
+      after.push_back({pathOf(key), renamed});
+  }
+  std::vector<ParseResult> renamed = parseAll(tasks, after, {newName}, newName, cancelled);
+  if (cancelled)
+    return fail("cancelled");
+  auto mapPos = [&](const Pos &p) {
+    auto found = sorted.find(p.first);
+    return found == sorted.end() ? p : Pos{p.first, mapOffset(found->second, p.second)};
+  };
+  std::set<Pos> clashAt;
+  for (size_t i = 0; i < tasks.size(); ++i) {
+    const ParseResult &b1 = before[i], &a1 = renamed[i];
+    if (!b1.ok || !a1.ok)
+      continue;
+    std::map<Pos, std::set<Pos>> expected, actual;
+    for (const auto &o : b1.occurrences) {
+      if (o.spelling == Spelling::Macro || o.spelling == Spelling::Pasted)
+        continue;
+      auto inFile = sorted.find(o.pos.first);
+      bool edited = o.name == oldName && symbol.count(o.usr) && inFile != sorted.end() &&
+                    std::any_of(inFile->second.begin(), inFile->second.end(),
+                                [&](const Edit &e) { return e.selected && e.offset == o.pos.second; });
+      if (edited || o.name == newName)
+        expected[mapPos(o.pos)].insert(mapPos(o.decl));
+    }
+    for (const auto &o : a1.occurrences)
+      if (o.name == newName && o.spelling != Spelling::Macro && o.spelling != Spelling::Pasted &&
+          expected.count(o.pos))
+        actual[o.pos].insert(o.decl);
+    for (const auto &[pos, decls] : expected) {
+      if (actual[pos] == decls || clashAt.count(pos))
+        continue;
+      clashAt.insert(pos);
+      std::string other;
+      for (const auto &d : actual[pos])
+        if (!decls.count(d))
+          other = where(Pos{d.first, d.second});
+      // Positions are in the renamed text; lines did not change.
+      std::string message =
+          "'" + newName + "' at " + where(pos) +
+          (other.empty() ? " would no longer refer to the same declaration"
+                         : " would refer to the declaration at " + other + " instead") +
+          ". Choose another name.";
+      notes.push_back(note("clash", "blocker", message, pathOf(pos.first)));
+    }
+  }
+
+  // Errors the rename adds (compared with the old name replaced).
+  std::set<std::string> reported;
+  for (size_t i = 0; i < tasks.size(); ++i) {
+    std::set<std::tuple<std::string, unsigned, std::string>> old;
+    for (const auto &[f, line, msg] : before[i].errors)
+      old.insert({f, line, replaceAll(msg, oldName, newName)});
+    for (const auto &err : renamed[i].errors) {
+      if (old.count(err))
+        continue;
+      const auto &[f, line, msg] = err;
+      std::string text = llvm::sys::path::filename(pathOf(f)).str() + ":" + std::to_string(line) + ": " + msg;
+      if (reported.insert(text).second)
+        notes.push_back(note("newError", "warning", "After renaming: " + text, pathOf(f)));
+    }
+  }
+
+  // Result.
+  json::Array editList;
+  for (const auto &[key, es] : sorted)
+    for (const Edit &e : es)
+      editList.push_back(json::Object{{"path", pathOf(key)},
+                                      {"offset", static_cast<int64_t>(e.offset)},
+                                      {"length", static_cast<int64_t>(e.length)},
+                                      {"newText", e.text},
+                                      {"kind", e.kind},
+                                      {"selected", e.selected}});
+  json::Array declList;
+  for (const auto &k : declarations)
+    declList.push_back(pathOf(k));
+  json::Array parses;
+  for (const auto &r : before)
+    parses.push_back(json::Object{{"config", r.config},
+                                  {"file", r.file},
+                                  {"ok", r.ok},
+                                  {"errors", static_cast<int64_t>(r.errors.size())}});
+  return json::Object{
+      {"symbol", json::Object{{"name", oldName},
+                              {"newName", newName},
+                              {"kind", kinds.count(targetUsr) ? kinds[targetUsr] : "symbol"},
+                              {"declarations", std::move(declList)}}},
+      {"edits", std::move(editList)},
+      {"notes", std::move(notes)},
+      {"parses", std::move(parses)},
+  };
+}
+
+} // namespace opcode
