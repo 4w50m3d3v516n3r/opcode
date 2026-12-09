@@ -110,6 +110,33 @@ pub fn engine_params(
     }))
 }
 
+/// The params of `extract/variable`: the selection `range` of `file` as a
+/// byte offset and length into the text the engine sees.
+pub fn extract_params(
+    file: &Path,
+    range: Range,
+    new_name: &str,
+    base: &dyn BaseReader,
+    overlays: &[(PathBuf, String)],
+    configs: &[CompileDb],
+    driver: Option<&Path>,
+) -> Result<Value, String> {
+    let (text, _) = base.read(file);
+    let text = text.ok_or_else(|| format!("cannot read {}", file.display()))?;
+    let starts = line_starts(&text);
+    let start = offset_of(&text, &starts, range.start).map_err(|e| e.to_string())?;
+    let end = offset_of(&text, &starts, range.end).map_err(|e| e.to_string())?;
+    Ok(json!({
+        "file": file,
+        "offset": start.min(end),
+        "length": start.abs_diff(end),
+        "newName": new_name,
+        "configs": configs.iter().map(|c| &c.config).collect::<Vec<_>>(),
+        "driver": driver,
+        "overlays": overlays.iter().map(|(p, t)| json!({"path": p, "text": t})).collect::<Vec<_>>(),
+    }))
+}
+
 /// The identifier at (or just before) `position` in `file`.
 pub fn name_at(base: &dyn BaseReader, file: &Path, position: Position) -> Option<String> {
     let (text, _) = base.read(file);
@@ -146,6 +173,7 @@ fn label(kind: &str) -> Option<&'static str> {
         "macroDefinition" => Some("in an unexpanded macro"),
         "comment" => Some("in a comment"),
         "string" => Some("in a string"),
+        "occurrence" => Some("another occurrence"),
         _ => None,
     }
 }

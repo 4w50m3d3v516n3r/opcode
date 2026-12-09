@@ -30,12 +30,14 @@ Run them with `cargo test -p opcode-refactor --test golden`. The harness is
 ## Engine cases (`engine-*`)
 
 Cases with `"refactoring": "engine.rename"`, `"engine.renameFile"` or
-`"engine.delete"` (safe delete of the symbol at `cursor`) run the engine's own
+`"engine.delete"` (safe delete of the symbol at `cursor`) or
+`"engine.extractVariable"` (the `select` text, occurrence `nth`, named
+`newName`) run the engine's own
 refactorings (`opcode-refactord`, ADR-019) instead of clangd. The harness writes one
 compile database per configuration, asks the engine for the plan, and checks
 the plan's warning and blocker codes exactly. A case that applies then
 also checks undo and redo, renames back (the result must equal `input/` byte
-for byte; not for deletes), and builds both trees in every configuration. Negative cases set
+for byte; renames only), and builds both trees in every configuration. Negative cases set
 `"apply": false` and only check the notes. Engine cases are skipped when the
 engine is not built (`npm run build:refactord -- --testing`), unless
 `OPCODE_REFACTORD_REQUIRED=1`.

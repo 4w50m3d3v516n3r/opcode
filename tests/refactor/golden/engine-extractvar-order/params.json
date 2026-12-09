@@ -1,0 +1,15 @@
+{
+  "refactoring": "engine.extractVariable",
+  "file": "main.cpp",
+  "select": "base * 2",
+  "newName": "twice",
+  "expectWarnings": [
+    "order"
+  ],
+  "apply": false,
+  "standards": [
+    "c++17"
+  ],
+  "clangd": 22,
+  "note": "Negative: the left side of a comma runs before the expression today; extracting runs the expression first."
+}

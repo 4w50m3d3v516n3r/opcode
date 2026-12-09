@@ -1,0 +1,13 @@
+{
+  "refactoring": "engine.extractVariable",
+  "file": "main.cpp",
+  "select": "a * 2 +",
+  "newName": "x",
+  "expectError": "whole expression",
+  "apply": false,
+  "standards": [
+    "c++17"
+  ],
+  "clangd": 22,
+  "note": "Negative: the selection is not a whole expression."
+}

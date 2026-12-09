@@ -1,0 +1,11 @@
+{
+  "refactoring": "engine.extractVariable",
+  "file": "main.c",
+  "select": "width * height",
+  "newName": "area",
+  "standards": [
+    "c11"
+  ],
+  "clangd": 22,
+  "note": "In C the type is spelled (no auto)."
+}

@@ -176,6 +176,72 @@ async fn plan_rename(
     })
 }
 
+/// Extract the selection (`select`, occurrence `nth`) to a variable.
+async fn plan_extract_variable(
+    session: &mut Session,
+    dbs: &[CompileDb],
+    p: &Params,
+    file: &Path,
+    text: &str,
+) -> Result<RefactorPlan, String> {
+    let e = engine(&exe().expect("checked by the caller"));
+    e.request(
+        "compileDatabases/load",
+        json!({"databases": dbs.iter().map(|d| json!({"config": d.config, "path": d.path})).collect::<Vec<_>>()}),
+    )
+    .await
+    .map_err(|e| e.to_string())?;
+    let select = p.select.as_deref().ok_or("select is required")?;
+    let (offset, _) = text
+        .match_indices(select)
+        .nth(p.nth - 1)
+        .ok_or_else(|| format!("'{select}' (occurrence {}) not found", p.nth))?;
+    let params = json!({
+        "file": file,
+        "offset": offset,
+        "length": select.len(),
+        "newName": p.new_name.as_deref().ok_or("newName is required")?,
+        "configs": dbs.iter().map(|c| &c.config).collect::<Vec<_>>(),
+    });
+    let answer = e
+        .request("extract/variable", params)
+        .await
+        .map_err(|e| format!("engine: {e}"))?;
+    let r: EngineRename = serde_json::from_value(answer).map_err(|e| e.to_string())?;
+    let none = BTreeMap::new();
+    let c = convert(&r, &Buffers(&none))?;
+    let plan = session.plan_workspace_edit(
+        PlanRequest {
+            kind: "extractVariable".into(),
+            title: format!("Extract variable '{}'", r.symbol.name),
+            source: Source::Engine,
+            params: json!({}),
+            steps: vec![],
+            atomic: true,
+            warnings: c.warnings,
+            blockers: c.blockers,
+        },
+        &c.edit,
+        &none,
+    )?;
+    session.mark(plan.id, &c.marks);
+    let plan = session
+        .set_checked(
+            plan.id,
+            if c.parsed {
+                Ok(c.new_errors)
+            } else {
+                Err("a translation unit did not parse".into())
+            },
+        )
+        .expect("plan exists");
+    Ok(if p.select_optional {
+        session.select(plan.id, None).expect("plan exists")
+    } else {
+        plan
+    })
+}
+
 /// Rename (move) the file `from` to `to`, fixing includes and CMake lists.
 async fn plan_file_rename(
     session: &mut Session,
@@ -254,7 +320,8 @@ pub async fn run_case(dir: &Path, bin: &Path, work: &Path, p: &Params) -> Result
     let file = work.join(&p.file);
     let renames_file = p.refactoring == "engine.renameFile";
     let deletes = p.refactoring == "engine.delete";
-    let (position, new_name) = if renames_file {
+    let extracts = p.refactoring == "engine.extractVariable";
+    let (position, new_name) = if renames_file || extracts {
         (
             Position {
                 line: 0,
@@ -288,7 +355,9 @@ pub async fn run_case(dir: &Path, bin: &Path, work: &Path, p: &Params) -> Result
         excluded: vec!["third_party".into()],
     });
 
-    let planned = if renames_file {
+    let planned = if extracts {
+        plan_extract_variable(&mut session, &dbs, p, &file, text).await
+    } else if renames_file {
         plan_file_rename(&mut session, work, &dbs, p, &file, &new_file).await
     } else {
         plan_rename(&mut session, work, &dbs, p, &file, position, new_name).await
@@ -367,7 +436,7 @@ pub async fn run_case(dir: &Path, bin: &Path, work: &Path, p: &Params) -> Result
         if let Some(d) = diff("after renaming back", &input, &source(work)) {
             return Err(d);
         }
-    } else if p.round_trip && !deletes && plan.optional.is_empty() {
+    } else if p.round_trip && p.refactoring == "engine.rename" && plan.optional.is_empty() {
         let old_name = {
             let start = opcode_refactor::text::offset_of(text, &starts(text), position).unwrap();
             text[start..]

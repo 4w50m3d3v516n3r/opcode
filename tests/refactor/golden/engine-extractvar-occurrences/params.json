@@ -1,0 +1,11 @@
+{
+  "refactoring": "engine.extractVariable",
+  "file": "main.cpp",
+  "select": "price * quantity",
+  "newName": "subtotal",
+  "standards": [
+    "c++17"
+  ],
+  "clangd": 22,
+  "note": "The expression is declared before its statement; a later occurrence that provably has the same value (only read locals) is replaced too."
+}
