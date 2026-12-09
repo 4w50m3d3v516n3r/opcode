@@ -178,4 +178,15 @@ llvm::Expected<std::vector<Task>> tasksFor(Engine &engine, const llvm::json::Obj
 llvm::json::Object note(const std::string &code, const std::string &severity, const std::string &message,
                         const std::string &path = {});
 
+/// How tightly an expression as written binds (higher is tighter; 16 is a
+/// primary or postfix expression, 17 a parenthesized one).
+int precedence(const clang::Expr *e);
+
+/// Whether an expression of precedence `p` needs parentheses in place of
+/// the expression `use`.
+bool needParens(clang::ASTContext &ctx, const clang::Expr *use, int p);
+
+/// The 1-based line of `offset` in `text`.
+unsigned lineOf(const std::string &text, unsigned offset);
+
 } // namespace opcode::ast

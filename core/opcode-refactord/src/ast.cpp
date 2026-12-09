@@ -308,8 +308,22 @@ bool mayWrite(clang::ASTContext &ctx, const clang::Expr *e) {
     }
     if (const auto *u = p.get<clang::UnaryOperator>())
       return u->isIncrementDecrementOp() || u->getOpcode() == clang::UO_AddrOf;
-    if (const auto *b = p.get<clang::BinaryOperator>())
-      return b->isAssignmentOp() ? b->getLHS() == cur : b->getOpcode() != clang::BO_Comma;
+    if (const auto *c = p.get<clang::AbstractConditionalOperator>()) {
+      // A branch is the result: as the result is used.
+      if (c->getCond() == cur || !c->isGLValue())
+        return false;
+      cur = c;
+      continue;
+    }
+    if (const auto *b = p.get<clang::BinaryOperator>()) {
+      if (b->getOpcode() == clang::BO_Comma) {
+        if (b->getLHS() == cur || !b->isGLValue())
+          return false; // discarded
+        cur = b;
+        continue;
+      }
+      return b->isAssignmentOp() && b->getLHS() == cur;
+    }
     if (const auto *mc = p.get<clang::CXXMemberCallExpr>()) {
       const clang::CXXMethodDecl *md = mc->getMethodDecl();
       return !md || !md->isConst();
@@ -387,5 +401,130 @@ json::Object note(const std::string &code, const std::string &severity, const st
   return n;
 }
 
+
+/// How tightly an expression as written binds (higher is tighter; 16 is a
+/// primary or postfix expression, 17 a parenthesized one).
+int precedence(const clang::Expr *e) {
+  e = e->IgnoreImplicit();
+  auto binary = [](clang::BinaryOperatorKind k) {
+    switch (k) {
+    case clang::BO_PtrMemD:
+    case clang::BO_PtrMemI:
+      return 15;
+    case clang::BO_Mul:
+    case clang::BO_Div:
+    case clang::BO_Rem:
+      return 14;
+    case clang::BO_Add:
+    case clang::BO_Sub:
+      return 13;
+    case clang::BO_Shl:
+    case clang::BO_Shr:
+      return 12;
+    case clang::BO_Cmp:
+      return 11;
+    case clang::BO_LT:
+    case clang::BO_GT:
+    case clang::BO_LE:
+    case clang::BO_GE:
+      return 10;
+    case clang::BO_EQ:
+    case clang::BO_NE:
+      return 9;
+    case clang::BO_And:
+      return 8;
+    case clang::BO_Xor:
+      return 7;
+    case clang::BO_Or:
+      return 6;
+    case clang::BO_LAnd:
+      return 5;
+    case clang::BO_LOr:
+      return 4;
+    case clang::BO_Comma:
+      return 1;
+    default:
+      return 2; // assignments
+    }
+  };
+  if (llvm::isa<clang::ParenExpr>(e))
+    return 17;
+  if (const auto *b = llvm::dyn_cast<clang::BinaryOperator>(e))
+    return binary(b->getOpcode());
+  if (llvm::isa<clang::AbstractConditionalOperator>(e))
+    return 3;
+  if (llvm::isa<clang::CXXThrowExpr>(e))
+    return 2;
+  if (const auto *o = llvm::dyn_cast<clang::CXXOperatorCallExpr>(e)) {
+    if (o->isInfixBinaryOp())
+      return binary(clang::BinaryOperator::getOverloadedOpcode(o->getOperator()));
+    auto k = o->getOperator();
+    if (k == clang::OO_Call || k == clang::OO_Subscript || k == clang::OO_Arrow || o->getNumArgs() == 2)
+      return 16; // a call, subscript, -> or postfix ++/--
+    return 15;
+  }
+  if (const auto *u = llvm::dyn_cast<clang::UnaryOperator>(e))
+    return u->isPostfix() ? 16 : 15;
+  if (llvm::isa<clang::CStyleCastExpr, clang::UnaryExprOrTypeTraitExpr, clang::CXXNewExpr, clang::CXXDeleteExpr,
+                clang::CoawaitExpr>(e))
+    return 15;
+  return 16;
+}
+
+/// Whether an expression of precedence `p` needs parentheses in place of
+/// the use `use`.
+bool needParens(clang::ASTContext &ctx, const clang::Expr *use, int p) {
+  if (p >= 16)
+    return false;
+  const clang::Stmt *child = use;
+  for (;;) {
+    auto ps = ctx.getParents(*child);
+    if (ps.empty())
+      return true;
+    const clang::DynTypedNode &n = ps[0];
+    if (const auto *ic = n.get<clang::ImplicitCastExpr>()) {
+      child = ic;
+      continue;
+    }
+    if (n.get<clang::ParenExpr>())
+      return false;
+    auto infix = [&](int q, bool rightAssoc, const clang::Stmt *lhs, const clang::Stmt *rhs) {
+      if (p != q)
+        return p < q;
+      return rightAssoc ? child == lhs : child == rhs;
+    };
+    if (const auto *b = n.get<clang::BinaryOperator>())
+      return infix(precedence(b), b->isAssignmentOp(), b->getLHS(), b->getRHS());
+    if (const auto *o = n.get<clang::CXXOperatorCallExpr>()) {
+      if (o->isInfixBinaryOp())
+        return infix(precedence(o), o->isAssignmentOp(), o->getArg(0), o->getArg(1));
+      if (o->getOperator() == clang::OO_Call || o->getOperator() == clang::OO_Subscript)
+        return o->getArg(0) == child ? true : p < 2;
+      return true; // unary or ->
+    }
+    if (const auto *c = n.get<clang::AbstractConditionalOperator>())
+      return child == c->getCond() ? p < 4 : p < 3;
+    if (const auto *u = n.get<clang::UnaryOperator>())
+      return u->isPostfix() || p < 15;
+    if (n.get<clang::CStyleCastExpr>() || n.get<clang::UnaryExprOrTypeTraitExpr>())
+      return p < 15;
+    if (n.get<clang::MemberExpr>())
+      return true;
+    if (const auto *a = n.get<clang::ArraySubscriptExpr>())
+      return child == a->getIdx() ? false : true;
+    if (const auto *call = n.get<clang::CallExpr>())
+      return call->getCallee() == child ? true : p < 2;
+    if (n.get<clang::CXXConstructExpr>() || n.get<clang::InitListExpr>() || n.get<clang::ParenListExpr>() ||
+        n.get<clang::VarDecl>() || n.get<clang::ReturnStmt>() || n.get<clang::IfStmt>() ||
+        n.get<clang::WhileStmt>() || n.get<clang::DoStmt>() || n.get<clang::ForStmt>() ||
+        n.get<clang::SwitchStmt>() || n.get<clang::CompoundStmt>())
+      return p < 2;
+    return true;
+  }
+}
+
+unsigned lineOf(const std::string &text, unsigned offset) {
+  return 1 + static_cast<unsigned>(std::count(text.begin(), text.begin() + std::min<size_t>(offset, text.size()), '\n'));
+}
 
 } // namespace opcode::ast

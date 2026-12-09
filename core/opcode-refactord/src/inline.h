@@ -7,6 +7,7 @@
 #include <llvm/Support/JSON.h>
 
 #include <atomic>
+#include <string>
 
 namespace opcode {
 
@@ -23,5 +24,20 @@ namespace opcode {
 /// would refer to something else at a use), `compile` with `newError`.
 llvm::Expected<llvm::json::Value> planInline(Engine &engine, const llvm::json::Object &params,
                                              const std::atomic<bool> &cancelled);
+
+/// inline/plan on a function (`target` is its USR; `files` are the
+/// candidate files): every call (or, with `all: false`, the call at the
+/// cursor) becomes the body. A body that is one return statement replaces a
+/// call expression, parenthesized where needed; a void function's statements
+/// replace a call statement, in braces when they or the parameters declare
+/// variables. An argument replaces its parameter when that keeps its value,
+/// type and evaluation count; in statements other parameters become locals.
+/// With every call inlined and no other use, the function's declarations and
+/// definition go (else a `kept` warning). Fails with the reason for members,
+/// templates, variadic, recursive and other functions it does not handle.
+/// Notes: `clash` (a name would refer to something else), `compile`.
+llvm::Expected<llvm::json::Value> planInlineFunction(Engine &engine, const llvm::json::Object &params,
+                                                     const std::string &target,
+                                                     const std::atomic<bool> &cancelled);
 
 } // namespace opcode
