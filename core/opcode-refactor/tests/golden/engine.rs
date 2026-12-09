@@ -17,7 +17,7 @@ use opcode_refactor::plan::{Buffers, RefactorPlan, Source};
 use opcode_refactor::rename::{EngineRename, RenameRequest, convert, engine_params};
 use opcode_refactor::session::{PlanRequest, Session};
 use opcode_refactor::text::Position;
-use serde_json::json;
+use serde_json::{Value, json};
 
 use super::{Params, build_and_run, diff, find, read_tree, write_tree};
 
@@ -194,7 +194,35 @@ async fn plan_ast(
     .await
     .map_err(|e| e.to_string())?;
     let configs: Vec<&String> = dbs.iter().map(|c| &c.config).collect();
-    let (method, kind, params) = if p.refactoring == "engine.inline" {
+    let candidates: Vec<PathBuf> = read_tree(work)
+        .keys()
+        .filter(|k| !k.starts_with("build/") && HEADERS.iter().any(|x| k.ends_with(x)))
+        .map(|k| work.join(k))
+        .collect();
+    let (method, kind, params) = if p.refactoring.starts_with("engine.moveTo") {
+        let cursor = p.cursor.as_deref().ok_or("cursor is required")?;
+        let (offset, _) = text
+            .match_indices(cursor)
+            .nth(p.nth - 1)
+            .ok_or_else(|| format!("'{cursor}' (occurrence {}) not found", p.nth))?;
+        let target = work.join(
+            p.new_path
+                .as_deref()
+                .ok_or("newPath (the target) is required")?,
+        );
+        (
+            "move/definition",
+            "move",
+            json!({
+                "file": file,
+                "offset": offset,
+                "to": if p.refactoring == "engine.moveToSource" { "source" } else { "header" },
+                "target": target,
+                "configs": configs,
+                "files": candidates,
+            }),
+        )
+    } else if p.refactoring == "engine.inline" {
         let cursor = p.cursor.as_deref().ok_or("cursor is required")?;
         let (offset, _) = text
             .match_indices(cursor)
@@ -209,11 +237,7 @@ async fn plan_ast(
                 "all": p.all,
                 "configs": configs,
                 // Every file of the case is a candidate (type aliases).
-                "files": read_tree(work)
-                    .keys()
-                    .filter(|k| !k.starts_with("build/") && HEADERS.iter().any(|x| k.ends_with(x)))
-                    .map(|k| work.join(k))
-                    .collect::<Vec<_>>(),
+                "files": candidates,
             }),
         )
     } else {
@@ -360,7 +384,9 @@ pub async fn run_case(dir: &Path, bin: &Path, work: &Path, p: &Params) -> Result
     let file = work.join(&p.file);
     let renames_file = p.refactoring == "engine.renameFile";
     let deletes = p.refactoring == "engine.delete";
-    let extracts = p.refactoring.starts_with("engine.extract") || p.refactoring == "engine.inline";
+    let extracts = p.refactoring.starts_with("engine.extract")
+        || p.refactoring == "engine.inline"
+        || p.refactoring.starts_with("engine.moveTo");
     let (position, new_name) = if renames_file || extracts {
         (
             Position {
@@ -474,6 +500,41 @@ pub async fn run_case(dir: &Path, bin: &Path, work: &Path, p: &Params) -> Result
         }
         session.apply(back.id, &none).map_err(|e| e.to_string())?;
         if let Some(d) = diff("after renaming back", &input, &source(work)) {
+            return Err(d);
+        }
+    } else if p.round_trip && p.refactoring == "engine.moveToSource" {
+        // Move it back to the header: the input again, byte for byte.
+        let mut back: Value = serde_json::from_str(
+            &std::fs::read_to_string(dir.join("params.json")).map_err(|e| e.to_string())?,
+        )
+        .map_err(|e| e.to_string())?;
+        let target = p.new_path.clone().ok_or("newPath is required")?;
+        back["refactoring"] = json!("engine.moveToHeader");
+        back["file"] = json!(target);
+        back["newPath"] = json!(p.file);
+        back["nth"] = json!(1);
+        let back: Params = serde_json::from_value(back).map_err(|e| e.to_string())?;
+        let target_text = source(work)
+            .get(&target)
+            .cloned()
+            .ok_or("the target was not written")?;
+        let plan = plan_ast(
+            &mut session,
+            work,
+            &dbs,
+            &back,
+            &work.join(&target),
+            &target_text,
+        )
+        .await?;
+        if !plan.blockers.is_empty() {
+            return Err(format!(
+                "moving back is blocked: {}",
+                plan.blockers[0].message
+            ));
+        }
+        session.apply(plan.id, &none).map_err(|e| e.to_string())?;
+        if let Some(d) = diff("after moving back", &input, &source(work)) {
             return Err(d);
         }
     } else if p.round_trip && p.refactoring == "engine.rename" && plan.optional.is_empty() {

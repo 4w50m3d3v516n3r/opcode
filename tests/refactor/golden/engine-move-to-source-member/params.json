@@ -1,0 +1,11 @@
+{
+  "refactoring": "engine.moveToSource",
+  "file": "shape.h",
+  "newPath": "shape.cpp",
+  "cursor": "area() const",
+  "standards": [
+    "c++17"
+  ],
+  "clangd": 22,
+  "note": "A member function defined in its class moves to the source as Rect::area; the class keeps the declaration."
+}

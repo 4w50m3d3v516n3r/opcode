@@ -1,0 +1,12 @@
+{
+  "refactoring": "engine.moveToSource",
+  "file": "util.h",
+  "newPath": "util.cpp",
+  "cursor": "twice(int",
+  "expectError": "constexpr",
+  "standards": [
+    "c++17"
+  ],
+  "clangd": 22,
+  "note": "Negative: a constexpr function must be defined where it is used."
+}
