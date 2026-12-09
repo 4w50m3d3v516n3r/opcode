@@ -217,3 +217,134 @@ describe('R1 engine rename', { skip: (!CLANGD || !existsSync(ENGINE)) && 'clangd
     assert.equal(readFileSync(join(ws, 'src/shape.cpp'), 'utf8'), FILES['src/shape.cpp']);
   });
 });
+
+// Verification after apply (ADR-018): a rename that still builds but breaks a
+// test (the function reports its own name through __func__) shows the failure
+// next to the diff, and Roll back restores every file.
+const PROJECT = {
+  'CMakeLists.txt': `cmake_minimum_required(VERSION 3.20)
+project(geo CXX)
+enable_testing()
+add_library(shape STATIC src/shape.cpp)
+add_executable(names_test tests/names_test.cpp)
+target_link_libraries(names_test shape)
+add_test(NAME names COMMAND names_test)
+`,
+  'src/shape.h': `#pragma once
+
+const char *area();
+`,
+  'src/shape.cpp': `#include "shape.h"
+
+const char *area() { return __func__; }
+`,
+  'tests/names_test.cpp': `#include <cstring>
+
+#include "../src/shape.h"
+
+int main() { return std::strcmp(area(), "area") == 0 ? 0 : 1; }
+`,
+};
+const CMAKE = existsSync(`${BIN}/cmake.exe`) && existsSync(`${BIN}/g++.exe`);
+const ipc = (d, cmd, args) => d.executeAsync((c, a) => window.__TAURI_INTERNALS__.invoke(c, a), cmd, args);
+
+describe('R1 verification after apply', {
+  skip: (!CLANGD || !CMAKE || !existsSync(ENGINE)) && 'clangd, CMake/GCC or opcode-refactord missing',
+}, () => {
+  let app;
+  let d;
+  let ws;
+
+  before(async () => {
+    process.env.OPCODE_REFACTORD = ENGINE;
+    app = await launch((home) => {
+      ws = join(home, 'geo');
+      for (const [rel, text] of Object.entries(PROJECT)) {
+        mkdirSync(dirname(join(ws, rel)), { recursive: true });
+        writeFileSync(join(ws, rel), text);
+      }
+      writeSettings(home, {
+        'workspace.lastFolder': ws,
+        'build.architecture': 'x64',
+        'refactor.verification': { rename: 'test' },
+      });
+    });
+    d = app.driver;
+    const reports = await ipc(d, 'toolchains_detect', { hints: { searchDefaults: true } });
+    const env = reports.find(
+      (r) => r.environment.root?.toLowerCase().endsWith('msys64') && r.environment.subsystem === 'ucrt64',
+    );
+    assert.ok(env, JSON.stringify(reports.map((x) => [x.environment.root, x.environment.subsystem])));
+    const r = await ipc(d, 'toolchains_validate', { args: { environmentId: env.environment.id, skipped: [] } });
+    assert.equal(r.config.status, 'ready');
+  });
+
+  after(async () => {
+    await app?.close();
+  });
+
+  async function buildResult(command) {
+    await d.execute(() => document.querySelector('[data-build-result]')?.removeAttribute('data-build-result'));
+    await d.fire(command);
+    await waitUntil(
+      () => d.execute(() => document.querySelector('[data-build-result]')?.getAttribute('data-build-result') ?? null),
+      { timeout: 180_000, interval: 300, message: `${command} did not finish` },
+    );
+    return d.execute(() => document.querySelector('[data-build-result]').getAttribute('data-build-result'));
+  }
+
+  it('a rename that breaks a test is shown with Roll back, which restores every file', async () => {
+    const text = PROJECT['src/shape.cpp'];
+    const i = text.indexOf('area(');
+    const line = text.slice(0, i).split('\n').length;
+    await d.run('file.open', { path: join(ws, 'src/shape.cpp'), line, column: 14 });
+    await d.waitFor('.monaco-editor', { timeout: 20000 });
+    assert.equal(await buildResult('build.test'), 'ok', 'the tests pass before the refactoring');
+
+    await waitUntil(
+      async () => {
+        await d.fire('refactor.renameInline');
+        await d.waitFor('.rf-inline-input', { timeout: 5000 });
+        const ok = await waitUntil(
+          () => d.execute(() => Number(document.querySelector('.rf-inline-count')?.dataset.files ?? -1) > 0),
+          { timeout: 5000 },
+        ).then(
+          () => true,
+          () => false,
+        );
+        if (!ok) await keys(d, Keys.Escape);
+        return ok;
+      },
+      { timeout: 90000, interval: 1000, message: 'clangd did not count the other files' },
+    );
+    await keys(d, `${CTRL}+a`);
+    await d.typeKeys('surface');
+    await keys(d, `${SHIFT}+${Keys.Enter}`);
+    await (await d.waitFor('[data-action="apply"]:not([disabled])', { timeout: 60000 })).click();
+
+    const rollback = await d.waitFor('[data-action="rollback"]', { timeout: 240_000 }).catch(async (e) => {
+      const toasts = await d.execute(() =>
+        [...document.querySelectorAll('.notification, .toast')].map((t) => t.textContent),
+      );
+      throw new Error(`${e.message}; notifications: ${JSON.stringify(toasts)}`);
+    });
+    const notes = await d.execute(() =>
+      [...document.querySelectorAll('.rf-verify .rf-note')].map((e) => e.textContent),
+    );
+    assert.ok(
+      notes.some((n) => n.includes('Test failed: names')),
+      JSON.stringify(notes),
+    );
+    assert.match(readFileSync(join(ws, 'tests/names_test.cpp'), 'utf8'), /strcmp\(surface\(\)/, 'saved for the build');
+    await rollback.click();
+    for (const rel of ['src/shape.h', 'src/shape.cpp', 'tests/names_test.cpp']) {
+      await waitUntil(() => readFileSync(join(ws, rel), 'utf8') === PROJECT[rel], {
+        timeout: 15000,
+        message: `Roll back did not restore ${rel}`,
+      });
+    }
+    await waitUntil(async () => !(await d.execute(() => !!document.querySelector('[data-action="rollback"]'))), {
+      message: 'the preview did not close after rolling back',
+    });
+  });
+});

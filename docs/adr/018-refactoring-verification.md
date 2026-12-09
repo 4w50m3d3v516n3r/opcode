@@ -1,6 +1,6 @@
 # ADR-018: Refactoring verification policy
 
-Status: Accepted (R0); the build/test/rollback steps are implemented in R1
+Status: Accepted (R0: policy and the parse check; R1: build, test, rollback, checkpoints)
 
 ## Context
 
@@ -50,3 +50,27 @@ Defaults:
 R0 implements the policy table and the pre-apply `parse` check (it is how
 the sidecar's overlay VFS and per-configuration compile databases are used
 in R0). Build, test and rollback are R1.
+
+## R1 implementation
+
+- The build service has a `test` action: build, then `ctest --test-dir
+  <build> -C <config> --output-on-failure --no-tests=ignore --output-junit`;
+  the JUnit report gives the failing tests' names (`Build and Run Tests` in
+  the command palette).
+- After a refactoring at the `build` or `test` level is applied, the UI runs
+  the build service (which saves dirty files first) and compares with the
+  last build before the refactoring: errors by file and message (not by
+  line, which the refactoring may move), failing tests by name, and a failed
+  build without a matched error unless the previous build failed too.
+  Only CMake and Makefile projects are verified this way; a quick project
+  builds a single file, which says nothing about a multi-file change.
+  `refactor.verifyAfterApply: false` turns it off.
+- On a new failure the preview opens again on the applied plan, with the
+  failures and **Roll back** (undo the refactoring, then save the files the
+  build saved) or **Keep**. Roll back refuses when another refactoring was
+  applied after it.
+- Git checkpoint: before applying a plan that changes at least
+  `refactor.checkpointFiles` files (default 5) while the work tree has
+  uncommitted changes, the user can save a stash entry (`git stash create`
+  plus `git stash store`, which leave the working tree and the index alone;
+  untracked files are not included), make a WIP commit, continue, or cancel.

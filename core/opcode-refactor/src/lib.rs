@@ -2,6 +2,7 @@
 //! `opcode-refactord` sidecar and AI-generated edits; guards; atomic
 //! multi-file apply; one-step undo/redo; the sidecar client.
 
+pub mod checkpoint;
 pub mod compiledb;
 pub mod engine;
 pub mod format;

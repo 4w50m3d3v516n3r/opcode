@@ -116,5 +116,9 @@ export const refactorApi = {
   redo: (buffers: Buffer[]) => invoke<Applied | null>('refactor_redo', { buffers }),
   history: () => invoke<History>('refactor_history'),
   engineStatus: () => invoke<EngineStatus>('refactor_engine_status'),
+  /** Uncommitted files in the workspace's git work tree (null: no git). */
+  gitUncommitted: () => invoke<number | null>('refactor_git_uncommitted'),
+  gitCheckpoint: (kind: 'stash' | 'commit', message: string) =>
+    invoke<string>('refactor_git_checkpoint', { kind, message }),
   engineRestart: () => invoke<void>('refactor_engine_restart'),
 };

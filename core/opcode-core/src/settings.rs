@@ -167,6 +167,14 @@ pub fn core_schema() -> Map<String, Value> {
             "type": "object", "default": {},
             "description": "Verification per refactoring kind, overriding the defaults: for example { \"rename\": \"test\" }. Levels: parse, build, test."
         },
+        "refactor.verifyAfterApply": {
+            "type": "boolean", "default": true,
+            "description": "After a refactoring at the build or test level, save the changed files, build (and run ctest) and offer to roll back on a new failure."
+        },
+        "refactor.checkpointFiles": {
+            "type": "number", "default": 5,
+            "description": "Offer a git checkpoint (stash entry or WIP commit) before refactorings that change at least this many files while the working tree has uncommitted changes. 0: never."
+        },
         "packages.vcpkgRoot": {
             "type": "string", "default": "",
             "description": "vcpkg folder. Empty: %LOCALAPPDATA%\\Opcode\\vcpkg (installed on demand)."

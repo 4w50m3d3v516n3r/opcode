@@ -389,6 +389,33 @@ pub async fn refactor_rename(
     s.set_checked(plan.id, checked).ok_or_else(|| GONE.into())
 }
 
+/// Uncommitted files in the workspace's git work tree; None without git or
+/// outside a work tree (the checkpoint offer, ADR-018).
+#[tauri::command]
+pub async fn refactor_git_uncommitted(ws: State<'_, Workspace>) -> Result<Option<usize>, String> {
+    let Some(root) = ws.root() else {
+        return Ok(None);
+    };
+    Ok(
+        tokio::task::spawn_blocking(move || opcode_refactor::checkpoint::uncommitted(&root))
+            .await
+            .unwrap_or(None),
+    )
+}
+
+/// Keep the uncommitted changes as a stash entry or a WIP commit.
+#[tauri::command]
+pub async fn refactor_git_checkpoint(
+    ws: State<'_, Workspace>,
+    kind: opcode_refactor::checkpoint::Kind,
+    message: String,
+) -> Result<String, String> {
+    let root = ws.root().ok_or("No folder is open.")?;
+    tokio::task::spawn_blocking(move || opcode_refactor::checkpoint::create(&root, kind, &message))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
 /// Errors (path, message) the engine reports for `file` with `overlays`.
 async fn errors(
     e: &Engine,

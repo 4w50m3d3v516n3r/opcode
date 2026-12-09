@@ -13,9 +13,11 @@ import type { Confidence, FileChange, Note, RefactorPlan, RenameOptions } from '
 import {
   applyPreview,
   cancelPreview,
+  keepApplied,
   lastRenameOptions,
   preview,
   rerunRename,
+  rollbackApplied,
   setSelected,
   showFile,
 } from './refactor.ts';
@@ -82,7 +84,7 @@ function FileRow(props: { plan: RefactorPlan; file: FileChange }): JSX.Element {
           type="checkbox"
           aria-label={`Apply the changes in ${basename(props.file.path)}`}
           checked={ids().length === 0 || count() > 0}
-          disabled={ids().length === 0}
+          disabled={ids().length === 0 || preview.applied}
           onChange={(e) => toggle(props.plan, ids(), e.currentTarget.checked)}
         />
         <button type="button" class="rf-file-name" onClick={() => showFile(props.file.path)}>
@@ -103,6 +105,7 @@ function FileRow(props: { plan: RefactorPlan; file: FileChange }): JSX.Element {
               <li class="rf-row rf-edit" data-edit={e.id}>
                 <input
                   type="checkbox"
+                  disabled={preview.applied}
                   aria-label={`Apply the change at line ${e.range.start.line + 1}`}
                   checked={sel().has(e.id)}
                   onChange={(ev) => toggle(props.plan, [e.id], ev.currentTarget.checked)}
@@ -221,32 +224,84 @@ export function PreviewPanel(): JSX.Element {
             <div class="rf-head">
               <div class="rf-title">
                 <span class="rf-name">{plan().title}</span>
-                <span class={`rf-badge rf-${plan().confidence}`} data-confidence={plan().confidence}>
-                  {CONFIDENCE[plan().confidence]}
-                </span>
+                <Show
+                  when={preview.applied}
+                  fallback={
+                    <span class={`rf-badge rf-${plan().confidence}`} data-confidence={plan().confidence}>
+                      {CONFIDENCE[plan().confidence]}
+                    </span>
+                  }
+                >
+                  <span class="rf-badge rf-unsafe" data-confidence="applied">
+                    Applied · verification failed
+                  </span>
+                </Show>
                 <Show when={plan().source === 'ai'}>
                   <span class="rf-badge rf-ai">AI-generated</span>
                 </Show>
                 <span class="rf-meta">
-                  {preview.checking ? 'Checking…' : plan().checked ? 'Parses without new errors' : ''}
+                  {preview.applied
+                    ? ''
+                    : preview.checking
+                      ? 'Checking…'
+                      : plan().checked
+                        ? 'Parses without new errors'
+                        : ''}
                 </span>
               </div>
-              <div class="rf-actions">
-                <button
-                  type="button"
-                  class="btn-primary"
-                  data-action="apply"
-                  disabled={plan().blockers.length > 0 || preview.applying || plan().files.length === 0}
-                  onClick={() => void applyPreview()}
-                >
-                  {preview.applying ? 'Applying…' : 'Apply'}
-                </button>
-                <button type="button" class="btn-ghost" data-action="cancel" onClick={cancelPreview}>
-                  Cancel
-                </button>
-              </div>
+              <Show
+                when={preview.verify}
+                fallback={
+                  <div class="rf-actions">
+                    <button
+                      type="button"
+                      class="btn-primary"
+                      data-action="apply"
+                      disabled={plan().blockers.length > 0 || preview.applying || plan().files.length === 0}
+                      onClick={() => void applyPreview()}
+                    >
+                      {preview.applying ? 'Applying…' : 'Apply'}
+                    </button>
+                    <button type="button" class="btn-ghost" data-action="cancel" onClick={cancelPreview}>
+                      Cancel
+                    </button>
+                  </div>
+                }
+              >
+                {(v) => (
+                  <div class="rf-actions">
+                    <button
+                      type="button"
+                      class="btn-primary"
+                      data-action="rollback"
+                      disabled={v().rollingBack}
+                      onClick={() => void rollbackApplied()}
+                    >
+                      {v().rollingBack ? 'Rolling back…' : 'Roll back'}
+                    </button>
+                    <button type="button" class="btn-ghost" data-action="keep" onClick={keepApplied}>
+                      Keep
+                    </button>
+                  </div>
+                )}
+              </Show>
             </div>
-            <Show when={plan().kind === 'rename' && plan().source === 'engine' && lastRenameOptions()}>
+            <Show when={preview.verify}>
+              {(v) => (
+                <ul class="rf-notes rf-verify" data-level={v().level}>
+                  <li class="rf-note rf-note-blocker" data-code="verification">
+                    Applied, but the {v().level === 'test' ? 'build or the tests' : 'build'} failed where it did not
+                    before:
+                  </li>
+                  <For each={v().failures.slice(0, 20)}>
+                    {(f) => <li class="rf-note rf-note-blocker rf-failure">{f}</li>}
+                  </For>
+                </ul>
+              )}
+            </Show>
+            <Show
+              when={!preview.applied && plan().kind === 'rename' && plan().source === 'engine' && lastRenameOptions()}
+            >
               <RenameOptionsBar />
             </Show>
             <Show when={plan().blockers.length || plan().warnings.length || preview.error}>

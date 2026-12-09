@@ -5,13 +5,17 @@
  */
 import type * as Monaco from 'monaco-editor/editor/editor.api.js';
 import { createStore } from 'solid-js/store';
+import type { BuildSummary } from '../build/api.ts';
+import { build, refreshInfo, runBuild } from '../build/build.ts';
 import { notify } from '../core/notifications.ts';
+import { settings } from '../core/settings.ts';
 import { startTask } from '../core/tasks.ts';
-import { allDocs, closeDocument, type Doc, getDoc, keyOf } from '../editor/documents.ts';
+import { allDocs, closeDocument, type Doc, getDoc, keyOf, saveDocument } from '../editor/documents.ts';
 import { activeDoc } from '../editor/editorHost.ts';
 import type { LspClient, LspRange } from '../lsp/client.ts';
 import { captureEdits, lspDiagnosticsFor, lspFileUri, pathFromUri, serversFor } from '../lsp/manager.ts';
 import { layoutActions } from '../workbench/layoutStore.ts';
+import { showQuickPick } from '../workbench/palette.ts';
 import { EDITOR_PREFIX, openFile } from '../workspace/workspace.ts';
 import {
   type Applied,
@@ -23,6 +27,7 @@ import {
   type RenameRequest,
   refactorApi,
 } from './api.ts';
+import { newFailures } from './verify.ts';
 
 export const PREVIEW_PANEL = 'refactor-preview';
 
@@ -35,6 +40,16 @@ interface PreviewState {
   file: string | null;
   line: number | null;
   error: string | null;
+  /** The plan was applied: the preview shows its failed verification. */
+  applied: boolean;
+  verify: Verification | null;
+}
+
+/** A verification after apply that found new failures (ADR-018). */
+export interface Verification {
+  level: 'build' | 'test';
+  failures: string[];
+  rollingBack: boolean;
 }
 
 const [preview, setPreview] = createStore<PreviewState>({
@@ -44,6 +59,8 @@ const [preview, setPreview] = createStore<PreviewState>({
   file: null,
   line: null,
   error: null,
+  applied: false,
+  verify: null,
 });
 
 export { preview };
@@ -96,10 +113,12 @@ export async function planAndPreview(request: PlanRequest, edit: unknown): Promi
  * plans come checked). */
 async function showPlan(plan: RefactorPlan, check: boolean): Promise<void> {
   const old = preview.plan;
-  if (old && old.id !== plan.id) void refactorApi.discard(old.id).catch(() => {});
+  if (old && old.id !== plan.id && !preview.applied) void refactorApi.discard(old.id).catch(() => {});
   const first = plan.files[0];
   setPreview({
     plan,
+    applied: false,
+    verify: null,
     checking: check,
     applying: false,
     error: null,
@@ -142,8 +161,17 @@ export async function setSelected(ids: number[] | null): Promise<void> {
 /** Forget the previewed plan (its tab was closed). */
 export function discardPreview(): void {
   const plan = preview.plan;
-  if (plan) void refactorApi.discard(plan.id).catch(() => {});
-  setPreview({ plan: null, checking: false, applying: false, error: null, file: null, line: null });
+  if (plan && !preview.applied) void refactorApi.discard(plan.id).catch(() => {});
+  setPreview({
+    plan: null,
+    checking: false,
+    applying: false,
+    error: null,
+    file: null,
+    line: null,
+    applied: false,
+    verify: null,
+  });
 }
 
 /** The editor a refactoring started in: shown again when the preview closes. */
@@ -214,13 +242,18 @@ function applyOutcome(applied: Applied, rememberForUndo: boolean): void {
 
 export async function applyPreview(): Promise<void> {
   const plan = preview.plan;
-  if (!plan || preview.applying) return;
+  if (!plan || preview.applying || preview.applied) return;
   setPreview({ applying: true, error: null });
+  if (!(await checkpoint(plan))) {
+    setPreview('applying', false);
+    return;
+  }
   try {
+    const before = build.last;
     const paths = plan.files.map((f) => f.path);
     const applied = await refactorApi.apply(plan.id, buffersFor(paths));
     applyOutcome(applied, true);
-    setPreview({ plan: null, checking: false, applying: false, error: null, file: null, line: null });
+    discardPreview();
     closePreview();
     const n = paths.length;
     notify({
@@ -229,16 +262,141 @@ export async function applyPreview(): Promise<void> {
       severity: 'info',
       source: 'Refactoring',
     });
+    void verifyApplied(plan, before);
   } catch (e) {
     setPreview({ applying: false, error: message(e) });
   }
 }
 
+/** Before a refactoring that changes many files while the git work tree has
+ * uncommitted changes: offer a checkpoint. False: the user cancelled. */
+async function checkpoint(plan: RefactorPlan): Promise<boolean> {
+  const min = settings.get<number>('refactor.checkpointFiles') ?? 5;
+  if (!min || plan.files.length < min) return true;
+  const n = await refactorApi.gitUncommitted().catch(() => null);
+  if (!n) return true;
+  type Choice = 'stash' | 'commit' | 'none';
+  const pick = await showQuickPick<Choice>(
+    [
+      {
+        id: 'stash',
+        label: 'Save a stash entry and continue',
+        description: 'Your changes stay in the working tree; git stash apply restores them',
+        value: 'stash',
+      },
+      { id: 'commit', label: 'Commit the changes (WIP) and continue', value: 'commit' },
+      { id: 'none', label: 'Continue without a checkpoint', value: 'none' },
+    ],
+    {
+      placeholder: `${n} uncommitted file${n === 1 ? '' : 's'}: make a git checkpoint before changing ${plan.files.length} files?`,
+    },
+  );
+  if (!pick) return false;
+  if (pick.value === 'none') return true;
+  try {
+    const id = await refactorApi.gitCheckpoint(pick.value, `Before refactoring: ${plan.title}`);
+    notify({
+      message: pick.value === 'stash' ? 'Saved a git stash entry' : 'Committed the changes (WIP)',
+      detail: `${id.slice(0, 10)}: before ${plan.title}`,
+      severity: 'info',
+      source: 'Refactoring',
+    });
+    return true;
+  } catch (e) {
+    notify({ message: 'No git checkpoint was made', detail: message(e), severity: 'warning', source: 'Refactoring' });
+    return false;
+  }
+}
+
+/** Build (and test) after a refactoring at the build or test level; on a new
+ * failure show it with the diff and offer Roll back (ADR-018). */
+async function verifyApplied(plan: RefactorPlan, before: BuildSummary | null): Promise<void> {
+  const level = plan.verification;
+  if (level === 'parse' || settings.get<boolean>('refactor.verifyAfterApply') === false) return;
+  // Only projects build as a whole: a quick project builds one file.
+  const kind = (build.info ?? (await refreshInfo()))?.project?.kind;
+  if (kind !== 'cmake' && kind !== 'makefile') return;
+  const summary = await runBuild(level === 'test' ? 'test' : 'build');
+  if (!summary || summary.cancelled || (!summary.ok && summary.message)) {
+    notify({
+      message: `${plan.title}: not verified`,
+      detail: summary?.message ?? 'The build did not run.',
+      severity: 'info',
+      source: 'Refactoring',
+    });
+    return;
+  }
+  const failures = newFailures(before, summary, level === 'test');
+  if (failures.length === 0) {
+    notify({
+      message: `${plan.title}: verified`,
+      detail: level === 'test' ? 'The build and the tests pass as before.' : 'The build has no new errors.',
+      severity: 'info',
+      source: 'Refactoring',
+    });
+    return;
+  }
+  if (preview.plan && !preview.applied) {
+    // Another refactoring is being previewed: do not replace it.
+    notify({
+      message: `${plan.title}: ${failures.length} new failure${failures.length === 1 ? '' : 's'}`,
+      detail: `${failures.slice(0, 5).join('\n')}\nEdit > Refactor > Undo Refactoring reverts it.`,
+      severity: 'warning',
+      source: 'Refactoring',
+    });
+    return;
+  }
+  const first = plan.files[0];
+  setPreview({
+    plan,
+    applied: true,
+    verify: { level, failures, rollingBack: false },
+    checking: false,
+    applying: false,
+    error: null,
+    file: first?.path ?? null,
+    line: first?.edits[0] ? first.edits[0].range.start.line + 1 : null,
+  });
+  layoutActions.reveal(PREVIEW_PANEL);
+}
+
+/** Roll back the applied refactoring whose verification failed: undo it and
+ * save the files the verification saved. */
+export async function rollbackApplied(): Promise<void> {
+  const plan = preview.plan;
+  if (!plan || !preview.applied || preview.verify?.rollingBack) return;
+  const h = await refactorApi.history();
+  if (h.undo !== plan.title) {
+    setPreview('error', 'Another refactoring was applied after this one: undo that one first.');
+    return;
+  }
+  setPreview('verify', 'rollingBack', true);
+  if (await undoRefactoring()) {
+    for (const f of plan.files) if (getDoc(f.path)) await saveDocument(f.path);
+    discardPreview();
+    closePreview();
+  } else {
+    setPreview('verify', 'rollingBack', false);
+  }
+}
+
+/** Keep the applied refactoring despite its failed verification. */
+export function keepApplied(): void {
+  discardPreview();
+  closePreview();
+}
+
 /** Apply a plan without the preview (inline rename of a Safe plan). */
 export async function applyPlan(plan: RefactorPlan): Promise<void> {
+  if (!(await checkpoint(plan))) {
+    await showPlan(plan, false);
+    return;
+  }
+  const before = build.last;
   const paths = plan.files.map((f) => f.path);
   const applied = await refactorApi.apply(plan.id, buffersFor(paths));
   applyOutcome(applied, true);
+  void verifyApplied(plan, before);
   const n = paths.length;
   notify({
     message: `${applied.title}: ${n} file${n === 1 ? '' : 's'} changed`,
