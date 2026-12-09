@@ -62,8 +62,7 @@ impl History {
             return Ok(None);
         };
         let e = &self.entries[i];
-        let inverse: Vec<Change> = e.changes.iter().rev().map(Change::inverse).collect();
-        let out = commit(&inverse, buffers)?;
+        let out = commit(&crate::transact::invert(&e.changes), buffers)?;
         self.cursor = i;
         Ok(Some((e.title.clone(), out)))
     }
@@ -110,6 +109,7 @@ mod tests {
                 path: f.clone(),
                 expect: Some(a.into()),
                 new: Some(b.into()),
+                moved_from: None,
             }];
             commit(&changes, &none).unwrap();
             h.push(Entry {

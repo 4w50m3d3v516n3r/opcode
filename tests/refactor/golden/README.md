@@ -29,8 +29,8 @@ Run them with `cargo test -p opcode-refactor --test golden`. The harness is
 
 ## Engine cases (`engine-*`)
 
-Cases with `"refactoring": "engine.rename"` run the engine's own refactoring
-(`opcode-refactord`, ADR-019) instead of clangd. The harness writes one
+Cases with `"refactoring": "engine.rename"` or `"engine.renameFile"` run the
+engine's own refactorings (`opcode-refactord`, ADR-019) instead of clangd. The harness writes one
 compile database per configuration, asks the engine for the plan, and checks
 the plan's warning and blocker codes exactly. A case that applies then
 also checks undo and redo, renames back (the result must equal `input/` byte
@@ -48,10 +48,12 @@ engine is not built (`npm run build:refactord -- --testing`), unless
 | `expectError`                      | The engine refuses with an error containing this text                         |
 | `apply`                            | `false`: check the notes only                                                 |
 | `roundTrip`                        | `false`: do not rename back (it is skipped anyway when edits are optional)    |
+| `newPath`                          | `engine.renameFile`: the new path of `file`, relative to the case             |
+| `includeDirs`                      | Include directories (`-I`), relative to the case, for parsing and building    |
 | `note`                             | What the case shows                                                           |
 
 To add a case:
 
 1. Write `input/` and `params.json`.
-2. Run the tests with `OPCODE_GOLDEN_BLESS=1` (and `OPCODE_GOLDEN_CASE=<name>`) to write `expected/`.
+2. Run the tests with `OPCODE_GOLDEN_BLESS=1` (and `OPCODE_GOLDEN_CASE=<name>`, or `<prefix>*`) to write `expected/`.
 3. Review `expected/` before committing.

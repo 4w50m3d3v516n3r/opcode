@@ -1,0 +1,10 @@
+{
+  "refactoring": "engine.renameFile",
+  "standards": ["c++17"],
+  "clangd": 22,
+  "file": "src/old.h",
+  "newPath": "src/value.h",
+  "expectBlockers": ["macro"],
+  "apply": false,
+  "note": "Negative: #include MACRO names the file through a macro: blocked."
+}

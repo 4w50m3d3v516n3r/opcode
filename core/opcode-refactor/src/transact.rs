@@ -22,6 +22,9 @@ pub struct Change {
     pub path: PathBuf,
     pub expect: Option<String>,
     pub new: Option<String>,
+    /// The file was renamed (moved) from this path: an open editor follows it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub moved_from: Option<PathBuf>,
 }
 
 impl Change {
@@ -30,8 +33,31 @@ impl Change {
             path: self.path.clone(),
             expect: self.new.clone(),
             new: self.expect.clone(),
+            moved_from: None,
         }
     }
+}
+
+/// The changes that undo `changes`: in reverse order, and a move goes back
+/// to where it came from.
+pub fn invert(changes: &[Change]) -> Vec<Change> {
+    let mut out: Vec<Change> = changes.iter().rev().map(Change::inverse).collect();
+    for c in changes {
+        if let Some(from) = &c.moved_from
+            && let Some(back) = out.iter_mut().find(|i| key(&i.path) == key(from))
+        {
+            back.moved_from = Some(c.path.clone());
+        }
+    }
+    out
+}
+
+/// A renamed (moved) file.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Moved {
+    pub from: PathBuf,
+    pub to: PathBuf,
 }
 
 /// What the editor must do after a transaction.
@@ -44,6 +70,9 @@ pub struct Outcome {
     pub written: Vec<PathBuf>,
     /// Files removed from disk (close them if they are open).
     pub removed: Vec<PathBuf>,
+    /// Files renamed: an editor open on `from` opens `to`.
+    #[serde(default)]
+    pub moved: Vec<Moved>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -138,6 +167,14 @@ pub fn commit(changes: &[Change], buffers: &BTreeMap<String, String>) -> Result<
     }
 
     let mut out = Outcome::default();
+    for c in changes {
+        if let (Some(from), Some(_)) = (&c.moved_from, &c.new) {
+            out.moved.push(Moved {
+                from: from.clone(),
+                to: c.path.clone(),
+            });
+        }
+    }
     let mut disk: Vec<&Change> = vec![];
     for c in changes {
         match (&c.new, buffers.contains_key(&key(&c.path))) {
@@ -245,7 +282,35 @@ mod tests {
             path,
             expect: expect.map(Into::into),
             new: new.map(Into::into),
+            moved_from: None,
         }
+    }
+
+    #[test]
+    fn a_move_is_reported_and_undone_as_a_move() {
+        let d = Dir::new("move");
+        std::fs::write(d.p("old.h"), "x").unwrap();
+        let mut to = ch(d.p("inc/new.h"), None, Some("x"));
+        to.moved_from = Some(d.p("old.h"));
+        let changes = vec![ch(d.p("old.h"), Some("x"), None), to];
+        let out = commit(&changes, &BTreeMap::new()).unwrap();
+        assert_eq!(
+            out.moved,
+            vec![Moved {
+                from: d.p("old.h"),
+                to: d.p("inc/new.h")
+            }]
+        );
+        let back = commit(&invert(&changes), &BTreeMap::new()).unwrap();
+        assert_eq!(
+            back.moved,
+            vec![Moved {
+                from: d.p("inc/new.h"),
+                to: d.p("old.h")
+            }]
+        );
+        assert_eq!(std::fs::read_to_string(d.p("old.h")).unwrap(), "x");
+        assert!(!d.p("inc/new.h").exists());
     }
 
     #[test]

@@ -1,9 +1,9 @@
 //! Golden cases for the engine's own refactorings (`"refactoring":
-//! "engine.rename"`): the real `opcode-refactord` plans the change over every
-//! configuration of the case, `opcode-refactor` turns it into a plan, and the
-//! case checks the plan's warnings and blockers, then applies, undoes,
-//! redoes, renames back (round trip) and compiles both trees in every
-//! configuration.
+//! "engine.rename"` or `"engine.renameFile"`): the real `opcode-refactord`
+//! plans the change over every configuration of the case, `opcode-refactor`
+//! turns it into a plan, and the case checks the plan's warnings and blockers,
+//! then applies, undoes, redoes, renames back (round trip) and compiles both
+//! trees in every configuration.
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -11,6 +11,7 @@ use std::sync::OnceLock;
 
 use opcode_refactor::compiledb::CompileDb;
 use opcode_refactor::engine::{Engine, EngineConfig};
+use opcode_refactor::filerename::{EngineIncludes, cmake_edits, convert_file_rename};
 use opcode_refactor::guard::Guard;
 use opcode_refactor::plan::{Buffers, RefactorPlan, Source};
 use opcode_refactor::rename::{EngineRename, RenameRequest, convert, engine_params};
@@ -78,6 +79,7 @@ fn databases(
                     };
                     let mut args = vec![bin.join(cc).display().to_string(), format!("-std={std0}")];
                     args.extend(c.defines.iter().map(|d| format!("-D{d}")));
+                    args.extend(p.include_dirs.iter().map(|d| format!("-I{d}")));
                     args.extend(["-c".to_string(), f.clone()]);
                     json!({"directory": work, "file": work.join(f), "arguments": args})
                 })
@@ -162,6 +164,66 @@ async fn plan_rename(
     })
 }
 
+/// Rename (move) the file `from` to `to`, fixing includes and CMake lists.
+async fn plan_file_rename(
+    session: &mut Session,
+    work: &Path,
+    dbs: &[CompileDb],
+    p: &Params,
+    from: &Path,
+    to: &Path,
+) -> Result<RefactorPlan, String> {
+    let e = engine(&exe().expect("checked by the caller"));
+    e.request(
+        "compileDatabases/load",
+        json!({"databases": dbs.iter().map(|d| json!({"config": d.config, "path": d.path})).collect::<Vec<_>>()}),
+    )
+    .await
+    .map_err(|e| e.to_string())?;
+    let tree = read_tree(work);
+    let files: Vec<PathBuf> = tree
+        .keys()
+        .filter(|k| !k.starts_with("build/") && HEADERS.iter().any(|x| k.ends_with(x)))
+        .map(|k| work.join(k))
+        .collect();
+    let params = opcode_refactor::filerename::engine_params(from, to, &files, &[], dbs, None);
+    let answer = e
+        .request("includes/rename", params)
+        .await
+        .map_err(|e| format!("engine: {e}"))?;
+    let r: EngineIncludes = serde_json::from_value(answer).map_err(|e| e.to_string())?;
+    let cmake = tree
+        .iter()
+        .filter(|(k, _)| k.ends_with("CMakeLists.txt") || k.ends_with(".cmake"))
+        .flat_map(|(k, t)| cmake_edits(&work.join(k), t, from, to))
+        .collect();
+    let none = BTreeMap::new();
+    let c = convert_file_rename(r, cmake, from, to, &Buffers(&none))?;
+    let plan = session.plan_workspace_edit(
+        PlanRequest {
+            kind: "renameFile".into(),
+            title: format!("Rename {} to {}", from.display(), to.display()),
+            source: Source::Engine,
+            params: json!({}),
+            steps: vec![],
+            atomic: true,
+            warnings: c.warnings,
+            blockers: c.blockers,
+        },
+        &c.edit,
+        &none,
+    )?;
+    session.mark(plan.id, &c.marks);
+    let plan = session
+        .set_checked(plan.id, Ok(vec![]))
+        .expect("plan exists");
+    Ok(if p.select_optional {
+        session.select(plan.id, None).expect("plan exists")
+    } else {
+        plan
+    })
+}
+
 fn codes(notes: &[opcode_refactor::plan::Note]) -> Vec<String> {
     let mut c: Vec<String> = notes.iter().map(|n| n.code.clone()).collect();
     c.sort();
@@ -177,22 +239,44 @@ pub async fn run_case(dir: &Path, bin: &Path, work: &Path, p: &Params) -> Result
     let text = input
         .get(&p.file)
         .ok_or_else(|| format!("{} is not in input/", p.file))?;
-    let at = find(
-        text,
-        p.cursor.as_deref().ok_or("cursor is required")?,
-        p.nth,
-        true,
-    );
-    let position: Position = serde_json::from_value(at["start"].clone()).unwrap();
-    let new_name = p.new_name.as_deref().ok_or("newName is required")?;
     let file = work.join(&p.file);
+    let renames_file = p.refactoring == "engine.renameFile";
+    let (position, new_name) = if renames_file {
+        (
+            Position {
+                line: 0,
+                character: 0,
+            },
+            "",
+        )
+    } else {
+        let at = find(
+            text,
+            p.cursor.as_deref().ok_or("cursor is required")?,
+            p.nth,
+            true,
+        );
+        (
+            serde_json::from_value(at["start"].clone()).unwrap(),
+            p.new_name.as_deref().ok_or("newName is required")?,
+        )
+    };
+    let new_file = work.join(p.new_path.as_deref().unwrap_or_default());
+    if renames_file && p.new_path.is_none() {
+        return Err("engine.renameFile needs newPath".into());
+    }
     let mut session = Session::new(Guard {
         root: Some(work.to_path_buf()),
         protected: vec![bin.parent().unwrap_or(bin).to_path_buf()],
         excluded: vec!["third_party".into()],
     });
 
-    let plan = match plan_rename(&mut session, work, &dbs, p, &file, position, new_name).await {
+    let planned = if renames_file {
+        plan_file_rename(&mut session, work, &dbs, p, &file, &new_file).await
+    } else {
+        plan_rename(&mut session, work, &dbs, p, &file, position, new_name).await
+    };
+    let plan = match planned {
         Ok(plan) => plan,
         Err(e) => {
             return match &p.expect_error {
@@ -254,7 +338,19 @@ pub async fn run_case(dir: &Path, bin: &Path, work: &Path, p: &Params) -> Result
     }
 
     // Round trip: renaming back gives the input byte for byte.
-    if p.round_trip && plan.optional.is_empty() {
+    if renames_file && p.round_trip && plan.optional.is_empty() {
+        let back = plan_file_rename(&mut session, work, &dbs, p, &new_file, &file).await?;
+        if !back.blockers.is_empty() {
+            return Err(format!(
+                "renaming back is blocked: {}",
+                back.blockers[0].message
+            ));
+        }
+        session.apply(back.id, &none).map_err(|e| e.to_string())?;
+        if let Some(d) = diff("after renaming back", &input, &source(work)) {
+            return Err(d);
+        }
+    } else if p.round_trip && plan.optional.is_empty() {
         let old_name = {
             let start = opcode_refactor::text::offset_of(text, &starts(text), position).unwrap();
             text[start..]
@@ -287,8 +383,14 @@ pub async fn run_case(dir: &Path, bin: &Path, work: &Path, p: &Params) -> Result
     write_tree(&b, &expected);
     let behaviour = p.configs().iter().try_for_each(|c| {
         p.standards.iter().try_for_each(|std| {
-            let ra = build_and_run(&a, bin, std, &c.defines)?;
-            let rb = build_and_run(&b, bin, std, &c.defines)?;
+            let flags: Vec<String> = c
+                .defines
+                .iter()
+                .map(|d| format!("-D{d}"))
+                .chain(p.include_dirs.iter().map(|d| format!("-I{d}")))
+                .collect();
+            let ra = build_and_run(&a, bin, std, &flags)?;
+            let rb = build_and_run(&b, bin, std, &flags)?;
             if ra != rb {
                 return Err(format!(
                     "behaviour differs with -std={std} ({}): input {ra:?}, expected {rb:?}",

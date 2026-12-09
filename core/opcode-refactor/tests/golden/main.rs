@@ -11,7 +11,7 @@
 //! Tools come from `OPCODE_MSYS2_BIN` (default `C:\msys64\ucrt64\bin`). When
 //! clangd or GCC is missing the test is skipped, unless
 //! `OPCODE_GOLDEN_REQUIRED=1` (CI). `OPCODE_GOLDEN_CASE=<name>` runs one
-//! case; `OPCODE_GOLDEN_BLESS=1` writes a missing `expected/` from the result
+//! case (`<prefix>*`: the cases starting with it); `OPCODE_GOLDEN_BLESS=1` writes a missing `expected/` from the result
 //! (review it before committing). A case with `knownDefect` documents a
 //! clangd defect: its result must still fail check 3.
 
@@ -47,6 +47,12 @@ struct Params {
     nth: usize,
     /// `rename`: the new name.
     new_name: Option<String>,
+    /// Include directories (`-I`), relative to the case.
+    #[serde(default)]
+    include_dirs: Vec<String>,
+    /// `engine.renameFile`: the new path of `file`, relative to the case.
+    #[serde(default)]
+    new_path: Option<String>,
     /// `fixit`: the diagnostic code (e.g. a clang-tidy check name).
     diagnostic: Option<String>,
     /// clang-tidy checks clangd runs (written to `.clangd`).
@@ -246,7 +252,7 @@ fn build_and_run(
     dir: &Path,
     bin: &Path,
     std: &str,
-    defines: &[String],
+    flags: &[String],
 ) -> Result<Option<(String, i32)>, String> {
     let files = read_tree(dir);
     let srcs = sources(&files);
@@ -262,7 +268,7 @@ fn build_and_run(
     cmd.current_dir(dir)
         .env("PATH", &path)
         .arg(format!("-std={std}"))
-        .args(defines.iter().map(|d| format!("-D{d}")))
+        .args(flags)
         .arg("-Wall")
         .args(&srcs);
     if has_main {
@@ -546,8 +552,14 @@ async fn golden() {
         .map(|e| e.path())
         .filter(|p| p.join("params.json").is_file())
         .filter(|p| {
-            only.as_deref()
-                .is_none_or(|o| p.file_name().is_some_and(|n| n == o))
+            let name = p
+                .file_name()
+                .map(|n| n.to_string_lossy().into_owned())
+                .unwrap_or_default();
+            only.as_deref().is_none_or(|o| match o.strip_suffix('*') {
+                Some(prefix) => name.starts_with(prefix),
+                None => name == o,
+            })
         })
         .collect();
     cases.sort();

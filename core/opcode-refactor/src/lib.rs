@@ -5,6 +5,7 @@
 pub mod checkpoint;
 pub mod compiledb;
 pub mod engine;
+pub mod filerename;
 pub mod format;
 pub mod guard;
 pub mod history;

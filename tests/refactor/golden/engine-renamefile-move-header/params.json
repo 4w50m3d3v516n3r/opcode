@@ -1,0 +1,9 @@
+{
+  "refactoring": "engine.renameFile",
+  "standards": ["c++17"],
+  "clangd": 22,
+  "file": "include/geo/shape.h",
+  "newPath": "include/shapes/shape.h",
+  "includeDirs": ["include"],
+  "note": "A header moved to another folder: <geo/shape.h> through -Iinclude keeps its search directory, a relative include is recomputed, and the moved header's own relative include follows it."
+}

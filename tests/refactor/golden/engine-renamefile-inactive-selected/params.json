@@ -1,0 +1,10 @@
+{
+  "refactoring": "engine.renameFile",
+  "standards": ["c++17"],
+  "clangd": 22,
+  "file": "src/old.h",
+  "newPath": "src/value.h",
+  "expectWarnings": ["inactive"],
+  "selectOptional": true,
+  "note": "The same include in the inactive branch, checked: it is changed too."
+}

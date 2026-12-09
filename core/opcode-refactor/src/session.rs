@@ -86,8 +86,10 @@ pub struct Applied {
 
 /// The default verification level of a refactoring kind (ADR-018).
 pub fn default_level(kind: &str) -> Level {
-    const BUILD: [&str; 8] = [
+    const BUILD: [&str; 10] = [
         "rename",
+        "renameFile",
+        "move",
         "ExtractFunction",
         "DefineOutline",
         "DefineInline",
@@ -360,6 +362,7 @@ impl Session {
                 path: f.path.clone(),
                 expect: f.before.clone(),
                 new: f.after.clone(),
+                moved_from: f.renamed_from.clone(),
             })
             .collect();
         let outcome = commit(&changes, buffers).map_err(ApplyError::Tx)?;
