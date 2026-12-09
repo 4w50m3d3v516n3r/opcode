@@ -497,11 +497,15 @@ private:
     d.qualEnd = d.rparen + 1;
     clang::SourceLocation at = sm_.getFileLoc(ftl.getRParenLoc());
     for (;;) {
+      // Raw tokens: keywords come as raw identifiers.
       auto t = clang::Lexer::findNextToken(at, sm_, lo_);
-      if (!t || !t->isOneOf(clang::tok::kw_const, clang::tok::kw_volatile, clang::tok::amp, clang::tok::ampamp))
+      if (!t)
+        break;
+      llvm::StringRef word = t->is(clang::tok::raw_identifier) ? t->getRawIdentifier() : "";
+      if (word != "const" && word != "volatile" && !t->isOneOf(clang::tok::amp, clang::tok::ampamp))
         break;
       unsigned off = sm_.getFileOffset(t->getLocation());
-      if (t->is(clang::tok::kw_const)) {
+      if (word == "const") {
         d.constWritten = true;
         d.constBegin = d.qualEnd;
         d.constEnd = off + t->getLength();
@@ -567,6 +571,8 @@ class Skipped : public clang::PPCallbacks {
 public:
   Skipped(Unit &u, const clang::SourceManager &sm) : u_(u), sm_(sm) {}
   void SourceRangeSkipped(clang::SourceRange range, clang::SourceLocation) override {
+    if (sm_.isInSystemHeader(range.getBegin()))
+      return;
     auto b = placeOf(sm_, range.getBegin());
     auto e = placeOf(sm_, range.getEnd());
     if (b && e && b->file == e->file) {
@@ -725,7 +731,7 @@ struct Found {
   std::set<std::string> component;
   std::vector<const FnDecl *> decls; // of the component, once each
   std::vector<const CallSite *> calls;
-  const FnDecl *reference = nullptr; // the target's first declaration
+  const FnDecl *reference = nullptr; // the target's definition, else its first declaration
 };
 
 llvm::Expected<Found> find(const Setup &s, const std::atomic<bool> &cancelled) {
@@ -784,8 +790,12 @@ llvm::Expected<Found> find(const Setup &s, const std::atomic<bool> &cancelled) {
     for (const CallSite &c : u.calls)
       if (r.component.count(c.usr) && seen.insert({c.file, c.at}).second)
         r.calls.push_back(&c);
+  // The reference: the definition, whose names the body uses (a header may
+  // leave them out), else the first declaration. Defaults are collected
+  // from every declaration.
   for (const FnDecl *d : r.decls)
-    if (d->usr == r.usr && (!r.reference || (d->first && (!r.reference->first || r.reference->definition))))
+    if (d->usr == r.usr && (!r.reference || (d->definition && !r.reference->definition) ||
+                            (!r.reference->definition && !d->definition && d->first && !r.reference->first)))
       r.reference = d;
   if (!r.reference)
     return fail("No declaration of '" + r.name + "' was found.");
@@ -1315,11 +1325,17 @@ llvm::Expected<json::Value> planSignature(Engine &engine, const json::Object &pa
     }
   }
   if (reordered || defaultsChange || newReturn || newConst || newNoexcept) {
+    // In the candidates and the files that declare the function.
+    std::set<std::string> scanned;
+    for (const std::string &c : s->files)
+      scanned.insert(fileKey(c));
+    for (const FnDecl *d : f.decls)
+      scanned.insert(d->file);
     std::set<std::pair<std::string, unsigned>> inactive;
     for (const Unit &u : f.units)
       for (const auto &[key, ranges] : u.skipped) {
         auto p = u.paths.find(key);
-        if (p == u.paths.end())
+        if (p == u.paths.end() || !scanned.count(key))
           continue;
         const std::string &text = textOf(key, p->second);
         for (const auto &[b, e] : ranges)

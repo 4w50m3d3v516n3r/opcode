@@ -1,0 +1,14 @@
+{
+  "refactoring": "engine.changeSignature",
+  "file": "counter.h",
+  "cursor": "get()",
+  "signature": {
+    "parameters": [],
+    "const": true,
+    "noexcept": true,
+    "nodiscard": true
+  },
+  "note": "const, noexcept and [[nodiscard]] on a getter: the declaration gets all three, the definition const and noexcept.",
+  "standards": ["c++17"],
+  "clangd": 22
+}

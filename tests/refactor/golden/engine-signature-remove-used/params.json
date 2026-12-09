@@ -1,0 +1,20 @@
+{
+  "refactoring": "engine.changeSignature",
+  "file": "main.cpp",
+  "cursor": "area(3",
+  "signature": {
+    "parameters": [
+      {
+        "from": 0,
+        "name": "w",
+        "type": "int"
+      }
+    ]
+  },
+  "expectBlockers": ["compile", "removedUsed"],
+  "apply": false,
+  "note": "Negative: removing a parameter the body uses is a blocker naming the body.",
+  "standards": ["c++17"],
+  "clangd": 22,
+  "expectWarnings": ["newError"]
+}

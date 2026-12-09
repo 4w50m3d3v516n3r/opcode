@@ -1,0 +1,19 @@
+{
+  "refactoring": "engine.changeSignature",
+  "file": "main.cpp",
+  "cursor": "twice(int",
+  "signature": {
+    "parameters": [
+      {
+        "from": 0,
+        "name": "v",
+        "type": "int"
+      }
+    ]
+  },
+  "expectWarnings": ["sideEffects"],
+  "expectBehaviourChange": "next() is no longer called: calls stays 0.",
+  "note": "Removing an unused parameter drops its arguments; one has side effects and is no longer evaluated, which the plan says.",
+  "standards": ["c++17"],
+  "clangd": 22
+}

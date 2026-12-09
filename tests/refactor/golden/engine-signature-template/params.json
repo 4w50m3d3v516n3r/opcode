@@ -1,0 +1,13 @@
+{
+  "refactoring": "engine.changeSignature",
+  "file": "main.cpp",
+  "cursor": "twice(T",
+  "signature": {
+    "parameters": []
+  },
+  "expectError": "templates",
+  "apply": false,
+  "note": "Negative: templates are refused with the reason.",
+  "standards": ["c++17"],
+  "clangd": 22
+}

@@ -1,0 +1,21 @@
+{
+  "refactoring": "engine.changeSignature",
+  "file": "main.cpp",
+  "cursor": "add(int",
+  "signature": {
+    "parameters": [
+      {
+        "from": 0,
+        "name": "n",
+        "type": "int"
+      }
+    ],
+    "const": true
+  },
+  "expectBlockers": ["compile"],
+  "apply": false,
+  "note": "Negative: a method that writes a member cannot be const; the check parse finds it.",
+  "standards": ["c++17"],
+  "clangd": 22,
+  "expectWarnings": ["newError"]
+}

@@ -1,0 +1,28 @@
+{
+  "refactoring": "engine.changeSignature",
+  "file": "main.cpp",
+  "cursor": "twice(int",
+  "signature": {
+    "parameters": [
+      {
+        "from": 0,
+        "name": "v",
+        "type": "int"
+      },
+      {
+        "name": "by",
+        "type": "int",
+        "default": "2",
+        "value": {
+          "kind": "default"
+        }
+      }
+    ]
+  },
+  "expectBlockers": ["addressTaken", "compile"],
+  "apply": false,
+  "note": "Negative: the function's address is taken; its type changes there, which cannot be fixed by the refactoring.",
+  "standards": ["c++17"],
+  "clangd": 22,
+  "expectWarnings": ["newError"]
+}

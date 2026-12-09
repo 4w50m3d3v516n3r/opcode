@@ -578,6 +578,8 @@ pub async fn run_case(dir: &Path, bin: &Path, work: &Path, p: &Params) -> Result
         if let Some(d) = diff("after renaming back", &input, &source(work)) {
             return Err(d);
         }
+    } else if p.round_trip && p.refactoring == "engine.changeSignature" {
+        signature_back(&mut session, work, &dbs, (dir, p), &input, &none).await?;
     } else if p.round_trip
         && (p.refactoring == "engine.extractVariable" || p.refactoring == "engine.extractFunction")
     {
@@ -711,6 +713,122 @@ pub async fn run_case(dir: &Path, bin: &Path, work: &Path, p: &Params) -> Result
             "both trees behave alike, but the case expects a change ({why})"
         )),
     }
+}
+
+/// The tree without the build directories.
+fn source(w: &Path) -> BTreeMap<String, String> {
+    let mut t = read_tree(w);
+    t.retain(|k, _| !k.starts_with("build/"));
+    t
+}
+
+/// Change the signature back (ADR-023 round trip): the original, as
+/// signature/describe tells it from the input's text, planned at the same
+/// occurrence of the function's name. Skipped when a parameter was removed:
+/// its arguments cannot come back.
+async fn signature_back(
+    session: &mut Session,
+    work: &Path,
+    dbs: &[CompileDb],
+    (dir, p): (&Path, &Params),
+    input: &BTreeMap<String, String>,
+    none: &BTreeMap<String, String>,
+) -> Result<(), String> {
+    let sig = p.signature.as_ref().ok_or("signature is required")?;
+    let forward = sig["parameters"]
+        .as_array()
+        .ok_or("signature.parameters is required")?;
+    let cursor = p.cursor.as_deref().ok_or("cursor is required")?;
+    let before = input.get(&p.file).ok_or("the file is not in input/")?;
+    let (offset, _) = before
+        .match_indices(cursor)
+        .nth(p.nth - 1)
+        .ok_or("cursor not found")?;
+    let configs: Vec<&String> = dbs.iter().map(|c| &c.config).collect();
+    let overlays: Vec<Value> = input
+        .iter()
+        .map(|(k, t)| json!({"path": work.join(k), "text": t}))
+        .collect();
+    let files: Vec<PathBuf> = input
+        .keys()
+        .filter(|k| HEADERS.iter().any(|x| k.ends_with(x)))
+        .map(|k| work.join(k))
+        .collect();
+    let e = engine(&exe().expect("checked by the caller"));
+    let d = e
+        .request(
+            "signature/describe",
+            json!({"file": work.join(&p.file), "offset": offset, "configs": configs, "files": files, "overlays": overlays}),
+        )
+        .await
+        .map_err(|e| format!("describing the original: {e}"))?;
+    let old = d["parameters"]
+        .as_array()
+        .ok_or("no parameters described")?;
+    let mut position = vec![None; old.len()];
+    for (j, q) in forward.iter().enumerate() {
+        if let Some(i) = q["from"].as_u64() {
+            position[i as usize] = Some(j);
+        }
+    }
+    if position.iter().any(Option::is_none) {
+        return Ok(());
+    }
+    let back: Vec<Value> = old
+        .iter()
+        .zip(&position)
+        .map(|(o, j)| json!({"from": j, "name": o["name"], "type": o["type"], "default": o["default"]}))
+        .collect();
+    // The same occurrence of the name, counted in whole words.
+    let name = d["name"].as_str().ok_or("no name described")?;
+    let ident = |c: Option<char>| c.is_some_and(|c| c.is_alphanumeric() || c == '_');
+    let words = |t: &str| -> Vec<usize> {
+        t.match_indices(name)
+            .map(|(i, _)| i)
+            .filter(|&i| {
+                !ident(t[..i].chars().last()) && !ident(t[i + name.len()..].chars().next())
+            })
+            .collect()
+    };
+    let k = words(before)
+        .iter()
+        .position(|&i| i <= offset && offset <= i + name.len())
+        .ok_or("the cursor is not on the function's name")?;
+    let now = source(work)
+        .get(&p.file)
+        .cloned()
+        .ok_or("the file was not written")?;
+    let at = *words(&now).get(k).ok_or("the name moved")?;
+    let nth = now
+        .match_indices(name)
+        .take_while(|(i, _)| *i <= at)
+        .count();
+    let mut q: Value = serde_json::from_str(
+        &std::fs::read_to_string(dir.join("params.json")).map_err(|e| e.to_string())?,
+    )
+    .map_err(|e| e.to_string())?;
+    q["cursor"] = json!(name);
+    q["nth"] = json!(nth);
+    q["signature"] = json!({
+        "parameters": back,
+        "returnType": d["returnType"],
+        "const": d["const"],
+        "noexcept": d["noexcept"],
+        "nodiscard": d["nodiscard"],
+    });
+    let q: Params = serde_json::from_value(q).map_err(|e| e.to_string())?;
+    let plan = plan_ast(session, work, dbs, &q, &work.join(&p.file), &now).await?;
+    if !plan.blockers.is_empty() {
+        return Err(format!(
+            "changing it back is blocked: {}",
+            plan.blockers[0].message
+        ));
+    }
+    session.apply(plan.id, none).map_err(|e| e.to_string())?;
+    if let Some(d) = diff("after changing it back", input, &source(work)) {
+        return Err(d);
+    }
+    Ok(())
 }
 
 fn starts(text: &str) -> Vec<usize> {

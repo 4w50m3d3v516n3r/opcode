@@ -1,0 +1,26 @@
+{
+  "refactoring": "engine.changeSignature",
+  "file": "main.cpp",
+  "cursor": "go(int",
+  "signature": {
+    "parameters": [
+      {
+        "from": 0,
+        "name": "speed",
+        "type": "int"
+      },
+      {
+        "name": "boost",
+        "type": "int",
+        "default": "0",
+        "value": {
+          "kind": "default"
+        }
+      }
+    ]
+  },
+  "expectWarnings": ["dependent"],
+  "note": "A call in a template through a dependent object may call the function: listed, not changed (the new parameter has a default, so it still compiles).",
+  "standards": ["c++17"],
+  "clangd": 22
+}

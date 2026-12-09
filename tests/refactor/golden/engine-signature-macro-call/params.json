@@ -1,0 +1,28 @@
+{
+  "refactoring": "engine.changeSignature",
+  "file": "main.cpp",
+  "cursor": "twice(int",
+  "signature": {
+    "parameters": [
+      {
+        "name": "by",
+        "type": "int",
+        "value": {
+          "kind": "literal",
+          "text": "2"
+        }
+      },
+      {
+        "from": 0,
+        "name": "v",
+        "type": "int"
+      }
+    ]
+  },
+  "expectBlockers": ["compile", "macro"],
+  "apply": false,
+  "note": "Negative: a call in a macro body would change the macro for all its uses: a blocker.",
+  "standards": ["c++17"],
+  "clangd": 22,
+  "expectWarnings": ["newError"]
+}

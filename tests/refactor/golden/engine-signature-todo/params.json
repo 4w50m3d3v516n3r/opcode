@@ -1,0 +1,25 @@
+{
+  "refactoring": "engine.changeSignature",
+  "file": "main.cpp",
+  "cursor": "half(int",
+  "signature": {
+    "parameters": [
+      {
+        "from": 0,
+        "name": "v",
+        "type": "int"
+      },
+      {
+        "name": "mode",
+        "type": "int",
+        "value": {
+          "kind": "todo"
+        }
+      }
+    ]
+  },
+  "expectWarnings": ["todo"],
+  "note": "A new parameter with a TODO marker at the calls: {} for now, and a warning.",
+  "standards": ["c++17"],
+  "clangd": 22
+}

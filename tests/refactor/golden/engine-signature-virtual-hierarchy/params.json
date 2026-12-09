@@ -1,0 +1,25 @@
+{
+  "refactoring": "engine.changeSignature",
+  "file": "shape.h",
+  "cursor": "area(double",
+  "signature": {
+    "parameters": [
+      {
+        "name": "digits",
+        "type": "int",
+        "value": {
+          "kind": "literal",
+          "text": "3"
+        }
+      },
+      {
+        "from": 0,
+        "name": "factor",
+        "type": "double"
+      }
+    ]
+  },
+  "standards": ["c++17"],
+  "clangd": 22,
+  "note": "R2 acceptance: a pure virtual function with three overrides (each in its header and source) and 57 calls in four files, through base pointers, references and derived objects. A new first parameter gets a literal at every call; scale is renamed to factor in every override's body."
+}

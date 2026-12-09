@@ -1,0 +1,23 @@
+{
+  "refactoring": "engine.changeSignature",
+  "file": "main.cpp",
+  "cursor": "mix(int",
+  "signature": {
+    "parameters": [
+      {
+        "from": 1,
+        "name": "b",
+        "type": "int"
+      },
+      {
+        "from": 0,
+        "name": "a",
+        "type": "int"
+      }
+    ]
+  },
+  "expectWarnings": ["inactive"],
+  "note": "A call in code no configuration compiles is listed, not changed.",
+  "standards": ["c++17"],
+  "clangd": 22
+}
