@@ -30,6 +30,7 @@ add_executable(opcode-refactord
   src/engine.cpp
   src/ast.cpp
   src/extract.cpp
+  src/inline.cpp
   src/includes.cpp
   src/rename.cpp
 )

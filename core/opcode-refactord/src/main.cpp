@@ -3,6 +3,7 @@
 // long parse can be cancelled and the core never waits on a full pipe.
 #include "engine.h"
 #include "extract.h"
+#include "inline.h"
 #include "includes.h"
 #include "rename.h"
 #include "rpc.h"
@@ -119,7 +120,7 @@ private:
       return ch_.reply(r.id, json::Object{
                                  {"name", "opcode-refactord"},
                                  {"llvmVersion", OPCODE_LLVM_VERSION},
-                                 {"capabilities", json::Object{{"check", true}, {"rename", true}, {"includes", true}, {"delete", true}, {"extractVariable", true}, {"extractFunction", true}}},
+                                 {"capabilities", json::Object{{"check", true}, {"rename", true}, {"includes", true}, {"delete", true}, {"extractVariable", true}, {"extractFunction", true}, {"inline", true}}},
                              });
     if (r.method == "shutdown") {
       shutdown_ = true;
@@ -141,6 +142,13 @@ private:
     }
     if (r.method == "includes/rename") {
       auto result = opcode::planIncludesRename(engine_, r.params, current_cancelled_);
+      if (!result)
+        return ch_.error(r.id, current_cancelled_ ? opcode::kRequestCancelled : opcode::kInvalidParams,
+                         llvm::toString(result.takeError()));
+      return ch_.reply(r.id, std::move(*result));
+    }
+    if (r.method == "inline/plan") {
+      auto result = opcode::planInline(engine_, r.params, current_cancelled_);
       if (!result)
         return ch_.error(r.id, current_cancelled_ ? opcode::kRequestCancelled : opcode::kInvalidParams,
                          llvm::toString(result.takeError()));
