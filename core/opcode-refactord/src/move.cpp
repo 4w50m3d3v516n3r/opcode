@@ -2,6 +2,7 @@
 #include "move.h"
 
 #include "ast.h"
+#include "move_internal.h"
 
 #include <clang/AST/Attr.h>
 #include <clang/AST/DeclCXX.h>
@@ -19,7 +20,7 @@ namespace opcode {
 namespace json = llvm::json;
 using namespace ast;
 
-namespace {
+namespace mv {
 
 /// A location's file key and offset (its file location; macros: none).
 std::optional<std::pair<std::string, unsigned>> placeOf(const clang::SourceManager &sm, clang::SourceLocation loc) {
@@ -141,11 +142,6 @@ std::pair<unsigned, unsigned> wholeLines(const std::string &t, unsigned b, unsig
   return {b, e};
 }
 
-struct Change {
-  unsigned offset, length;
-  std::string text;
-};
-
 std::string applyChanges(const std::string &text, std::vector<Change> cs) {
   std::sort(cs.begin(), cs.end(), [](const Change &a, const Change &b) { return a.offset > b.offset; });
   std::string out = text;
@@ -183,43 +179,17 @@ struct Definition {
   std::vector<Change> sourceChanges; // default arguments leave the definition
 };
 
-/// The declarations a part of the AST names.
-struct Names : clang::RecursiveASTVisitor<Names> {
-  bool VisitDeclRefExpr(clang::DeclRefExpr *r) {
-    add(r->getDecl());
-    return true;
-  }
-  bool VisitMemberExpr(clang::MemberExpr *m) {
-    add(m->getMemberDecl());
-    return true;
-  }
-  bool VisitTypeLoc(clang::TypeLoc tl) {
-    if (const clang::Type *t = tl.getTypePtr())
-      if (const auto *tag = t->getAsTagDecl())
-        add(tag);
-    if (auto td = tl.getAs<clang::TypedefTypeLoc>())
-      add(td.getDecl());
-    return true;
-  }
-  bool VisitCXXConstructExpr(clang::CXXConstructExpr *c) {
-    add(c->getConstructor());
-    return true;
-  }
-  void add(const clang::Decl *d) {
-    if (d)
-      decls.insert(d);
-  }
-  std::set<const clang::Decl *> decls;
-};
-
 /// The main file's #include lines through which `decls` are reached (quoted
 /// ones respelled for `target`'s folder), and the files they name. Names of
 /// declarations in the main file itself go to `local`.
 void reachingIncludes(const clang::SourceManager &sm, const std::set<const clang::Decl *> &decls,
-                      const std::string &text, const std::string &target, Definition &d,
-                      std::vector<std::string> *local) {
+                      const std::string &text, const std::string &target, std::set<std::string> &includes,
+                      std::set<std::string> &needed, std::vector<std::string> *local,
+                      llvm::function_ref<bool(const clang::Decl *)> skip) {
   clang::FileID main = sm.getMainFileID();
   for (const clang::Decl *decl : decls) {
+    if (skip && skip(decl))
+      continue;
     clang::SourceLocation loc = sm.getFileLoc(decl->getLocation());
     if (loc.isInvalid())
       continue;
@@ -249,8 +219,8 @@ void reachingIncludes(const clang::SourceManager &sm, const std::set<const clang
           llvm::sys::path::remove_dots(path, true);
           if (line.find('"') != std::string::npos)
             line = includeLine(path.str().str(), target);
-          d.includes.insert(line);
-          d.needed.insert(fileKey(path));
+          includes.insert(line);
+          needed.insert(fileKey(path));
         }
         break;
       }
@@ -594,7 +564,7 @@ private:
       for (const clang::CXXCtorInitializer *init : ctor->inits())
         if (init->isWritten())
           names.TraverseStmt(init->getInit());
-    reachingIncludes(sm, names.decls, text_, target_, d, nullptr);
+    reachingIncludes(sm, names.decls, text_, target_, d.includes, d.needed, nullptr, nullptr);
   }
 
   /// A declaration of a source's function for a new header: its namespaces,
@@ -625,7 +595,7 @@ private:
     if (const clang::TypeSourceInfo *tsi = f->getTypeSourceInfo())
       names.TraverseTypeLoc(tsi->getTypeLoc());
     std::vector<std::string> local;
-    reachingIncludes(sm, names.decls, text_, target_, d, &local);
+    reachingIncludes(sm, names.decls, text_, target_, d.includes, d.needed, &local, nullptr);
     if (!local.empty())
       why = "its declaration uses " + local.front() + ", which is declared in the source";
   }
@@ -635,40 +605,6 @@ private:
   Mode mode_;
   const std::string &text_;
   std::string target_;
-};
-
-/// The files a unit includes (keys).
-class Includes : public clang::ASTConsumer {
-public:
-  explicit Includes(std::set<std::string> &files) : files_(files) {}
-  void HandleTranslationUnit(clang::ASTContext &ctx) override {
-    const clang::SourceManager &sm = ctx.getSourceManager();
-    for (auto it = sm.fileinfo_begin(); it != sm.fileinfo_end(); ++it) {
-      llvm::SmallString<256> path(it->first.getName());
-      sm.getFileManager().makeAbsolutePath(path);
-      files_.insert(fileKey(path));
-    }
-  }
-
-private:
-  std::set<std::string> &files_;
-};
-
-/// An idle consumer: parse for errors only.
-class Parse : public clang::ASTConsumer {};
-
-/// The edits of a move, file by file.
-struct Plan {
-  std::map<std::string, std::vector<Change>> changes; // file key → changes
-  std::map<std::string, std::string> paths, texts;    // file key → path, text before
-  std::set<std::string> created;
-  json::Array notes;
-
-  void file(const std::string &path, const std::string &text) {
-    paths[fileKey(path)] = path;
-    texts[fileKey(path)] = text;
-  }
-  void add(const std::string &path, Change c) { changes[fileKey(path)].push_back(std::move(c)); }
 };
 
 /// Whether `path` exists, in the overlays or on disk.
@@ -851,7 +787,9 @@ void stays(Plan &p, const std::vector<Definition> &ds, const std::string &where,
     p.notes.push_back(note("notMoved", "warning", "Stays " + where + ": " + list + ".", file));
 }
 
-} // namespace
+} // namespace mv
+
+using namespace mv;
 
 llvm::Expected<json::Value> planMoveDefinition(Engine &engine, const json::Object &params,
                                                const std::atomic<bool> &cancelled) {
