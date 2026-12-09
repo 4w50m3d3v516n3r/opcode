@@ -3,9 +3,7 @@
   "file": "fixed.h",
   "newPath": "fixed.cpp",
   "cursor": "Fixed(int v)",
-  "standards": [
-    "c++17"
-  ],
+  "standards": ["c++17"],
   "clangd": 22,
   "note": "A constructor with initializers: explicit stays in the class; the initializers move with the body."
 }

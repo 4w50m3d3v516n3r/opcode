@@ -3,9 +3,7 @@
   "file": "shape.h",
   "newName": "geo::shapes",
   "cursor": "struct Rect",
-  "standards": [
-    "c++17"
-  ],
+  "standards": ["c++17"],
   "clangd": 22,
   "note": "A class into a namespace nested in its own: wrapped inside geo; its uses in geo and outside are qualified."
 }

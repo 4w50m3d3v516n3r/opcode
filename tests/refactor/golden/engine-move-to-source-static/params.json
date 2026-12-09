@@ -4,9 +4,7 @@
   "newPath": "util.cpp",
   "cursor": "twice(int",
   "expectError": "internal linkage",
-  "standards": [
-    "c++17"
-  ],
+  "standards": ["c++17"],
   "clangd": 22,
   "note": "Negative: a static function has internal linkage; every source has its own."
 }

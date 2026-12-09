@@ -3,9 +3,7 @@
   "file": "math.h",
   "newName": "geometry",
   "cursor": "cube(int",
-  "standards": [
-    "c++17"
-  ],
+  "standards": ["c++17"],
   "clangd": 22,
   "note": "Into a sibling namespace: math is left and entered again around it; square, which geometry does not see, is qualified in its body."
 }

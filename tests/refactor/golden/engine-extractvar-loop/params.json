@@ -5,9 +5,7 @@
   "newName": "bound",
   "expectError": "every loop iteration",
   "apply": false,
-  "standards": [
-    "c++17"
-  ],
+  "standards": ["c++17"],
   "clangd": 22,
   "note": "Negative: a loop condition is evaluated on every iteration."
 }

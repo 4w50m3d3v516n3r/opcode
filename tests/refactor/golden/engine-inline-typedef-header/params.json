@@ -2,9 +2,7 @@
   "refactoring": "engine.inline",
   "file": "main.cpp",
   "cursor": "pixels w",
-  "standards": [
-    "c++17"
-  ],
+  "standards": ["c++17"],
   "clangd": 22,
   "note": "A typedef in a header: every use in every file becomes the type as written; the typedef and its comment go."
 }

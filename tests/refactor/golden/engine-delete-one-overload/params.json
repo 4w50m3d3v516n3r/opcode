@@ -2,9 +2,7 @@
   "refactoring": "engine.delete",
   "file": "print.cpp",
   "cursor": "print(double",
-  "standards": [
-    "c++17"
-  ],
+  "standards": ["c++17"],
   "clangd": 22,
   "note": "Deleting one overload: uses of the other overload do not block."
 }

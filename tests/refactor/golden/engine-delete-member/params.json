@@ -2,9 +2,7 @@
   "refactoring": "engine.delete",
   "file": "counter.h",
   "cursor": "reset();",
-  "standards": [
-    "c++17"
-  ],
+  "standards": ["c++17"],
   "clangd": 22,
   "note": "A member function declared in the class and defined in a source file: both are deleted."
 }

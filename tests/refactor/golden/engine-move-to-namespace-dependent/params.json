@@ -4,9 +4,7 @@
   "newName": "util",
   "cursor": "twice(int",
   "expectError": "dependent",
-  "standards": [
-    "c++17"
-  ],
+  "standards": ["c++17"],
   "clangd": 22,
   "note": "Negative: a template calls it through a dependent name."
 }

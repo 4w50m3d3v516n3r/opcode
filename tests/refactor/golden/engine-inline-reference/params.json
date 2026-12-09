@@ -2,9 +2,7 @@
   "refactoring": "engine.inline",
   "file": "main.cpp",
   "cursor": "v =",
-  "standards": [
-    "c++17"
-  ],
+  "standards": ["c++17"],
   "clangd": 22,
   "note": "A reference is replaced by what it refers to, also where it is changed through."
 }

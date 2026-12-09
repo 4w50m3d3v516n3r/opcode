@@ -2,13 +2,9 @@
   "refactoring": "engine.delete",
   "file": "main.cpp",
   "cursor": "draw() {",
-  "expectBlockers": [
-    "used"
-  ],
+  "expectBlockers": ["used"],
   "apply": false,
-  "standards": [
-    "c++17"
-  ],
+  "standards": ["c++17"],
   "clangd": 22,
   "note": "Negative: a virtual function that another class overrides is not deleted."
 }

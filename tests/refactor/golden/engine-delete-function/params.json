@@ -2,9 +2,7 @@
   "refactoring": "engine.delete",
   "file": "util.h",
   "cursor": "unused_helper(int",
-  "standards": [
-    "c++17"
-  ],
+  "standards": ["c++17"],
   "clangd": 22,
   "note": "An unused function: the declaration in the header and the definition in the source are deleted with the comment above each, leaving one blank line."
 }

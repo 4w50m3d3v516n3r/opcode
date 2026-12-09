@@ -3,9 +3,7 @@
   "file": "main.cpp",
   "select": "counts[key]",
   "newName": "count",
-  "standards": [
-    "c++17"
-  ],
+  "standards": ["c++17"],
   "clangd": 22,
   "note": "An lvalue that is modified becomes a reference, so the change still reaches the object."
 }

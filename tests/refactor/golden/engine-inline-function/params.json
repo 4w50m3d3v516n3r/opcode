@@ -2,9 +2,7 @@
   "refactoring": "engine.inline",
   "file": "main.cpp",
   "cursor": "twice(3)",
-  "standards": [
-    "c++17"
-  ],
+  "standards": ["c++17"],
   "clangd": 22,
   "note": "A function whose body is one return statement: the call becomes the expression; the function goes."
 }

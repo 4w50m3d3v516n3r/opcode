@@ -4,9 +4,7 @@
   "cursor": "doubled()",
   "nth": 2,
   "expectError": "member functions",
-  "standards": [
-    "c++17"
-  ],
+  "standards": ["c++17"],
   "clangd": 22,
   "note": "Negative: member functions are not inlined yet."
 }

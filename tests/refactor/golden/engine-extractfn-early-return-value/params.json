@@ -3,9 +3,7 @@
   "file": "main.cpp",
   "newName": "invalid",
   "select": "if (x < 0)\n    return -1;",
-  "standards": [
-    "c++17"
-  ],
+  "standards": ["c++17"],
   "clangd": 22,
   "note": "A value returned from the middle: std::optional, and <optional> is included. No round trip: Inline function takes a single return statement or a void body, so it cannot take this function back.",
   "roundTrip": false

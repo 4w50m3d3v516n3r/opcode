@@ -3,9 +3,7 @@
   "file": "main.cpp",
   "cursor": "Vec<int>",
   "expectError": "alias template",
-  "standards": [
-    "c++17"
-  ],
+  "standards": ["c++17"],
   "clangd": 22,
   "note": "Negative: an alias template."
 }

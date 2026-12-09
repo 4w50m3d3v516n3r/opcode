@@ -3,9 +3,7 @@
   "file": "util.h",
   "newPath": "more.h",
   "cursor": "thrice(int",
-  "standards": [
-    "c++17"
-  ],
+  "standards": ["c++17"],
   "clangd": 22,
   "note": "A function to an existing header: its definition joins more.cpp; main.cpp includes more.h already."
 }

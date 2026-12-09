@@ -3,9 +3,7 @@
   "file": "shape.cpp",
   "newPath": "shape.h",
   "cursor": "print() const {",
-  "standards": [
-    "c++17"
-  ],
+  "standards": ["c++17"],
   "clangd": 22,
   "note": "A member moves into its class; <cstdio>, which the body needs, is added to the header."
 }

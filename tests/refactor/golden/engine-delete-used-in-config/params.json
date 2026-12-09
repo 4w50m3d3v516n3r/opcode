@@ -5,21 +5,15 @@
   "configs": [
     {
       "name": "debug",
-      "defines": [
-        "TRACE"
-      ]
+      "defines": ["TRACE"]
     },
     {
       "name": "release"
     }
   ],
-  "expectBlockers": [
-    "used"
-  ],
+  "expectBlockers": ["used"],
   "apply": false,
-  "standards": [
-    "c++17"
-  ],
+  "standards": ["c++17"],
   "clangd": 22,
   "note": "Negative: a use only the debug configuration compiles blocks."
 }

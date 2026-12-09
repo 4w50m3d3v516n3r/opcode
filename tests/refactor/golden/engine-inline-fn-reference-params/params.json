@@ -2,9 +2,7 @@
   "refactoring": "engine.inline",
   "file": "main.cpp",
   "cursor": "accumulate(const",
-  "standards": [
-    "c++17"
-  ],
+  "standards": ["c++17"],
   "clangd": 22,
   "note": "A void function whose reference parameters are bound to variables of their type: the variables replace the parameters (found by the extract-function round trip, where the engine crashed)."
 }

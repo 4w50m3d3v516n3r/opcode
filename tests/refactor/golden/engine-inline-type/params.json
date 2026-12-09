@@ -3,9 +3,7 @@
   "file": "main.cpp",
   "cursor": "half =",
   "expectError": "would change the type",
-  "standards": [
-    "c++17"
-  ],
+  "standards": ["c++17"],
   "clangd": 22,
   "note": "Negative: an initializer of another type would change the arithmetic where it is used."
 }

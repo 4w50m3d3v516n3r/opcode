@@ -2,9 +2,7 @@
   "refactoring": "engine.inline",
   "file": "main.cpp",
   "cursor": "sum =",
-  "standards": [
-    "c++17"
-  ],
+  "standards": ["c++17"],
   "clangd": 22,
   "note": "Every use; parentheses only where the precedence at the use needs them (a product, the right side of -, a unary minus); the declaration goes."
 }

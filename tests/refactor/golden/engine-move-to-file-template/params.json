@@ -3,9 +3,7 @@
   "file": "box.h",
   "newPath": "boxes.h",
   "cursor": "struct Box",
-  "standards": [
-    "c++17"
-  ],
+  "standards": ["c++17"],
   "clangd": 22,
   "note": "A class template with a member defined outside it: both move; box.h still uses it, so it includes boxes.h."
 }

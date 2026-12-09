@@ -2,13 +2,9 @@
   "refactoring": "engine.delete",
   "file": "main.cpp",
   "cursor": "spare",
-  "expectBlockers": [
-    "undeletable"
-  ],
+  "expectBlockers": ["undeletable"],
   "apply": false,
-  "standards": [
-    "c++17"
-  ],
+  "standards": ["c++17"],
   "clangd": 22,
   "note": "Negative: one of several names in one declaration is not deleted."
 }

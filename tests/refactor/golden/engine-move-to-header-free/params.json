@@ -3,9 +3,7 @@
   "file": "util.cpp",
   "newPath": "util.h",
   "cursor": "twice(int",
-  "standards": [
-    "c++17"
-  ],
+  "standards": ["c++17"],
   "clangd": 22,
   "note": "A free function moves into its header as inline; the source loses it."
 }

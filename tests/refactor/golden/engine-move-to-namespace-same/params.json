@@ -4,9 +4,7 @@
   "newName": "geo",
   "cursor": "area(int",
   "expectError": "already",
-  "standards": [
-    "c++17"
-  ],
+  "standards": ["c++17"],
   "clangd": 22,
   "note": "Negative: it is in geo already."
 }

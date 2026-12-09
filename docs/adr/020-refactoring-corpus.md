@@ -17,13 +17,13 @@ thought to write a case for.
 **The projects** (`tests/refactor/corpus/corpus.json`), each a GitHub release
 archive pinned by its SHA-256:
 
-| Project       | Language | Why                                                            |
-| ------------- | -------- | -------------------------------------------------------------- |
-| cJSON 1.7.18  | C        | Small, one translation unit, a fast first check               |
-| zlib 1.3.1    | C        | Macro-heavy, K&R-era style, `#ifdef` configurations           |
-| tinyxml2 10.0 | C++      | Small C++: classes, members, overloads                        |
-| pugixml 1.14  | C++      | Macros around C++ (`PUGI__FN`, `PUGI__NS_BEGIN`), templates   |
-| fmt 11.0.2    | C++      | Template-heavy, a large test suite (GoogleTest)               |
+| Project       | Language | Why                                                         |
+| ------------- | -------- | ----------------------------------------------------------- |
+| cJSON 1.7.18  | C        | Small, one translation unit, a fast first check             |
+| zlib 1.3.1    | C        | Macro-heavy, K&R-era style, `#ifdef` configurations         |
+| tinyxml2 10.0 | C++      | Small C++: classes, members, overloads                      |
+| pugixml 1.14  | C++      | Macros around C++ (`PUGI__FN`, `PUGI__NS_BEGIN`), templates |
+| fmt 11.0.2    | C++      | Template-heavy, a large test suite (GoogleTest)             |
 
 All five build with CMake and MSYS2's GCC on Windows (the toolchain the app
 ships with, ADR-009), have CTest suites, and are permissively licensed (MIT,

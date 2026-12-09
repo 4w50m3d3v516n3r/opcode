@@ -3,9 +3,7 @@
   "file": "fixed.h",
   "newPath": "fixed.cpp",
   "cursor": "return v_",
-  "standards": [
-    "c++17"
-  ],
+  "standards": ["c++17"],
   "clangd": 22,
   "note": "override stays in the class; the definition in the source has none."
 }

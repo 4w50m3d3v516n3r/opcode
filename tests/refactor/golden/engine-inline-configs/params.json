@@ -8,14 +8,10 @@
     },
     {
       "name": "verbose",
-      "defines": [
-        "VERBOSE"
-      ]
+      "defines": ["VERBOSE"]
     }
   ],
-  "standards": [
-    "c++17"
-  ],
+  "standards": ["c++17"],
   "clangd": 22,
   "note": "A use only one configuration compiles (VERBOSE) is inlined too; the declaration goes."
 }

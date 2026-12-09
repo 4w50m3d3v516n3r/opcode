@@ -3,9 +3,7 @@
   "file": "main.c",
   "cursor": "Point p",
   "expectError": "unnamed",
-  "standards": [
-    "c11"
-  ],
+  "standards": ["c11"],
   "clangd": 22,
   "note": "Negative: an unnamed struct has no other name."
 }

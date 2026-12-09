@@ -18,14 +18,14 @@ configuration after the edit; errors the edit adds are a `compile` blocker,
 names that would resolve elsewhere a `clash`.
 
 1. **Move to source / move to header** (`move/definition`, the function at
-   the cursor). *To source*: a function defined in a header gets its body in
+   the cursor). _To source_: a function defined in a header gets its body in
    the matching source (the same stem among the candidate files, else
    created next to the header); the header keeps a declaration. The
    definition is written with the name qualified by its classes and
    namespaces (`int Rect::area() const`), without default arguments,
    `static`, `virtual`, `override`, `final`, `explicit` and `inline`; a
    return type declared in the class is qualified. The source includes the
-   header (added when missing). *To header*: the opposite; a free function
+   header (added when missing). _To header_: the opposite; a free function
    becomes `inline`, a member function is defined in its class. Includes the
    body needs and the header does not have are copied from the source,
    respelled for the header's folder. Refused with the reason: templates
@@ -71,21 +71,21 @@ Move to Namespace…, Create Matching Header/Source (always the preview).
 
 What this first version does not do, so far:
 
-- *Move to source* also drops `static`, `virtual` and `explicit` by token and
+- _Move to source_ also drops `static`, `virtual` and `explicit` by token and
   qualifies a return type declared in any enclosing namespace or class;
-  *create matching header* skips member functions (they belong to their
+  _create matching header_ skips member functions (they belong to their
   class: Move to File), `inline`, `constexpr`, templates and functions some
   header declares already, and leaves out (with `notMoved`) those whose
   signature uses a type declared in the source. Comments above a function are
   not copied into a new header.
-- *Move to file* moves from a header only (a function that only a source
+- _Move to file_ moves from a header only (a function that only a source
   declares is not found); it analyses the first configuration (the check runs
   in all); its candidates are the files that mention the origin header's
   name, so a user that reaches the symbol only through another header gets no
   include of its own (it still compiles while that header includes the
   target). Every user gets the include, even one that reaches it through the
   origin header. Enums are never declared forward.
-- *Move to namespace* wraps each declaration in its own blocks: it does not
+- _Move to namespace_ wraps each declaration in its own blocks: it does not
   merge them into an adjacent block of the same namespace. Uses are
   qualified relative to the namespace they are in (a name hidden by a nearer
   namespace of the same name is caught by the compile check). Out-of-line

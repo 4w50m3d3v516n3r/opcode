@@ -3,9 +3,7 @@
   "file": "util.h",
   "newName": "util",
   "cursor": "twice(int",
-  "standards": [
-    "c++17"
-  ],
+  "standards": ["c++17"],
   "clangd": 22,
   "note": "From the global namespace: the declaration and the definition are wrapped in namespace util; the call is qualified."
 }

@@ -9,14 +9,10 @@
     },
     {
       "name": "wide",
-      "defines": [
-        "WIDE"
-      ]
+      "defines": ["WIDE"]
     }
   ],
-  "standards": [
-    "c++17"
-  ],
+  "standards": ["c++17"],
   "clangd": 22,
   "note": "Negative: the alias stands for different types in different configurations."
 }

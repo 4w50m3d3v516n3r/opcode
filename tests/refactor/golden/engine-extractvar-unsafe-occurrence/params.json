@@ -3,12 +3,8 @@
   "file": "main.cpp",
   "select": "next() * 2",
   "newName": "doubled",
-  "expectWarnings": [
-    "occurrences"
-  ],
-  "standards": [
-    "c++17"
-  ],
+  "expectWarnings": ["occurrences"],
+  "standards": ["c++17"],
   "clangd": 22,
   "note": "An occurrence with a call may have another value, so it is offered unchecked."
 }

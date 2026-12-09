@@ -2,13 +2,9 @@
   "refactoring": "engine.delete",
   "file": "main.cpp",
   "cursor": "legacy_init(",
-  "expectBlockers": [
-    "maybeUsed"
-  ],
+  "expectBlockers": ["maybeUsed"],
   "apply": false,
-  "standards": [
-    "c++17"
-  ],
+  "standards": ["c++17"],
   "clangd": 22,
   "note": "Negative: a name in an inactive #if branch may be a use, so it blocks."
 }

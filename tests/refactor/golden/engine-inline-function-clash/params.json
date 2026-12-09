@@ -2,13 +2,9 @@
   "refactoring": "engine.inline",
   "file": "main.cpp",
   "cursor": "capped(limit",
-  "expectBlockers": [
-    "clash"
-  ],
+  "expectBlockers": ["clash"],
   "apply": false,
-  "standards": [
-    "c++17"
-  ],
+  "standards": ["c++17"],
   "clangd": 22,
   "note": "Negative: the body's limit is the global; at the call a local limit hides it."
 }

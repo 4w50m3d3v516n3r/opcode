@@ -3,9 +3,7 @@
   "file": "main.cpp",
   "cursor": "n =",
   "expectError": "not in the next statement",
-  "standards": [
-    "c++17"
-  ],
+  "standards": ["c++17"],
   "clangd": 22,
   "note": "Negative: an initializer with side effects whose use is not in the next statement would run later."
 }

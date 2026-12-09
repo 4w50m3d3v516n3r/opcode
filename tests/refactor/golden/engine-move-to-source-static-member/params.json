@@ -3,9 +3,7 @@
   "file": "shape.h",
   "newPath": "shape.cpp",
   "cursor": "kind()",
-  "standards": [
-    "c++17"
-  ],
+  "standards": ["c++17"],
   "clangd": 22,
   "note": "A static member returning const char *: static stays in the class, const goes with the return type."
 }

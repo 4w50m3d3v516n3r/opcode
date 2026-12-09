@@ -3,9 +3,7 @@
   "file": "main.cpp",
   "cursor": "n =",
   "expectError": "used 2 times",
-  "standards": [
-    "c++17"
-  ],
+  "standards": ["c++17"],
   "clangd": 22,
   "note": "Negative: an initializer with side effects used twice would run twice."
 }

@@ -4,9 +4,7 @@
   "newPath": "more.h",
   "cursor": "twice(int",
   "expectError": "from a header",
-  "standards": [
-    "c++17"
-  ],
+  "standards": ["c++17"],
   "clangd": 22,
   "note": "Negative: Move to File moves from a header."
 }

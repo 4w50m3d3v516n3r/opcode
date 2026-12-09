@@ -4,9 +4,7 @@
   "newPath": "util.h",
   "cursor": "thrice(int",
   "expectError": "not declared in",
-  "standards": [
-    "c++17"
-  ],
+  "standards": ["c++17"],
   "clangd": 22,
   "note": "Negative: thrice is not declared in the header (Move to File declares it)."
 }

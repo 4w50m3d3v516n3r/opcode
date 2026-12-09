@@ -2,9 +2,7 @@
   "refactoring": "engine.delete",
   "file": "main.cpp",
   "cursor": "Unused {",
-  "standards": [
-    "c++17"
-  ],
+  "standards": ["c++17"],
   "clangd": 22,
   "note": "An unused class template: its whole text, from the template header to the semicolon, is deleted."
 }

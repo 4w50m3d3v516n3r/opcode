@@ -40,7 +40,7 @@ before C++11), lvalues references (refused in C, where a variable would be a
 copy), dependent expressions `auto &&` with a warning. The other
 occurrences in the block are separate edits, selected only when the value
 provably cannot differ: no side effects, and only locals that the function
-never writes. Side effects that are *sequenced* before the expression (a
+never writes. Side effects that are _sequenced_ before the expression (a
 comma's left side, an earlier declarator, an `if` init, C++17 assignment and
 shift order) are an `order` warning. Other arguments of the same call are
 not, because their order was never guaranteed.

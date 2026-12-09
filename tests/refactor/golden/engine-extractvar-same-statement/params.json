@@ -5,9 +5,7 @@
   "newName": "next",
   "expectError": "declared in the same statement",
   "apply": false,
-  "standards": [
-    "c++17"
-  ],
+  "standards": ["c++17"],
   "clangd": 22,
   "note": "Negative: the expression uses a name the same statement declares."
 }

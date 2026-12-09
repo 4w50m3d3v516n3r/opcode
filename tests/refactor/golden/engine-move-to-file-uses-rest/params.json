@@ -4,9 +4,7 @@
   "newPath": "rect.h",
   "cursor": "struct Rect",
   "expectError": "Point",
-  "standards": [
-    "c++17"
-  ],
+  "standards": ["c++17"],
   "clangd": 22,
   "note": "Negative: Rect uses Point, which stays in shapes.h."
 }
