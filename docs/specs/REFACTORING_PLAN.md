@@ -69,3 +69,59 @@ docs (ARCHITECTURE, user guide, CHANGELOG).
   versions (cases name the clangd version they were recorded with).
 - `workspace/applyEdit` answered with `applied: false` makes clangd report an
   error for the command; the UI treats that error as the expected outcome.
+
+## R1: Core refactorings I
+
+Goal (spec §10): the engine's own refactorings, starting with a rename that
+is complete across configurations, and the full safety and verification
+pipeline of spec §4.
+
+### Deliverables, in build order
+
+1. **Engine rename** (ADR-019): `rename/plan` in `opcode-refactord`: occurrences
+   from Clang's indexer in every candidate TU and configuration, the symbol as
+   the component over override, constructor/destructor and specialization
+   relations, overloads on request, macro arguments edited, macro bodies
+   offered unchecked, token-pasted names blocked, inactive branches offered
+   unchecked, comments and strings on request, then the clash check on the
+   planned text. Parallel TUs (cores / 2), progress, cancellation.
+2. **Orchestrator and UI for rename:** clangd references plus a word search
+   as the finder; the engine's plan in the preview; clangd's rename as the
+   fallback. **Inline rename:** F2 edits the name in place, every occurrence in
+   the file follows as you type, a counter shows other files; Enter applies
+   when the plan is Safe (otherwise the preview opens), Shift+Enter opens the
+   preview, Escape restores.
+3. **Verification after apply** (ADR-018): save the changed files, build the
+   current configuration through the build service, run `ctest` at the `test`
+   level (new build action), compare with the last result before the
+   refactoring; a new failure shows next to the diff with **Roll back**
+   (automatic in batch mode, R3). Git checkpoint offer (stash or WIP commit)
+   before large refactorings when the working tree is dirty.
+4. **File rename with `#include` fixup** (`includes/rename`): from the
+   Explorer (Rename on a C/C++ file) and from the Refactor menu.
+5. **Safe delete:** refuses with the list of uses; deletes declaration and
+   definition when there are none.
+6. **Extract variable / extract function (engine):** for selections clangd
+   rejects (expressions with side effects in conditions, several outputs via
+   reference parameters, `return` inside the selection), with the same checks.
+7. **Inline** function, variable and typedef/alias.
+8. **Move** function or class to another file or namespace; **move to
+   header / move to source**; **create matching header/source**, with include
+   fixup and forward declarations.
+9. **Corpus** (ADR-020): pinned open-source C and C++ projects with heavy
+   macro and template use; a CI job renames randomly chosen symbols, builds
+   and runs each project's tests. Every failure becomes a golden test.
+
+### Tests
+
+- Golden cases for every refactoring above, under
+  `tests/refactor/golden/<case>` with `"engine": true`.
+- Negative cases for each §4 check: macro body, token pasting, inactive
+  branch, name clash, shadowing, template dependent name, guarded files.
+- Round trips: rename A→B→A and extract→inline are byte-identical.
+- E2E: inline rename, verification failure with rollback, file rename.
+
+### Acceptance (spec)
+
+- Rename over the corpus passes build and tests.
+- All negative tests for macros, `#ifdef` and name clashes pass.
