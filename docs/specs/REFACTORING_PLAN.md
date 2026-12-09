@@ -105,7 +105,7 @@ pipeline of spec §4.
    rejects (expressions with side effects in conditions, several outputs via
    reference parameters, `return` inside the selection), with the same checks.
 7. **Inline** function, variable and typedef/alias (ADR-021; done for free functions, local variables, typedefs and aliases).
-8. **Move** function or class to another file or namespace; **move to
+8. **Move** (ADR-022) function or class to another file or namespace; **move to
    header / move to source**; **create matching header/source**, with include
    fixup and forward declarations.
 9. **Corpus** (ADR-020): pinned open-source C and C++ projects with heavy
