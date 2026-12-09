@@ -338,15 +338,59 @@ pub async fn refactor_rename(
     request: RenameRequest,
     buffers: Vec<Buffer>,
 ) -> Result<RefactorPlan, String> {
-    let mut warnings = configure(&mut session(&r), &state, &ws, &tc);
-    let Some(engine) = engine(&r, &tc, &state).cloned() else {
+    symbol_plan(&state, &ws, &tc, &r, request, buffers, false).await
+}
+
+/// Safe delete: delete the symbol at the cursor (every declaration and its
+/// definition) through the engine's `delete/plan`, which blocks while
+/// anything uses it. Fails with `no-engine` when the engine is not installed.
+#[tauri::command]
+#[allow(clippy::too_many_arguments)] // Tauri passes state as arguments.
+pub async fn refactor_delete(
+    state: State<'_, AppState>,
+    ws: State<'_, Workspace>,
+    tc: State<'_, Toolchains>,
+    r: State<'_, Refactor>,
+    file: PathBuf,
+    position: opcode_refactor::text::Position,
+    files: Vec<PathBuf>,
+    buffers: Vec<Buffer>,
+) -> Result<RefactorPlan, String> {
+    let request = RenameRequest {
+        file,
+        position,
+        new_name: String::new(),
+        files,
+        overloads: false,
+        comments: false,
+        strings: false,
+    };
+    symbol_plan(&state, &ws, &tc, &r, request, buffers, true).await
+}
+
+/// An engine plan over the symbol at the cursor: rename, or (with `delete`)
+/// safe delete. The candidate files are those that mention its name.
+async fn symbol_plan(
+    state: &AppState,
+    ws: &Workspace,
+    tc: &Toolchains,
+    r: &Refactor,
+    request: RenameRequest,
+    buffers: Vec<Buffer>,
+    delete: bool,
+) -> Result<RefactorPlan, String> {
+    let mut warnings = configure(&mut session(r), state, ws, tc);
+    let Some(engine) = engine(r, tc, state).cloned() else {
         return Err(NO_ENGINE.into());
     };
     let overlays: Vec<(PathBuf, String)> = buffers.into_iter().map(|b| (b.path, b.text)).collect();
     let map: BTreeMap<String, String> = overlays.iter().map(|(p, t)| (key(p), t.clone())).collect();
     let base = Buffers(&map);
-    let old = engine_rename::name_at(&base, &request.file, request.position)
-        .ok_or("Place the cursor on a name to rename it.")?;
+    let old = engine_rename::name_at(&base, &request.file, request.position).ok_or(if delete {
+        "Place the cursor on a name to delete it."
+    } else {
+        "Place the cursor on a name to rename it."
+    })?;
 
     let mut request = request;
     let root = ws.root();
@@ -369,23 +413,27 @@ pub async fn refactor_rename(
             ));
         }
     }
-    let (dbs, driver) = engine_context(&engine, ws.root().as_deref(), &tc, &state).await?;
+    let (dbs, driver) = engine_context(&engine, ws.root().as_deref(), tc, state).await?;
     let params = engine_rename::engine_params(&request, &base, &overlays, &dbs, driver.as_deref())?;
     let answer = engine
-        .request("rename/plan", params)
+        .request(if delete { "delete/plan" } else { "rename/plan" }, params)
         .await
         .map_err(engine_message)?;
     let answer: EngineRename = serde_json::from_value(answer).map_err(|e| e.to_string())?;
     let c = engine_rename::convert(&answer, &base)?;
     warnings.extend(c.warnings);
-    let mut s = session(&r);
+    let mut s = session(r);
     let plan = s.plan_workspace_edit(
         PlanRequest {
-            kind: "rename".into(),
-            title: format!(
-                "Rename '{}' to '{}'",
-                answer.symbol.name, answer.symbol.new_name
-            ),
+            kind: if delete { "delete" } else { "rename" }.into(),
+            title: if delete {
+                format!("Delete '{}'", answer.symbol.name)
+            } else {
+                format!(
+                    "Rename '{}' to '{}'",
+                    answer.symbol.name, answer.symbol.new_name
+                )
+            },
             source: Source::Engine,
             params: json!({
                 "oldName": answer.symbol.name,

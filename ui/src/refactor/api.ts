@@ -111,6 +111,9 @@ export const refactorApi = {
   check: (id: number, buffers: Buffer[]) => invoke<RefactorPlan>('refactor_check', { id, buffers }),
   /** Rename through the engine; rejects with 'no-engine' when it is not installed. */
   rename: (request: RenameRequest, buffers: Buffer[]) => invoke<RefactorPlan>('refactor_rename', { request, buffers }),
+  /** Safe delete of the symbol at `position`; rejects with 'no-engine'. */
+  delete: (file: string, position: { line: number; character: number }, files: string[], buffers: Buffer[]) =>
+    invoke<RefactorPlan>('refactor_delete', { file, position, files, buffers }),
   /** Rename or move a C/C++ file with its includes; rejects with 'no-engine'. */
   renameFile: (from: string, to: string, buffers: Buffer[]) =>
     invoke<RefactorPlan>('refactor_rename_file', { from, to, buffers }),

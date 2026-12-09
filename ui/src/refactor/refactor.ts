@@ -10,7 +10,16 @@ import { build, refreshInfo, runBuild } from '../build/build.ts';
 import { notify } from '../core/notifications.ts';
 import { settings } from '../core/settings.ts';
 import { startTask } from '../core/tasks.ts';
-import { allDocs, closeDocument, type Doc, getDoc, keyOf, saveDocument } from '../editor/documents.ts';
+import {
+  allDocs,
+  closeDocument,
+  type Doc,
+  getDoc,
+  isDirty,
+  keepClean,
+  keyOf,
+  saveDocument,
+} from '../editor/documents.ts';
 import { activeDoc } from '../editor/editorHost.ts';
 import type { LspClient, LspRange } from '../lsp/client.ts';
 import { captureEdits, lspDiagnosticsFor, lspFileUri, pathFromUri, serversFor } from '../lsp/manager.ts';
@@ -232,14 +241,23 @@ function replaceText(model: Monaco.editor.ITextModel, text: string): void {
   model.pushStackElement();
 }
 
+/** The text of open files a refactoring changed while they were clean, and
+ * their save point then: an undo that restores that text (with no save in
+ * between) leaves the file clean again. */
+const cleanTexts = new Map<string, { text: string; saved: number }>();
+
 function applyOutcome(applied: Applied, rememberForUndo: boolean): void {
   const versions = new Map<string, number>();
   const follow = (applied.outcome.moved ?? []).filter((m) => getDoc(m.from)).map((m) => m.to);
   for (const b of applied.outcome.buffers) {
     const doc = getDoc(b.path);
     if (!doc) continue;
+    const k = keyOf(b.path);
+    const clean = cleanTexts.get(k);
+    if (!isDirty(b.path)) cleanTexts.set(k, { text: doc.model.getValue(), saved: doc.savedVersion });
     replaceText(doc.model, b.text);
-    versions.set(keyOf(b.path), doc.model.getAlternativeVersionId());
+    if (clean && clean.text === b.text && clean.saved === doc.savedVersion) keepClean(doc, true);
+    versions.set(k, doc.model.getAlternativeVersionId());
   }
   for (const p of applied.outcome.removed) {
     if (getDoc(p)) {
@@ -635,6 +653,39 @@ export async function renameAt(
     edit,
   );
   return preview.plan;
+}
+
+/** The files clangd's index lists for the symbol at the position. */
+async function referencingFiles(doc: Doc, line: number, character: number): Promise<string[]> {
+  const client = lspClient(doc, 'referencesProvider');
+  if (!client) return [];
+  const refs = (await client
+    .request('textDocument/references', {
+      textDocument: { uri: lspFileUri(doc.path) },
+      position: { line, character },
+      context: { includeDeclaration: true },
+    })
+    .catch(() => null)) as { uri: string }[] | null;
+  return [...new Set((refs ?? []).map((r) => pathFromUri(r.uri)))];
+}
+
+/** Safe delete through the engine: the plan deletes every declaration of
+ * the symbol, or (when anything uses it) is blocked and lists the uses. It
+ * is always shown in the preview. */
+export async function deleteAt(doc: Doc, line: number, character: number, name: string): Promise<void> {
+  const task = startTask({ title: `Safe delete '${name}'`, message: 'Looking for uses…' });
+  try {
+    origin = activeDoc()?.path ?? origin;
+    const files = await referencingFiles(doc, line, character);
+    const plan = await refactorApi.delete(doc.path, { line, character }, files, buffersFor());
+    task.finish('done');
+    lastRename = null;
+    await showPlan(plan, false);
+  } catch (e) {
+    task.finish('failed', message(e));
+    if (message(e) === 'no-engine') throw new Error('Safe delete needs the refactoring engine (opcode-refactord).');
+    throw e;
+  }
 }
 
 /** Rename or move a C/C++ file and fix the includes of it (R1). A rename

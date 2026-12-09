@@ -183,6 +183,7 @@ export const MENUS: Menu[] = [
           cmd('&Refactor…', 'refactor.quickActions', { enabled: hasDoc }),
           cmd('Re&name Symbol…', 'refactor.renameInline', { enabled: hasDoc, key: 'f2' }),
           cmd('Rename or &Move File…', 'refactor.renameFile', { enabled: hasDoc }),
+          cmd('Safe &Delete', 'refactor.safeDelete', { enabled: hasDoc, key: 'alt+delete' }),
           SEP,
           cmd('&Undo Refactoring', 'refactor.undo'),
           cmd('R&edo Refactoring', 'refactor.redo'),

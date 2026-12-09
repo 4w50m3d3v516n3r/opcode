@@ -21,6 +21,7 @@ import {
   cancelPreview,
   canRename,
   codeActionsAt,
+  deleteAt,
   type LspCodeAction,
   PREVIEW_PANEL,
   renameAt,
@@ -76,6 +77,23 @@ async function rename(): Promise<void> {
   if (!newName || newName === word.word) return;
   try {
     await renameAt(h.doc, pos.lineNumber - 1, word.startColumn - 1, word.word, newName);
+  } catch (e) {
+    fail(e);
+  }
+}
+
+/** Safe delete of the symbol at the cursor: blocked while anything uses it. */
+async function safeDelete(): Promise<void> {
+  const h = here();
+  if (!h) return;
+  const pos = h.ed.getPosition();
+  const word = pos ? h.doc.model.getWordAtPosition(pos) : null;
+  if (!pos || !word || !IDENTIFIER.test(word.word)) {
+    notify({ message: 'Place the cursor on a name to delete it', severity: 'info', source: 'Refactoring' });
+    return;
+  }
+  try {
+    await deleteAt(h.doc, pos.lineNumber - 1, word.startColumn - 1, word.word);
   } catch (e) {
     fail(e);
   }
@@ -175,6 +193,7 @@ export const refactorCommands: UiCommand[] = [
   { id: 'refactor.rename', title: 'Rename Symbol…', category: 'Refactor', handler: rename },
   { id: 'refactor.renameInline', title: 'Rename Symbol in Place', category: 'Refactor', handler: inlineRename },
   { id: 'refactor.renameFile', title: 'Rename or Move File…', category: 'Refactor', handler: renameFile },
+  { id: 'refactor.safeDelete', title: 'Safe Delete', category: 'Refactor', handler: safeDelete },
   {
     id: 'refactor.undo',
     title: 'Undo Refactoring',
@@ -248,6 +267,7 @@ export async function initRefactorEditor(): Promise<void> {
   onEditorCreated((ed) => {
     ed.addCommand(m.KeyMod.CtrlCmd | m.KeyCode.KeyZ, () => void smartUndo(ed), 'editorTextFocus && !editorReadonly');
     ed.addCommand(m.KeyCode.F2, () => void run('refactor.renameInline'), 'editorTextFocus');
+    ed.addCommand(m.KeyMod.Alt | m.KeyCode.Delete, () => void run('refactor.safeDelete'), 'editorTextFocus');
     ed.addAction({
       id: 'opcode.refactor.menu',
       label: 'Refactor…',

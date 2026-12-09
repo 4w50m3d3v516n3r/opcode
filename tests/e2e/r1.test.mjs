@@ -37,11 +37,15 @@ struct Rect {
 
 int area(const Rect &r);
 int scale(int v);
+
+// Not used anywhere.
+int cube(int v);
 `,
   'src/shape.cpp': `#include "shape.h"
 
 int area(const Rect &r) { return r.w * r.h; }
 int scale(int v) { return v * 10; }
+int cube(int v) { return v * v * v; }
 `,
 };
 
@@ -125,6 +129,14 @@ describe('R1 engine rename', { skip: (!CLANGD || !existsSync(ENGINE)) && 'clangd
     await d.typeKeys(newName);
     if (submit.length) await keys(d, ...submit);
   }
+
+  const disk = (rel) => (existsSync(join(ws, rel)) ? readFileSync(join(ws, rel), 'utf8') : null);
+  /** The text of a file as the editor shows it (open files keep changes unsaved). */
+  const shown = async (rel) => {
+    await d.run('file.open', { path: join(ws, rel) });
+    await waitUntil(async () => (await editorText(d)).length > 0, { message: `${rel} did not render` });
+    return editorText(d);
+  };
 
   const previewState = () =>
     d.execute(() => ({
@@ -225,18 +237,59 @@ describe('R1 engine rename', { skip: (!CLANGD || !existsSync(ENGINE)) && 'clangd
     await d.run('refactor.cancelPreview');
     assert.equal(readFileSync(join(ws, 'src/shape.cpp'), 'utf8'), FILES['src/shape.cpp']);
   });
+  it('Safe Delete of a used function is blocked and lists the uses', async () => {
+    await open('src/main.cpp', 'scale(5)');
+    await d.fire('refactor.safeDelete');
+    await d.waitFor('.rf-preview .rf-name', { timeout: 60000 });
+    const s = await previewState();
+    assert.match(s.title, /Delete 'scale'/);
+    assert.ok(
+      s.notes.some((n) => n.startsWith('used:') && n.includes('main.cpp')),
+      JSON.stringify(s.notes),
+    );
+    assert.equal(s.options, false, 'no rename options');
+    assert.equal(await d.execute(() => !!document.querySelector('[data-action="apply"]:not([disabled])')), false);
+    await d.run('refactor.cancelPreview');
+  });
+
+  /** A tab of shape.h or shape.cpp shows unsaved changes. */
+  const dirtyShape = () =>
+    d.execute(() =>
+      [...document.querySelectorAll('.dock-tab.dirty')].some((e) => /shape\.(h|cpp)/.test(e.textContent ?? '')),
+    );
+
+  it('Alt+Delete deletes an unused function: declaration, definition and comment; undo restores', async () => {
+    await open('src/shape.h', 'cube(');
+    await keys(d, `${Keys.Alt}+${Keys.Delete}`);
+    await d.waitFor('.rf-preview .rf-name', { timeout: 60000 });
+    const s = await previewState();
+    assert.match(s.title, /Delete 'cube'/);
+    assert.deepEqual(s.files.map((f) => f.split(/[\\/]/).pop()).sort(), ['shape.cpp', 'shape.h'], JSON.stringify(s));
+    await (await d.waitFor('[data-action="apply"]:not([disabled])', { timeout: 30000 })).click();
+    await waitUntil(async () => !(await shown('src/shape.h')).includes('cube'), {
+      message: 'the declaration was not deleted',
+    });
+    assert.ok(!(await editorText(d)).includes('Not used anywhere'), 'the comment above goes too');
+    await waitUntil(async () => !(await shown('src/shape.cpp')).includes('cube'), {
+      message: 'the definition was not deleted',
+    });
+    assert.ok(await dirtyShape(), 'the changed open files are unsaved');
+    await d.run('refactor.undo');
+    await waitUntil(async () => (await shown('src/shape.cpp')).includes('int cube(int v)'), {
+      message: 'undo did not restore the definition',
+    });
+    await waitUntil(async () => (await shown('src/shape.h')).includes('// Not used anywhere.'), {
+      message: 'undo did not restore the declaration',
+    });
+    // Undo restored the saved text: the files are clean again.
+    await waitUntil(async () => !(await dirtyShape()), { message: 'the restored files are still dirty' });
+  });
+
   const inputBox = async (text) => {
     const input = await d.waitFor('.palette-input', { timeout: 30000 });
     await input.click();
     await keys(d, `${CTRL}+a`);
     await d.typeKeys(`${text}${Keys.Enter}`);
-  };
-  const disk = (rel) => (existsSync(join(ws, rel)) ? readFileSync(join(ws, rel), 'utf8') : null);
-  /** The text of a file as the editor shows it (open files keep changes unsaved). */
-  const shown = async (rel) => {
-    await d.run('file.open', { path: join(ws, rel) });
-    await waitUntil(async () => (await editorText(d)).length > 0, { message: `${rel} did not render` });
-    return editorText(d);
   };
 
   it('File > Rename on a header fixes the includes through the preview; the editor follows; undo restores', async () => {

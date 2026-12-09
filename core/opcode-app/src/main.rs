@@ -302,6 +302,7 @@ fn main() {
             refactor::refactor_select,
             refactor::refactor_check,
             refactor::refactor_rename,
+            refactor::refactor_delete,
             refactor::refactor_rename_file,
             refactor::refactor_git_uncommitted,
             refactor::refactor_git_checkpoint,
