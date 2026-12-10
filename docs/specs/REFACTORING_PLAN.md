@@ -130,8 +130,10 @@ pipeline of spec §4.
 ## R2: Core refactorings II
 
 Goal (spec §10): the refactorings that change signatures and class
-structure, the constants and C-specific refactorings, and the performance
-budgets of spec §6 measured on a large project.
+structure, and the constants and C-specific refactorings. (The performance
+benchmark, a project of about 1,000 files, was dropped from R2 on
+2026-12-10 by decision of the project owner: such a project is not
+realistic to pin and build here. Spec §6's budgets stay unmeasured.)
 
 ### Deliverables, in build order
 
@@ -167,11 +169,7 @@ budgets of spec §6 measured on a large project.
    on pointer parameters never written through; file-scope functions and
    variables not used elsewhere → `static`; struct and its functions →
    opaque handle.
-8. **Performance** (ADR-026): a benchmark project of about 1,000 files and
-   300k lines, pinned like the corpus; benchmarks for every budget of spec
-   §6 (Refactor menu, rename preview, inline rename, change signature with
-   200 call sites, memory) in CI with regressions tracked.
-9. **Corpus:** extract function and change signature (a parameter added
+8. **Corpus:** extract function and change signature (a parameter added
    with a default) join the random renames.
 
 ### Tests
@@ -188,7 +186,7 @@ budgets of spec §6 measured on a large project.
 
 - Change signature on a virtual function with 3 overrides and 50+ call
   sites passes build and tests.
-- The performance budgets are met.
+- ~~The performance budgets are met.~~ Dropped with the benchmark.
 
 ### Risks
 
@@ -196,7 +194,7 @@ budgets of spec §6 measured on a large project.
   build. The parse check of every affected unit in every configuration
   catches it before applying, but files outside the candidates (found by
   the function's name) are not parsed.
-- The benchmark project must build with MSYS2's GCC on Windows; most large
-  C++ projects need some patching or many dependencies.
+- Without a benchmark, a slow path in the engine (a large project, many
+  configurations) is found by users, not by CI.
 - The class refactorings move code between files: the include and forward
   declaration logic of the moves (ADR-022) is reused and carries its limits.
