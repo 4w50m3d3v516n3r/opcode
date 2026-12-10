@@ -44,9 +44,18 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
+      # The tests use the Pester that ships with Windows PowerShell 5.1 (3.x,
+      # also fine under 4.x): Pester 5, which the runner image loads first,
+      # runs them in two phases and has no `Should Be`.
       - name: Pester
         shell: powershell
-        run: Invoke-Pester scripts\setup -EnableExit
+        run: |
+          if (-not (Get-Module -ListAvailable Pester | Where-Object { $_.Version.Major -lt 5 })) {
+            Install-Module Pester -RequiredVersion 4.10.1 -Force -SkipPublisherCheck -Scope CurrentUser
+          }
+          Import-Module Pester -MaximumVersion 4.99.99 -Force
+          "Pester $((Get-Module Pester).Version)"
+          Invoke-Pester scripts\setup -EnableExit
 
   rust-licenses:
     name: Rust licenses & advisories
