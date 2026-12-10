@@ -300,9 +300,10 @@ checked:
 - **Pull Members Up…** moves members to a base class, **Push Members
   Down…** to every class that derives from this one; a virtual function
   pushed down stays declared in the base.
-  A moved function that uses a member left behind, a constructor that
-  initializes a moved field, and a use through the base of a member pushed
-  down are listed and block the change.
+
+In each, a moved function that uses a member left behind, a constructor
+that initializes a moved field, and a use through the base of a member
+pushed down are listed and block the change.
 
 In the Change Signature dialog, Tab moves between fields, Alt+Up and
 Alt+Down move the current parameter, Alt+A adds one, Alt+R removes it,
