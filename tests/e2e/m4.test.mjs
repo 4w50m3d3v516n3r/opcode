@@ -168,7 +168,14 @@ describe('M4 debugging', { skip: !HAVE && 'no MSYS2 UCRT64 toolchain with GDB' }
 
   it('steps by source line from C++ into NASM; the call stack is correct inside it', async () => {
     await step(d, 'debug.stepInto');
-    assert.deepEqual((await frames(d)).slice(0, 2), ['map_sum_nasm', 'main']);
+    const top = (await frames(d)).slice(0, 2);
+    if (top[0] !== 'map_sum_nasm') {
+      // What GDB skips and where it stopped (the paths the compiler recorded).
+      const gdb = async (c) =>
+        (await ipc(d, 'debug_request', { command: 'evaluate', args: { expression: c, context: 'repl' } })).result;
+      assert.fail(`stopped in ${top.join(' <- ')}\n${await gdb('info skip')}\n${await gdb('info source')}`);
+    }
+    assert.deepEqual(top, ['map_sum_nasm', 'main']);
     const loc = await text(d, '[data-frame="map_sum_nasm"] .dbg-frame-loc');
     assert.match(loc, /^sum\.asm:\d+$/);
     await waitUntil(

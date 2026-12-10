@@ -111,7 +111,8 @@ describe('M2 toolchains & setup', { skip: !HAVE_MSYS2 && 'no MSYS2 at C:\\msys64
     await d.waitFor('.xterm-rows', { timeout: 15000 });
     await waitUntil(
       async () =>
-        /\$\s*$/.test((await d.execute(() => document.querySelector('.xterm-rows')?.textContent ?? '')).trimEnd()),
+        // `#` for an administrator (as on CI runners), `$` otherwise.
+        /[$#]\s*$/.test((await d.execute(() => document.querySelector('.xterm-rows')?.textContent ?? '')).trimEnd()),
       {
         timeout: 30000,
         message: 'bash prompt did not appear',

@@ -1,6 +1,7 @@
 ﻿// Minimal W3C WebDriver client over fetch. Only what the E2E suite needs, with no
 // dependencies (WebdriverIO pins newer Node releases than we require).
 const ELEMENT = 'element-6066-11e4-a23f-4a2c5ff0d4a5';
+const SCRIPT_TIMEOUT = 120_000;
 // W3C key, with the legacy JSON-wire key as fallback.
 const elementId = (ref) => ref[ELEMENT] ?? ref.ELEMENT ?? Object.values(ref)[0];
 export const Keys = { Enter: '\uE007', Escape: '\uE00C', ArrowDown: '\uE015', Alt: '\uE00A', Delete: '\uE017' };
@@ -13,7 +14,11 @@ export class WebDriver {
 
   static async connect(base, capabilities) {
     const res = await call(base, 'POST', '/session', { capabilities: { alwaysMatch: capabilities } });
-    return new WebDriver(base, res.sessionId);
+    const driver = new WebDriver(base, res.sessionId);
+    // In-page calls may wait on long IPC (a first configure and build, a
+    // toolchain validation): 2 minutes instead of WebDriver's 30 s.
+    await driver.cmd('POST', '/timeouts', { script: SCRIPT_TIMEOUT });
+    return driver;
   }
 
   cmd(method, path, body) {
@@ -145,7 +150,13 @@ async function call(base, method, path, body) {
     body: body === undefined ? undefined : JSON.stringify(body),
     // Never let one stuck request hang the whole suite.
     // Sessions, async scripts and long typing actions legitimately take longer.
-    signal: AbortSignal.timeout(path === '/session' || /\/(execute\/async|actions)$/.test(path) ? 60000 : 15000),
+    signal: AbortSignal.timeout(
+      /\/execute\/async$/.test(path)
+        ? SCRIPT_TIMEOUT + 10_000
+        : path === '/session' || /\/actions$/.test(path)
+          ? 60000
+          : 15000,
+    ),
   });
   const json = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(`${method} ${path}: ${json.value?.error ?? res.status} ${json.value?.message ?? ''}`);
