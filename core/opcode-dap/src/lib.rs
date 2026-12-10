@@ -19,6 +19,8 @@ use tokio::sync::{Mutex, mpsc, oneshot};
 pub mod parse;
 
 const HELPER: &str = include_str!("opcode_gdb.py");
+/// Just My Code: functions of the C++ runtime, skipped by name (a GDB regex).
+const STD_FUNCTIONS: &str = "^(std|__gnu_cxx|__cxxabiv1)::";
 const MARK: &str = "@@OPCODE@@";
 const HISTORY: usize = 64;
 pub const REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
@@ -399,7 +401,11 @@ impl Session {
                     }
                     self.repl(&format!("skip -gfi \"{g}\"")).await?;
                 }
-                Ok(json!({ "skipped": globs }))
+                // The standard library by name too: the folder rules depend on
+                // the paths a compiler records for its headers, which differ
+                // between GCC builds (CI's GCC 16.2 stepped into stl_vector.h).
+                self.repl(&format!("skip -rfu {STD_FUNCTIONS}")).await?;
+                Ok(json!({ "skipped": globs, "functions": STD_FUNCTIONS }))
             }
             "opcode/repl" => {
                 let cmd = arg_str("command").ok_or("missing command")?;
