@@ -146,9 +146,30 @@ jobs:
       - name: Build release binary
         run: npm run build:nobundle
       - name: Install tauri-driver
-        run: cargo install tauri-driver --locked
+        run: cargo install tauri-driver --version 2.1.0 --locked
+      # Before WebDriver: the release app starts and stays up on the runner.
+      - name: Smoke test (the app starts)
+        shell: pwsh
+        run: |
+          $env:OPCODE_HOME = Join-Path $env:RUNNER_TEMP 'opcode-smoke'
+          New-Item -ItemType Directory -Force $env:OPCODE_HOME | Out-Null
+          $p = Start-Process target\release\opcode.exe -PassThru `
+            -RedirectStandardOutput smoke-out.txt -RedirectStandardError smoke-err.txt
+          Start-Sleep -Seconds 20
+          $up = -not $p.HasExited
+          if ($up) { Stop-Process -Id $p.Id -Force; "opcode.exe is running after 20 s" }
+          else { "opcode.exe exited with $($p.ExitCode)" }
+          Get-Content smoke-out.txt, smoke-err.txt -ErrorAction SilentlyContinue
+          if (-not $up) { exit 1 }
       - name: E2E (tauri-driver + msedgedriver)
+        env:
+          OPCODE_E2E_LOGS: ${{ runner.temp }}/e2e-logs
         run: npm run test:e2e
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: e2e-logs
+          path: ${{ runner.temp }}/e2e-logs
       - name: Startup benchmark (budget 800 ms)
         run: ./scripts/Measure-Startup.ps1 -Runs 10 -BudgetMs 800 -ReportPath startup.json
         shell: pwsh

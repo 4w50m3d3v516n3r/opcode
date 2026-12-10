@@ -2,7 +2,7 @@
 // WebDriver session. Requires: target/release/opcode.exe (npm run build:nobundle),
 // tauri-driver (cargo install tauri-driver), msedgedriver (Get-EdgeDriver.ps1).
 import { spawn } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, openSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -45,7 +45,15 @@ export async function launch(prepare, { args = [], home: fixedHome } = {}) {
   prepare?.(home);
   args = typeof args === 'function' ? args(home) : args;
   const env = { ...process.env, OPCODE_HOME: home, OPCODE_BUNDLED_PLUGINS: join(repo, 'plugins') };
-  const driverProc = spawn(TAURI_DRIVER, ['--port', String(PORT), '--native-driver', DRIVER], { env, stdio: 'ignore' });
+  // OPCODE_E2E_LOGS (CI): tauri-driver's and msedgedriver's output, one file per launch.
+  const logs = process.env.OPCODE_E2E_LOGS;
+  let stdio = 'ignore';
+  if (logs) {
+    mkdirSync(logs, { recursive: true });
+    const fd = openSync(join(logs, `tauri-driver-${Date.now()}.log`), 'a');
+    stdio = ['ignore', fd, fd];
+  }
+  const driverProc = spawn(TAURI_DRIVER, ['--port', String(PORT), '--native-driver', DRIVER], { env, stdio });
   const base = `http://127.0.0.1:${PORT}`;
   let driver;
   const close = async () => {
