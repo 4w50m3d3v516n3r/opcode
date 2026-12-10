@@ -1,3 +1,7 @@
+# Text is LF everywhere, also on checkout on Windows (CI runners set
+# core.autocrlf): Biome formats with LF and flags CRLF files.
+* text=auto eol=lf
+
 # Assembly registry packages are installed by SHA-256: keep their bytes exactly
 # as committed (no line-ending conversion on checkout).
 registry/packages/** -text
