@@ -63,8 +63,20 @@ if (Test-Msys2Root $Root) {
             if (-not $installed) { Write-SetupEvent log @{ step = $step; message = "winget did not install MSYS2 (exit $code); falling back to the GitHub release" } }
         }
     }
+    $releases = $null
     if (-not $installed) {
-        $releases = Invoke-RestMethod -UseBasicParsing -Headers @{ 'User-Agent' = 'opcode-setup' } 'https://api.github.com/repos/msys2/msys2-installer/releases?per_page=15'
+        try {
+            $releases = Invoke-RestMethod -UseBasicParsing -Headers @{ 'User-Agent' = 'opcode-setup' } 'https://api.github.com/repos/msys2/msys2-installer/releases?per_page=15'
+        } catch {
+            if (-not (Test-DryRun)) { throw }
+            # A dry run only says what would happen: a refused lookup (GitHub
+            # limits unauthenticated requests per address, as on CI runners)
+            # is reported, not an error.
+            Write-SetupEvent log @{ step = $step; message = "[dry run] the MSYS2 release list could not be read ($($_.Exception.Message)); a real run downloads the newest release to $Root" }
+            $installed = $true
+        }
+    }
+    if (-not $installed) {
         $rel = Select-Msys2Release -Releases $releases
         if (-not $rel) { throw 'no dated MSYS2 release with a SHA-256 digest found on GitHub' }
         $dl = if ($env:OPCODE_HOME) { Join-Path $env:OPCODE_HOME 'downloads' } else { Join-Path $env:LOCALAPPDATA 'Opcode\downloads' }
