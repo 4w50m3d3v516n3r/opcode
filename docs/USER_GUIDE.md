@@ -289,6 +289,7 @@ callers need no change.
 The rest of **Class Members** changes a class's shape; each opens a
 dialog that lists the members it can move, with the one at the cursor
 checked:
+
 - **Extract Interface…** declares the chosen public member functions pure
   virtual in a new class; the class derives from it and its members get
   `override`.
@@ -299,9 +300,9 @@ checked:
 - **Pull Members Up…** moves members to a base class, **Push Members
   Down…** to every class that derives from this one; a virtual function
   pushed down stays declared in the base.
-A moved function that uses a member left behind, a constructor that
-initializes a moved field, and a use through the base of a member pushed
-down are listed and block the change.
+  A moved function that uses a member left behind, a constructor that
+  initializes a moved field, and a use through the base of a member pushed
+  down are listed and block the change.
 
 In the Change Signature dialog, Tab moves between fields, Alt+Up and
 Alt+Down move the current parameter, Alt+A adds one, Alt+R removes it,

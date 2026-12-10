@@ -134,6 +134,7 @@ and signature, its bases) and `class/plan` with a `mode`
 (`extractInterface`, `extractSuperclass`, `extractClass`, `pullUp`,
 `pushDown`) and the members as indices into describe's list. Differences
 from the design above:
+
 - Extract superclass and pull up make a moved private member protected:
   the code that stays in the derived class could not reach it otherwise.
   Moved members are grouped under access labels at the new place.

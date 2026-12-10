@@ -110,7 +110,7 @@ recheck. Continuation lines join into one; a comment after the
 
 **Linkage and opaque handles, as built:** `linkage.cpp`. A name another
 candidate declares or uses stays external with a `usedElsewhere`
-*warning*, not a blocker: the command offers every definition of the file
+_warning_, not a blocker: the command offers every definition of the file
 at once, and the rest can still become `static`. An info note says that
 only files naming the symbols were searched. The app asks
 `linkage/describe` for the names first and then searches the project for
