@@ -72,3 +72,23 @@ found it is repeated with its seed to confirm.
   releases of well-known projects, checked by hash, built and run in the
   CI's throwaway machines and, locally, only when `OPCODE_CORPUS=1` asks for
   it.
+
+## R2: extract function and change signature
+
+Each attempt now picks a kind (`OPCODE_CORPUS_KINDS`, default
+`rename,extract,signature`; `OPCODE_CORPUS_RENAMES` counts all kinds):
+
+- **extract**: one to three lines in a row at one indent, each a whole
+  statement ending in `;` (no `return`, `break`, declarations of types,
+  comments or unbalanced brackets) become `corpus_fn<k>` through
+  `extract/function`; the engine refuses what it cannot extract (for now,
+  code that uses `this`), which counts as skipped.
+- **signature**: an identifier followed by `(` is described with
+  `signature/describe`; unless variadic, an `int corpus_p<k>` is added at
+  the end, defaulted to `0` in C++ and passed as a literal `0` at every
+  call in C, through `signature/plan` over the files that mention it.
+
+A failure record names the kind and what was done. First runs (seed
+20431): cJSON 5 extracts and 3 signatures, tinyxml2 3 extracts and 5
+signatures (one of a virtual function), all building and passing their
+tests.

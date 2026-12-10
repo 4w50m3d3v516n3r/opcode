@@ -170,7 +170,8 @@ realistic to pin and build here. Spec §6's budgets stay unmeasured.)
    variables not used elsewhere → `static`; struct and its functions →
    opaque handle (done: 14 golden cases, an engine test, 2 E2E tests).
 8. **Corpus:** extract function and change signature (a parameter added
-   with a default) join the random renames.
+   with a default) join the random renames (done: cJSON and tinyxml2, 16
+   refactorings, no failures).
 
 ### Tests
 
