@@ -203,19 +203,30 @@ public:
         self.out_.sites.push_back(std::move(s));
       }
       std::string typeOf(const clang::Expr *e) { return e->getType().getUnqualifiedType().getAsString(policy); }
+      /// Only the main file's literals, outside any macro, are looked at.
+      bool mine(clang::SourceLocation l) {
+        const clang::SourceManager &sm = ctx.getSourceManager();
+        return top && l.isValid() && !l.isMacroID() && sm.getFileID(l) == sm.getMainFileID();
+      }
       bool VisitIntegerLiteral(clang::IntegerLiteral *l) {
+        if (!mine(l->getLocation()))
+          return true;
         bool u = l->getType()->isUnsignedIntegerType();
         site(l, l->getLocation(), l->getLocation(), "i|" + typeOf(l) + "|" + llvm::toString(l->getValue(), 10, !u),
              typeOf(l), false, true);
         return true;
       }
       bool VisitFloatingLiteral(clang::FloatingLiteral *l) {
+        if (!mine(l->getLocation()))
+          return true;
         site(l, l->getLocation(), l->getLocation(),
              "f|" + typeOf(l) + "|" + llvm::toString(l->getValue().bitcastToAPInt(), 16, false), typeOf(l), false,
              false);
         return true;
       }
       bool VisitCharacterLiteral(clang::CharacterLiteral *l) {
+        if (!mine(l->getLocation()))
+          return true;
         site(l, l->getLocation(), l->getLocation(),
              "c|" + typeOf(l) + "|" + std::to_string(static_cast<int>(l->getKind())) + "|" +
                  std::to_string(l->getValue()),
@@ -223,6 +234,10 @@ public:
         return true;
       }
       bool VisitStringLiteral(clang::StringLiteral *l) {
+        // Unevaluated strings (static_assert messages, asm, attributes) have
+        // no type.
+        if (!mine(l->getBeginLoc()) || l->isUnevaluated() || l->getType().isNull())
+          return true;
         const auto *at = ctx.getAsArrayType(l->getType());
         if (!at)
           return true;
@@ -565,18 +580,35 @@ void MacroUses::HandleTranslationUnit(clang::ASTContext &ctx) {
     clang::ASTContext &ctx;
     std::map<unsigned, const clang::Expr *> &whole;
     std::set<unsigned> wanted;
-    bool VisitExpr(clang::Expr *e) {
+    std::set<unsigned> edges(clang::SourceLocation l, bool start) {
       const clang::SourceManager &sm = ctx.getSourceManager();
-      clang::SourceLocation b = e->getBeginLoc(), en = e->getEndLoc(), mb, me;
+      std::set<unsigned> out;
+      for (int guard = 0; guard < 64 && l.isMacroID(); ++guard) {
+        if (!sm.isMacroArgExpansion(l)) {
+          // An edge of the expansion `l` is in: named by where it starts.
+          clang::SourceLocation m;
+          bool at = start ? clang::Lexer::isAtStartOfMacroExpansion(l, sm, ctx.getLangOpts(), &m)
+                          : clang::Lexer::isAtEndOfMacroExpansion(l, sm, ctx.getLangOpts(), &m);
+          if (at)
+            out.insert(sm.getImmediateExpansionRange(l).getBegin().getRawEncoding());
+        }
+        l = sm.isMacroArgExpansion(l) ? sm.getImmediateSpellingLoc(l)
+                                      : (start ? sm.getImmediateExpansionRange(l).getBegin()
+                                               : sm.getImmediateExpansionRange(l).getEnd());
+      }
+      return out;
+    }
+    bool VisitExpr(clang::Expr *e) {
+      clang::SourceLocation b = e->getBeginLoc(), en = e->getEndLoc();
       if (!b.isMacroID() || !en.isMacroID())
         return true;
-      if (!clang::Lexer::isAtStartOfMacroExpansion(b, sm, ctx.getLangOpts(), &mb) ||
-          !clang::Lexer::isAtEndOfMacroExpansion(en, sm, ctx.getLangOpts(), &me))
-        return true;
-      // The macro whose expansion it is: where its name was written.
-      unsigned raw = mb.getRawEncoding();
-      if (wanted.count(raw) && !whole.count(raw))
-        whole[raw] = e;
+      // The expansions (where their names were written) the expression
+      // starts and ends, at any level: an expansion inside another macro's
+      // argument reaches the AST through that argument.
+      std::set<unsigned> starts = edges(b, true), ends = edges(en, false);
+      for (unsigned raw : starts)
+        if (ends.count(raw) && wanted.count(raw) && !whole.count(raw))
+          whole[raw] = e;
       return true;
     }
   } v{{}, ctx, whole, {}};
