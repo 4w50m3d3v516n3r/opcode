@@ -143,6 +143,21 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
       - run: npm ci
+      # The suites use the MSYS2 at C:\msys64 (the "existing install" case).
+      # The runner image's copy is old and was not complete enough (GCC not
+      # detected, a slow first bash login, different GDB stepping); update it
+      # in place and install the UCRT64 toolchain the suites need.
+      - uses: msys2/setup-msys2@v2
+        with:
+          release: false
+          msystem: UCRT64
+          update: true
+          install: >-
+            mingw-w64-ucrt-x86_64-gcc
+            mingw-w64-ucrt-x86_64-gdb
+            mingw-w64-ucrt-x86_64-cmake
+            mingw-w64-ucrt-x86_64-ninja
+            mingw-w64-ucrt-x86_64-nasm
       - name: Build release binary
         run: npm run build:nobundle
       - name: Install tauri-driver
