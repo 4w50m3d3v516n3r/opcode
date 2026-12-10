@@ -285,6 +285,12 @@ gefunden:
   ob nur dieses Literal, jedes gleiche in der Funktion oder jedes gleiche
   in der Datei ersetzt wird. Ein String wird ein Array, `sizeof` bleibt
   gleich. Ein Name, den die Datei schon kennt, wird abgelehnt.
+- **Macros and C Linkage > Macro to Constant… / Macro to Function**: ein
+  Objekt-Makro wird eine Konstante (`enum`, `static const` oder
+  `constexpr`), ein Funktions-Makro eine `inline`-Funktion (in C `static
+  inline`) mit den Typen der Argumente aller Aufrufe. Ein Makro in `#if`
+  oder `#ifdef`, eines, das ein Argument zuweist, `#`/`##` nutzt oder mit
+  verschiedenen Typen aufgerufen wird, wird aufgelistet statt geändert.
 - **Macros and C Linkage > Add Const to Pointer Parameters**: jeder
   Zeigerparameter `T *`, über den die Funktion nie schreibt (und den sie
   nicht an etwas weitergibt, das es könnte), wird `const T *`, in jeder

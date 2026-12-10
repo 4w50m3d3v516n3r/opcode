@@ -186,6 +186,15 @@ export const refactorApi = {
     signature: SignatureSpec | ParameterObjectSpec | ConvertSpec,
     buffers: Buffer[],
   ) => invoke<RefactorPlan>('refactor_change_signature', { file, position, name, signature, buffers }),
+  /** Convert the macro `name` to a constant of `form` or a function (ADR-025). */
+  convertMacro: (
+    file: string,
+    position: LspPosition,
+    name: string,
+    to: 'constant' | 'function',
+    form: string | null,
+    buffers: Buffer[],
+  ) => invoke<RefactorPlan>('refactor_convert_macro', { file, position, name, to, form, buffers }),
   /** Replace the literal at `position` with a named constant (ADR-025). */
   introduceConstant: (file: string, position: LspPosition, spec: ConstantSpec, buffers: Buffer[]) =>
     invoke<RefactorPlan>('refactor_introduce_constant', { file, position, ...spec, buffers }),

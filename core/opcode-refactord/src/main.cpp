@@ -125,7 +125,7 @@ private:
       return ch_.reply(r.id, json::Object{
                                  {"name", "opcode-refactord"},
                                  {"llvmVersion", OPCODE_LLVM_VERSION},
-                                 {"capabilities", json::Object{{"check", true}, {"rename", true}, {"includes", true}, {"delete", true}, {"extractVariable", true}, {"extractFunction", true}, {"inline", true}, {"moveDefinition", true}, {"createMatching", true}, {"moveToFile", true}, {"moveToNamespace", true}, {"changeSignature", true}, {"encapsulateField", true}, {"classes", true}, {"constants", true}}},
+                                 {"capabilities", json::Object{{"check", true}, {"rename", true}, {"includes", true}, {"delete", true}, {"extractVariable", true}, {"extractFunction", true}, {"inline", true}, {"moveDefinition", true}, {"createMatching", true}, {"moveToFile", true}, {"moveToNamespace", true}, {"changeSignature", true}, {"encapsulateField", true}, {"classes", true}, {"constants", true}, {"macros", true}}},
                              });
     if (r.method == "shutdown") {
       shutdown_ = true;
@@ -169,8 +169,10 @@ private:
                          llvm::toString(result.takeError()));
       return ch_.reply(r.id, std::move(*result));
     }
-    if (r.method == "constant/introduce") {
-      auto result = opcode::introduceConstant(engine_, r.params, current_cancelled_);
+    if (r.method == "constant/introduce" || r.method == "macro/toConstant" || r.method == "macro/toFunction") {
+      auto result = r.method == "constant/introduce" ? opcode::introduceConstant(engine_, r.params, current_cancelled_)
+                    : r.method == "macro/toConstant"  ? opcode::macroToConstant(engine_, r.params, current_cancelled_)
+                                                      : opcode::macroToFunction(engine_, r.params, current_cancelled_);
       if (!result)
         return ch_.error(r.id, current_cancelled_ ? opcode::kRequestCancelled : opcode::kInvalidParams,
                          llvm::toString(result.takeError()));

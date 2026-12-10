@@ -41,7 +41,7 @@ import {
   type SignatureSpec,
 } from './api.ts';
 import { type ClassDescription, type ClassMode, MODE_TITLES, openClassDialog } from './classes.ts';
-import { openConstantDialog } from './constant.ts';
+import { formsFor, openConstantDialog } from './constant.ts';
 import { openFieldDialog } from './field.ts';
 import { draftOf, openParameterObjectDialog, openSignatureDialog, specOf } from './signature.ts';
 import { newFailures } from './verify.ts';
@@ -887,6 +887,40 @@ export async function encapsulateFieldAt(doc: Doc, position: LspPosition, name: 
   } catch (e) {
     task.finish('failed', message(e));
     if (message(e) === 'no-engine') throw new Error('Encapsulating a field needs the refactoring engine.');
+    throw e;
+  }
+  lastRename = null;
+  await showPlan(plan, false);
+}
+
+/** Convert the macro `name` at `position` (ADR-025) to a constant (the form
+ * picked from the language's) or an inline function; always previewed. */
+export async function convertMacroAt(
+  doc: Doc,
+  position: LspPosition,
+  name: string,
+  to: 'constant' | 'function',
+): Promise<void> {
+  let form: string | null = null;
+  if (to === 'constant') {
+    const forms = formsFor(doc.path).filter((f) => f !== 'define');
+    const picked = await showQuickPick(
+      forms.map((f) => ({ id: f, value: f, label: f })),
+      { placeholder: `Convert ${name} to a constant: the form` },
+    );
+    if (!picked) return;
+    form = picked.id;
+  }
+  const title = to === 'constant' ? 'Macro to constant' : 'Macro to function';
+  const task = startTask({ title, message: `Finding the uses of ${name}…` });
+  let plan: RefactorPlan;
+  try {
+    origin = activeDoc()?.path ?? origin;
+    plan = await refactorApi.convertMacro(doc.path, position, name, to, form, buffersFor());
+    task.finish('done');
+  } catch (e) {
+    task.finish('failed', message(e));
+    if (message(e) === 'no-engine') throw new Error(`${title} needs the refactoring engine.`);
     throw e;
   }
   lastRename = null;

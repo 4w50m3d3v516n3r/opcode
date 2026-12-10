@@ -39,9 +39,14 @@ struct Point {
   int y = 0;
 };
 `,
+  'src/macros.h': `#pragma once
+
+#define TWICE(x) ((x) * 2)
+`,
   'src/main.cpp': `#include <cstdio>
 
 #include "geometry.h"
+#include "macros.h"
 #include "point.h"
 #include "units.h"
 
@@ -51,7 +56,7 @@ int main() {
   Point pt;
   pt.x = b;
   std::printf("%d %d %d %d\\n", a, b, Units().toMillis(b), pt.x);
-  return 0;
+  return TWICE(a) - 12;
 }
 `,
 };
@@ -374,6 +379,26 @@ describe('R2 change signature', {
     await d.run('refactor.undo');
     await waitUntil(async () => (await shown('src/main.cpp')).includes('scale(a, 10);'), {
       message: 'undo did not restore main.cpp',
+    });
+  });
+
+  it('Macros and C Linkage > Macro to Function: the #define becomes an inline function, the call stays', async () => {
+    await open('src/macros.h', 'TWICE(x)');
+    await d.fire('refactor.macroToFunction');
+    await d.waitFor('.rf-preview .rf-name', { timeout: 60000 });
+    assert.match(
+      await d.execute(() => document.querySelector('.rf-name')?.textContent),
+      /Convert macro 'TWICE' to a function/,
+    );
+    await (await d.waitFor('[data-action="apply"]:not([disabled])', { timeout: 30000 })).click();
+    await waitUntil(
+      async () => (await shown('src/macros.h')).includes('inline int TWICE(int x) { return ((x) * 2); }'),
+      { message: 'the macro did not become a function' },
+    );
+    assert.ok((await shown('src/main.cpp')).includes('return TWICE(a) - 12;'), 'the call stays');
+    await d.run('refactor.undo');
+    await waitUntil(async () => (await shown('src/macros.h')).includes('#define TWICE(x)'), {
+      message: 'undo did not restore macros.h',
     });
   });
 });

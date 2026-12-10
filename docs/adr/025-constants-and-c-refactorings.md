@@ -93,6 +93,21 @@ refuse it: it is a `notConstant` warning naming `enum` and `#define`. Only
 the file at the cursor changes; it is the only candidate. The menu item
 is Edit > Refactor > Replace Literal with Constant.
 
+**Macros, as built:** `macro/toConstant` and `macro/toFunction` in
+`constants.cpp`. Preprocessor callbacks record the macro's one `#define`
+(two definitions are refused) and every expansion in every candidate and
+configuration; `isParsingIfOrElifDirective`, `Defined`, `Ifdef`, `Ifndef`
+and `MacroUndefined` mark preprocessor uses. An expansion is a whole
+expression when an expression starts and ends at its edges
+(`Lexer::isAtStartOfMacroExpansion` and `isAtEndOfMacroExpansion`); its
+arguments are the outermost expressions spelled exactly at their tokens.
+A string macro keeps its array type, so `sizeof` does not change. Only
+macro → function refuses a result that is assigned to, has its address
+taken or its size asked. A name local to a call site that the body uses
+is a `name` blocker; a name declared after the macro shows in the
+recheck. Continuation lines join into one; a comment after the
+`#define` stays after the declaration.
+
 ## Consequences
 
 - Two engine files: `constants.cpp` (items 1–3: literals and macros share

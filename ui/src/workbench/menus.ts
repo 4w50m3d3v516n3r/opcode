@@ -211,6 +211,8 @@ export const MENUS: Menu[] = [
             kind: 'submenu',
             label: 'Macros and C Lin&kage',
             items: () => [
+              cmd('Macro to C&onstant…', 'refactor.macroToConstant', { enabled: hasDoc }),
+              cmd('Macro to &Function', 'refactor.macroToFunction', { enabled: hasDoc }),
               cmd('Add &Const to Pointer Parameters', 'refactor.constPointerParameters', { enabled: hasDoc }),
             ],
           },

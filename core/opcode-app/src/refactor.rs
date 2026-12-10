@@ -1075,6 +1075,55 @@ pub async fn refactor_introduce_constant(
     )
 }
 
+/// Convert the macro `name` at `position` (its #define or a use, ADR-025)
+/// to a constant of `form` or, `to` "function", to an inline function; the
+/// files that mention it are the candidates. Always a preview.
+#[tauri::command]
+#[allow(clippy::too_many_arguments)] // Tauri passes state as arguments.
+pub async fn refactor_convert_macro(
+    state: State<'_, AppState>,
+    ws: State<'_, Workspace>,
+    tc: State<'_, Toolchains>,
+    r: State<'_, Refactor>,
+    file: PathBuf,
+    position: opcode_refactor::text::Position,
+    name: String,
+    to: String,
+    form: Option<String>,
+    buffers: Vec<Buffer>,
+) -> Result<RefactorPlan, String> {
+    let method = match to.as_str() {
+        "constant" => "macro/toConstant",
+        "function" => "macro/toFunction",
+        _ => return Err(format!("unknown conversion '{to}'")),
+    };
+    let request = json!({ "form": form.unwrap_or_default() });
+    let (answer, warnings, map) = signature_request(
+        &state,
+        &ws,
+        &tc,
+        &r,
+        &file,
+        position,
+        std::slice::from_ref(&name),
+        (method, Some(request.clone())),
+        buffers,
+    )
+    .await?;
+    let title = answer["symbol"]["title"]
+        .as_str()
+        .unwrap_or("Convert a macro")
+        .to_string();
+    engine_plan(
+        &r,
+        answer,
+        warnings,
+        &map,
+        ("macro", title),
+        json!({ "macro": name, "to": to, "request": request }),
+    )
+}
+
 /// The class at `position`, named `name`, and its members (ADR-024): what
 /// the class refactorings' dialog offers.
 #[tauri::command]

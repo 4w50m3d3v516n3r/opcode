@@ -29,6 +29,7 @@ import {
   codeActionsAt,
   constPointersAt,
   convertAt,
+  convertMacroAt,
   createMatchingFor,
   deleteAt,
   encapsulateFieldAt,
@@ -284,6 +285,23 @@ async function encapsulateField(): Promise<void> {
   }
 }
 
+/** Convert the macro under the cursor (ADR-025). */
+async function convertMacro(to: 'constant' | 'function'): Promise<void> {
+  const h = here();
+  if (!h) return;
+  const pos = h.ed.getPosition();
+  const word = pos && h.ed.getModel()?.getWordAtPosition(pos)?.word;
+  if (!pos || !word) {
+    notify({ message: 'Place the cursor on the name of a macro', severity: 'info', source: 'Refactoring' });
+    return;
+  }
+  try {
+    await convertMacroAt(h.doc, { line: pos.lineNumber - 1, character: pos.column - 1 }, word, to);
+  } catch (e) {
+    fail(e);
+  }
+}
+
 /** Replace the literal at the cursor with a named constant (ADR-025). */
 async function introduceConstant(): Promise<void> {
   const h = here();
@@ -440,6 +458,18 @@ export const refactorCommands: UiCommand[] = [
     title: 'Add const to Pointer Parameters',
     category: 'Refactor',
     handler: () => changeSignature('constPointers'),
+  },
+  {
+    id: 'refactor.macroToConstant',
+    title: 'Macro to Constant…',
+    category: 'Refactor',
+    handler: () => convertMacro('constant'),
+  },
+  {
+    id: 'refactor.macroToFunction',
+    title: 'Macro to Function',
+    category: 'Refactor',
+    handler: () => convertMacro('function'),
   },
   {
     id: 'refactor.introduceConstant',

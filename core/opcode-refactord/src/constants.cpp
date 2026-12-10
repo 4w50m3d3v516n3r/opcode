@@ -11,10 +11,14 @@
 #include <clang/AST/StmtCXX.h>
 #include <clang/Frontend/CompilerInstance.h>
 #include <clang/Lex/Lexer.h>
+#include <clang/Lex/MacroArgs.h>
+#include <clang/Lex/MacroInfo.h>
+#include <clang/Lex/PPCallbacks.h>
 #include <clang/Lex/Preprocessor.h>
 #include <llvm/Support/Path.h>
 
 #include <algorithm>
+#include <map>
 #include <set>
 
 namespace opcode {
@@ -359,6 +363,557 @@ llvm::Expected<json::Value> introduceConstant(Engine &engine, const json::Object
                                  {"kind", "constant"},
                                  {"title", "Introduce constant '" + name + "'" + count}},
                     lits.path, cancelled);
+}
+
+// ---------------------------------------------------------------------------
+// Macros (ADR-025 items 2 and 3)
+
+namespace {
+
+/// The macro's #define.
+struct MacroDef {
+  std::string file, path, body;
+  unsigned begin = 0, end = 0, line = 0; // the directive's whole lines
+  unsigned bodyEnd = 0;                  // where the body ends (a comment may follow)
+  bool functionLike = false, variadic = false, pastes = false, system = false;
+  std::vector<std::string> params;
+};
+
+/// One expansion of the macro.
+struct Expansion {
+  std::string path, problem, code; // code: preprocessor, notExpression, lvalue, name
+  unsigned line = 0;
+  std::string type;                // the expansion's type
+  std::vector<std::string> args;   // each argument's type ("" when unused)
+  bool sideEffects = false;        // an argument used twice has side effects
+  bool resultWritten = false;      // the expansion is assigned to or its address taken
+};
+
+struct MacroRecord {
+  std::string name;
+  std::vector<MacroDef> defs;
+  std::map<std::pair<std::string, unsigned>, Expansion> expansions; // by place
+  bool cxx = false, cxx11 = false, c23 = false;
+};
+
+/// Per unit: the macro's definitions and expansions, as the preprocessor
+/// sees them, then the expressions they become.
+class MacroUses : public clang::ASTConsumer {
+public:
+  MacroUses(clang::CompilerInstance &ci, MacroRecord &r) : sm_(ci.getSourceManager()), r_(r) {
+    struct Callbacks : clang::PPCallbacks {
+      MacroUses &self;
+      clang::Preprocessor &pp;
+      Callbacks(MacroUses &s, clang::Preprocessor &p) : self(s), pp(p) {}
+      bool ours(const clang::Token &t) {
+        return t.getIdentifierInfo() && t.getIdentifierInfo()->getName() == self.r_.name;
+      }
+      void MacroDefined(const clang::Token &t, const clang::MacroDirective *md) override {
+        if (ours(t))
+          self.define(t, md->getMacroInfo());
+      }
+      void MacroExpands(const clang::Token &t, const clang::MacroDefinition &, clang::SourceRange range,
+                        const clang::MacroArgs *args) override {
+        if (!ours(t))
+          return;
+        if (pp.isParsingIfOrElifDirective())
+          self.preprocessor(t.getLocation(), "is used in #if");
+        else
+          self.expanded(t.getLocation(), range, args);
+      }
+      void Defined(const clang::Token &t, const clang::MacroDefinition &, clang::SourceRange) override {
+        if (ours(t))
+          self.preprocessor(t.getLocation(), "is tested with defined()");
+      }
+      void Ifdef(clang::SourceLocation, const clang::Token &t, const clang::MacroDefinition &) override {
+        if (ours(t))
+          self.preprocessor(t.getLocation(), "is tested with #ifdef");
+      }
+      void Ifndef(clang::SourceLocation, const clang::Token &t, const clang::MacroDefinition &) override {
+        if (ours(t))
+          self.preprocessor(t.getLocation(), "is tested with #ifndef");
+      }
+      void MacroUndefined(const clang::Token &t, const clang::MacroDefinition &, const clang::MacroDirective *) override {
+        if (ours(t))
+          self.preprocessor(t.getLocation(), "is undefined with #undef");
+      }
+    };
+    ci.getPreprocessor().addPPCallbacks(std::make_unique<Callbacks>(*this, ci.getPreprocessor()));
+    lo_ = &ci.getLangOpts();
+  }
+
+  void HandleTranslationUnit(clang::ASTContext &ctx) override;
+
+private:
+  struct Pending {
+    clang::SourceLocation name; // the expansion's name token
+    std::vector<std::pair<clang::SourceLocation, clang::SourceLocation>> args; // spelling of each argument
+  };
+
+  std::pair<std::string, unsigned> placeKey(clang::SourceLocation loc) {
+    clang::SourceLocation f = sm_.getFileLoc(loc);
+    clang::SourceLocation sp = sm_.getSpellingLoc(loc);
+    auto e = sm_.getFileEntryRefForID(sm_.getFileID(f));
+    std::string k = e ? fileKey(e->getName().str()) : "?";
+    return {k + "@" + std::to_string(sm_.getFileOffset(sp)), sm_.getFileOffset(f)};
+  }
+  Expansion &at(clang::SourceLocation loc) {
+    Expansion &x = r_.expansions[placeKey(loc)];
+    if (x.path.empty()) {
+      clang::SourceLocation f = sm_.getFileLoc(loc);
+      if (auto e = sm_.getFileEntryRefForID(sm_.getFileID(f))) {
+        llvm::SmallString<256> path(e->getName());
+        sm_.getFileManager().makeAbsolutePath(path);
+        x.path = path.str().str();
+      }
+      x.line = sm_.getPresumedLineNumber(f);
+    }
+    return x;
+  }
+  void preprocessor(clang::SourceLocation loc, const std::string &what) {
+    Expansion &x = at(loc);
+    x.code = "preprocessor";
+    x.problem = what;
+  }
+  void expanded(clang::SourceLocation name, clang::SourceRange, const clang::MacroArgs *args) {
+    Expansion &x = at(name);
+    if (x.code.empty()) {
+      x.code = "notExpression";
+      x.problem = "is not used as a whole expression";
+    }
+    Pending p{name, {}};
+    if (args)
+      for (unsigned i = 0; i < args->getNumMacroArguments(); ++i) {
+        const clang::Token *t = args->getUnexpArgument(i);
+        clang::SourceLocation b, e;
+        for (; t && t->isNot(clang::tok::eof); ++t) {
+          if (b.isInvalid())
+            b = sm_.getSpellingLoc(t->getLocation());
+          e = sm_.getSpellingLoc(t->getLocation());
+        }
+        p.args.push_back({b, e});
+      }
+    pending_.push_back(std::move(p));
+  }
+  void define(const clang::Token &t, const clang::MacroInfo *mi) {
+    clang::SourceLocation loc = t.getLocation();
+    if (loc.isMacroID() || !mi)
+      return;
+    auto e = sm_.getFileEntryRefForID(sm_.getFileID(loc));
+    if (!e)
+      return;
+    MacroDef d;
+    llvm::SmallString<256> path(e->getName());
+    sm_.getFileManager().makeAbsolutePath(path);
+    d.path = path.str().str();
+    d.file = fileKey(d.path);
+    d.system = sm_.isInSystemHeader(loc);
+    d.line = sm_.getPresumedLineNumber(loc);
+    d.functionLike = mi->isFunctionLike();
+    d.variadic = mi->isVariadic();
+    for (const clang::IdentifierInfo *p : mi->params())
+      d.params.push_back(p->getName().str());
+    for (const clang::Token &b : mi->tokens())
+      if (b.isOneOf(clang::tok::hash, clang::tok::hashhash, clang::tok::hashat))
+        d.pastes = true;
+    llvm::StringRef text = sm_.getBufferData(sm_.getFileID(loc));
+    unsigned nameAt = sm_.getFileOffset(loc);
+    d.begin = lineStartOf(text.str(), nameAt);
+    unsigned defEnd = sm_.getFileOffset(mi->getDefinitionEndLoc()) +
+                      clang::Lexer::MeasureTokenLength(mi->getDefinitionEndLoc(), sm_, *lo_);
+    if (mi->tokens_empty())
+      defEnd = nameAt + t.getLength();
+    if (!mi->tokens_empty()) {
+      unsigned bb = sm_.getFileOffset(mi->tokens().front().getLocation());
+      d.body = text.slice(bb, defEnd).str();
+      // Continuation lines become one line.
+      std::string flat;
+      for (size_t i = 0; i < d.body.size(); ++i) {
+        if (d.body[i] == '\\' && i + 1 < d.body.size() && (d.body[i + 1] == '\n' || d.body[i + 1] == '\r')) {
+          while (i + 1 < d.body.size() && (d.body[i + 1] == '\n' || d.body[i + 1] == '\r'))
+            ++i;
+          flat += ' ';
+          continue;
+        }
+        flat += d.body[i];
+      }
+      d.body = flat;
+    }
+    d.bodyEnd = defEnd;
+    unsigned end = defEnd;
+    while (end < text.size() && text[end] != '\n')
+      ++end;
+    d.end = end < text.size() ? end + 1 : end;
+    r_.defs.push_back(std::move(d));
+  }
+
+  const clang::SourceManager &sm_;
+  const clang::LangOptions *lo_ = nullptr;
+  MacroRecord &r_;
+  std::vector<Pending> pending_;
+};
+
+void MacroUses::HandleTranslationUnit(clang::ASTContext &ctx) {
+  r_.cxx = ctx.getLangOpts().CPlusPlus;
+  r_.cxx11 = ctx.getLangOpts().CPlusPlus11;
+  r_.c23 = ctx.getLangOpts().C23;
+  if (pending_.empty())
+    return;
+  // The outermost expression that each expansion makes, whole.
+  std::map<unsigned, const clang::Expr *> whole; // name token (raw) → expression
+  struct V : clang::RecursiveASTVisitor<V> {
+    clang::ASTContext &ctx;
+    std::map<unsigned, const clang::Expr *> &whole;
+    std::set<unsigned> wanted;
+    bool VisitExpr(clang::Expr *e) {
+      const clang::SourceManager &sm = ctx.getSourceManager();
+      clang::SourceLocation b = e->getBeginLoc(), en = e->getEndLoc(), mb, me;
+      if (!b.isMacroID() || !en.isMacroID())
+        return true;
+      if (!clang::Lexer::isAtStartOfMacroExpansion(b, sm, ctx.getLangOpts(), &mb) ||
+          !clang::Lexer::isAtEndOfMacroExpansion(en, sm, ctx.getLangOpts(), &me))
+        return true;
+      // The macro whose expansion it is: where its name was written.
+      unsigned raw = mb.getRawEncoding();
+      if (wanted.count(raw) && !whole.count(raw))
+        whole[raw] = e;
+      return true;
+    }
+  } v{{}, ctx, whole, {}};
+  for (const Pending &p : pending_)
+    v.wanted.insert(p.name.getRawEncoding());
+  v.TraverseDecl(ctx.getTranslationUnitDecl());
+  clang::PrintingPolicy policy(ctx.getLangOpts());
+  auto typeOf = [&](const clang::Expr *e) {
+    clang::QualType t = e->getType();
+    if (t->isArrayType() || t->isFunctionType())
+      t = ctx.getDecayedType(t);
+    return t.getUnqualifiedType().getAsString(policy);
+  };
+  for (const Pending &p : pending_) {
+    Expansion &x = at(p.name);
+    if (x.code == "preprocessor")
+      continue;
+    auto it = whole.find(p.name.getRawEncoding());
+    if (it == whole.end())
+      continue; // not a whole expression
+    const clang::Expr *e = it->second;
+    x.code.clear();
+    x.problem.clear();
+    // String literals keep their array type (a constant of it keeps sizeof).
+    const clang::Expr *bare = e->IgnoreParenImpCasts();
+    x.type = llvm::isa<clang::StringLiteral>(bare) ? bare->getType().getUnqualifiedType().getAsString(policy)
+                                                   : typeOf(e);
+    // A function's result cannot be assigned to (sizeof and the like count
+    // as unknown uses: only a constant can take them).
+    if (e->isGLValue() && mayWrite(ctx, e))
+      x.resultWritten = true;
+    // The arguments as they appear in the expansion; the names the body uses.
+    std::vector<std::vector<const clang::Expr *>> found(p.args.size());
+    struct A : clang::RecursiveASTVisitor<A> {
+      const clang::SourceManager &sm;
+      const Pending &p;
+      std::vector<std::vector<const clang::Expr *>> &found;
+      std::vector<const clang::DeclRefExpr *> bodyNames;
+      const clang::Expr *skip = nullptr;
+      bool TraverseStmt(clang::Stmt *s) {
+        if (!s)
+          return true;
+        if (const auto *e = llvm::dyn_cast<clang::Expr>(s); e && e->getBeginLoc().isMacroID() &&
+                                                            sm.isMacroArgExpansion(e->getBeginLoc())) {
+          clang::SourceLocation b = sm.getSpellingLoc(e->getBeginLoc()), en = sm.getSpellingLoc(e->getEndLoc());
+          for (size_t i = 0; i < p.args.size(); ++i)
+            if (b == p.args[i].first && en == p.args[i].second) {
+              found[i].push_back(e);
+              return true; // the argument, whole: not the body's
+            }
+        }
+        return clang::RecursiveASTVisitor<A>::TraverseStmt(s);
+      }
+      bool VisitDeclRefExpr(clang::DeclRefExpr *r) {
+        if (r->getLocation().isMacroID() && !sm.isMacroArgExpansion(r->getLocation()))
+          bodyNames.push_back(r);
+        return true;
+      }
+    } a{{}, sm_, p, found, {}};
+    a.TraverseStmt(const_cast<clang::Expr *>(e));
+    for (size_t i = 0; i < found.size(); ++i) {
+      if (found[i].empty()) {
+        x.args.push_back("");
+        continue;
+      }
+      x.args.push_back(typeOf(found[i].front()));
+      for (const clang::Expr *ae : found[i])
+        if (mayWrite(ctx, ae)) {
+          x.code = "lvalue";
+          x.problem = "changes its argument " + std::to_string(i + 1);
+        }
+      if (found[i].size() > 1 && found[i].front()->HasSideEffects(ctx))
+        x.sideEffects = true;
+    }
+    for (const clang::DeclRefExpr *r : a.bodyNames) {
+      const clang::ValueDecl *d = r->getDecl();
+      bool local = d->getDeclContext()->isFunctionOrMethod();
+      if (local && !llvm::isa<clang::EnumConstantDecl>(d)) {
+        x.code = "name";
+        x.problem = "names '" + d->getNameAsString() + "', local to where it is used";
+      }
+    }
+  }
+}
+
+struct MacroContext {
+  std::vector<Overlay> overlays;
+  std::unique_ptr<clang::tooling::CompilationDatabase> fallback;
+  std::vector<Task> tasks;
+  std::vector<std::string> files;
+  std::vector<MacroRecord> seen;
+  std::vector<std::vector<Error>> before;
+  MacroRecord all;
+  MacroDef def;
+};
+
+/// The identifier around `offset` in `text`.
+std::string identAt(const std::string &text, unsigned offset) {
+  auto word = [](char c) { return std::isalnum(static_cast<unsigned char>(c)) || c == '_'; };
+  unsigned b = std::min<unsigned>(offset, static_cast<unsigned>(text.size())), e = b;
+  while (b > 0 && word(text[b - 1]))
+    --b;
+  while (e < text.size() && word(text[e]))
+    ++e;
+  return text.substr(b, e - b);
+}
+
+llvm::Expected<std::unique_ptr<MacroContext>> loadMacro(Engine &engine, const json::Object &params,
+                                                        const std::atomic<bool> &cancelled) {
+  auto fail = [](const std::string &m) { return llvm::createStringError(m); };
+  auto c = std::make_unique<MacroContext>();
+  std::string file = params.getString("file").value_or("").str();
+  auto offset = params.getInteger("offset");
+  if (file.empty() || !offset)
+    return fail("macro/* needs file and offset");
+  c->overlays = parseOverlays(params);
+  std::string name = identAt(fileText(c->overlays, file), static_cast<unsigned>(*offset));
+  if (!isIdent(name))
+    return fail("Place the cursor on the name of a macro.");
+  auto tasks = tasksFor(engine, params, c->fallback);
+  if (!tasks)
+    return tasks.takeError();
+  if (tasks->empty())
+    return fail("no configuration to parse in");
+  c->tasks = std::move(*tasks);
+  c->files.push_back(file);
+  if (const json::Array *list = params.getArray("files"))
+    for (const json::Value &v : *list)
+      if (auto s = v.getAsString())
+        if (std::none_of(c->files.begin(), c->files.end(), [&](const std::string &x) { return fileKey(x) == fileKey(*s); }))
+          c->files.push_back(s->str());
+  const size_t nf = c->files.size();
+  c->seen.resize(c->tasks.size() * nf);
+  c->before.resize(c->seen.size());
+  for (MacroRecord &r : c->seen)
+    r.name = name;
+  parallel(
+      c->seen.size(),
+      [&](size_t i) {
+        c->before[i] = run(c->tasks[i / nf], c->files[i % nf], c->overlays,
+                           [&](clang::CompilerInstance &ci) { return std::make_unique<MacroUses>(ci, c->seen[i]); });
+      },
+      cancelled);
+  if (cancelled)
+    return fail("cancelled");
+  c->all.name = name;
+  std::set<std::pair<std::string, unsigned>> defs;
+  for (const MacroRecord &r : c->seen) {
+    c->all.cxx |= r.cxx;
+    c->all.cxx11 |= r.cxx11;
+    c->all.c23 |= r.c23;
+    for (const MacroDef &d : r.defs)
+      if (defs.insert({d.file, d.begin}).second)
+        c->all.defs.push_back(d);
+    for (const auto &[k, x] : r.expansions) {
+      auto [it, fresh] = c->all.expansions.emplace(k, x);
+      if (!fresh && it->second.code.empty() && !x.code.empty())
+        it->second = x; // a problem in any configuration counts
+    }
+  }
+  if (c->all.defs.empty())
+    return fail("'" + name + "' is not a macro defined in the project.");
+  if (c->all.defs.size() > 1)
+    return fail("'" + name + "' is defined more than once (" +
+                llvm::sys::path::filename(c->all.defs[0].path).str() + ":" + std::to_string(c->all.defs[0].line) +
+                ", " + llvm::sys::path::filename(c->all.defs[1].path).str() + ":" +
+                std::to_string(c->all.defs[1].line) + "); it cannot become one declaration.");
+  c->def = c->all.defs.front();
+  if (c->def.system)
+    return fail("'" + name + "' is defined in a system header.");
+  if (std::none_of(c->files.begin(), c->files.end(), [&](const std::string &x) { return fileKey(x) == c->def.file; }))
+    c->files.push_back(c->def.path);
+  return c;
+}
+
+/// Blockers for every expansion that cannot follow; the types seen.
+void expansionNotes(const MacroContext &c, json::Array &notes, std::set<std::string> &types) {
+  std::set<std::string> said;
+  for (const auto &[k, x] : c.all.expansions) {
+    if (!x.code.empty()) {
+      std::string msg = "'" + c.all.name + "' " + x.problem + " at " + llvm::sys::path::filename(x.path).str() + ":" +
+                        std::to_string(x.line) + ".";
+      if (said.insert(msg).second)
+        notes.push_back(note(x.code, "blocker", msg, x.path));
+      continue;
+    }
+    types.insert(x.type);
+  }
+}
+
+} // namespace
+
+llvm::Expected<json::Value> macroToConstant(Engine &engine, const json::Object &params,
+                                            const std::atomic<bool> &cancelled) {
+  auto fail = [](const std::string &m) { return llvm::createStringError(m); };
+  auto loaded = loadMacro(engine, params, cancelled);
+  if (!loaded)
+    return loaded.takeError();
+  MacroContext &c = **loaded;
+  const MacroDef &d = c.def;
+  const std::string &name = c.all.name;
+  if (d.functionLike)
+    return fail("'" + name + "' takes arguments: convert it to a function instead.");
+  if (d.body.empty())
+    return fail("'" + name + "' has no value.");
+  std::string form = params.getString("form").value_or("").str();
+  if (form.empty())
+    form = c.all.cxx11 ? "constexpr" : "static const";
+  bool allowed = form == "static const" || (form == "constexpr" && (c.all.cxx11 || c.all.c23)) ||
+                 (form == "enum" && !c.all.cxx);
+  if (!allowed)
+    return fail("'" + form + "' is not a form of constant for this file.");
+  json::Array notes;
+  std::set<std::string> types;
+  expansionNotes(c, notes, types);
+  if (types.size() > 1)
+    notes.push_back(note("types", "blocker",
+                         "'" + name + "' is used as " + *types.begin() + " and as " + *std::next(types.begin()) +
+                             ": one constant has one type.",
+                         d.path));
+  if (types.empty() && notes.empty())
+    return fail("'" + name + "' is not used in the files searched: its type is unknown.");
+  std::string type = types.empty() ? "int" : *types.begin();
+  bool isArray = type.find('[') != std::string::npos;
+  if (form == "enum" && (isArray || type.find("int") == std::string::npos))
+    return fail("An enum constant holds an integer; '" + name + "' is " + type + ".");
+  std::string decl;
+  std::string body = llvm::StringRef(d.body).trim().str();
+  if (form == "enum")
+    decl = "enum { " + name + " = " + body + " };";
+  else {
+    std::string elem = isArray ? type.substr(0, type.find('[')) : type;
+    while (!elem.empty() && elem.back() == ' ')
+      elem.pop_back();
+    if (llvm::StringRef(elem).starts_with("const "))
+      elem = elem.substr(6);
+    decl = (form == "constexpr" ? "constexpr " : "static const ") + elem + " " + name + (isArray ? "[]" : "") +
+           " = " + body + ";";
+  }
+  mv::Plan p;
+  std::string text = fileText(c.overlays, d.path);
+  p.file(d.path, text);
+  // The rest of the directive's line (a comment) stays after it.
+  std::string rest = text.substr(d.bodyEnd, d.end - d.bodyEnd);
+  p.add(d.path, {d.begin, d.end - d.begin, decl + rest});
+  return finishPlan(p, c.tasks, c.files, c.overlays, c.before, std::move(notes),
+                    json::Object{{"name", name},
+                                 {"newName", name},
+                                 {"kind", "macro"},
+                                 {"title", "Convert macro '" + name + "' to a constant"}},
+                    d.path, cancelled);
+}
+
+llvm::Expected<json::Value> macroToFunction(Engine &engine, const json::Object &params,
+                                            const std::atomic<bool> &cancelled) {
+  auto fail = [](const std::string &m) { return llvm::createStringError(m); };
+  auto loaded = loadMacro(engine, params, cancelled);
+  if (!loaded)
+    return loaded.takeError();
+  MacroContext &c = **loaded;
+  const MacroDef &d = c.def;
+  const std::string &name = c.all.name;
+  if (!d.functionLike)
+    return fail("'" + name + "' takes no arguments: convert it to a constant instead.");
+  if (d.variadic)
+    return fail("'" + name + "' takes a variable number of arguments.");
+  if (d.pastes)
+    return fail("'" + name + "' uses # or ##: a function cannot make strings or names of its arguments.");
+  if (d.params.empty())
+    return fail("'" + name + "' has no parameters.");
+  json::Array notes;
+  std::set<std::string> types;
+  expansionNotes(c, notes, types);
+  if (types.size() > 1)
+    notes.push_back(note("types", "blocker",
+                         "'" + name + "' gives " + *types.begin() + " and " + *std::next(types.begin()) +
+                             ": a function has one return type.",
+                         d.path));
+  std::vector<std::set<std::string>> argTypes(d.params.size());
+  bool sideEffects = false, any = false;
+  for (const auto &[k, x] : c.all.expansions) {
+    if (!x.code.empty())
+      continue;
+    if (x.resultWritten)
+      notes.push_back(note("lvalue", "blocker",
+                           "The result of '" + name + "' is assigned to, has its address taken or its size asked at " +
+                               llvm::sys::path::filename(x.path).str() + ":" + std::to_string(x.line) +
+                               ": a function returns a value.",
+                           x.path));
+    any = true;
+    sideEffects |= x.sideEffects;
+    for (size_t i = 0; i < x.args.size() && i < argTypes.size(); ++i)
+      if (!x.args[i].empty())
+        argTypes[i].insert(x.args[i]);
+  }
+  if (!any && notes.empty())
+    return fail("'" + name + "' is not used in the files searched: the types of its parameters are unknown.");
+  std::string sig;
+  for (size_t i = 0; i < d.params.size(); ++i) {
+    if (argTypes[i].empty()) {
+      if (any)
+        return fail("Parameter '" + d.params[i] + "' of '" + name + "' is not used: its type is unknown.");
+      continue;
+    }
+    if (argTypes[i].size() > 1)
+      notes.push_back(note("types", "blocker",
+                           "Parameter '" + d.params[i] + "' of '" + name + "' gets " + *argTypes[i].begin() +
+                               " and " + *std::next(argTypes[i].begin()) + ": a function parameter has one type.",
+                           d.path));
+    std::string t = *argTypes[i].begin();
+    if (t.find('(') != std::string::npos)
+      return fail("Parameter '" + d.params[i] + "' of '" + name + "' is a function pointer (" + t +
+                  "): name its type with a typedef first.");
+    sig += (sig.empty() ? "" : ", ") + t + (t.back() == '*' ? "" : " ") + d.params[i];
+  }
+  if (sideEffects)
+    notes.push_back(note("sideEffects", "warning",
+                         "A call of '" + name +
+                             "' passes an argument with side effects to a parameter the macro uses more than "
+                             "once: the function evaluates it once, which changes what the program does.",
+                         d.path));
+  std::string ret = types.empty() ? "void" : *types.begin();
+  std::string body = llvm::StringRef(d.body).trim().str();
+  std::string head = (c.all.cxx ? "inline " : "static inline ") + ret + (ret.back() == '*' ? "" : " ") + name +
+                     "(" + sig + ")";
+  std::string fn = head + (ret == "void" ? " { " + body + "; }" : " { return " + body + "; }");
+  mv::Plan p;
+  std::string text = fileText(c.overlays, d.path);
+  p.file(d.path, text);
+  std::string rest = text.substr(d.bodyEnd, d.end - d.bodyEnd);
+  p.add(d.path, {d.begin, d.end - d.begin, fn + rest});
+  return finishPlan(p, c.tasks, c.files, c.overlays, c.before, std::move(notes),
+                    json::Object{{"name", name},
+                                 {"newName", name},
+                                 {"kind", "macro"},
+                                 {"title", "Convert macro '" + name + "' to a function"}},
+                    d.path, cancelled);
 }
 
 } // namespace opcode

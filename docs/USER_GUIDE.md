@@ -262,6 +262,16 @@ changes. A string becomes an array, so `sizeof` does not change. A name
 already used in the file is refused; in C, a `static const` where a
 constant expression is needed (a `case` label) is flagged.
 
+**Macros and C Linkage > Macro to Constant…** turns an object-like macro
+into a constant where it is defined (the form is picked: `enum`,
+`static const` or `constexpr`); **Macro to Function** turns a
+function-like macro into an `inline` function (`static inline` in C) whose
+parameter types are those of the arguments at every call. Uses stay as
+written. A macro tested by `#if` or `#ifdef`, one that assigns an argument,
+uses `#` or `##`, or is called with arguments of different types is
+listed instead; an argument with side effects that the macro evaluated
+twice is flagged, since the function evaluates it once.
+
 **Macros and C Linkage > Add Const to Pointer Parameters** makes each
 pointer parameter `T *` that the function never writes through (and does
 not hand on to something that may) a `const T *`, in every declaration;
