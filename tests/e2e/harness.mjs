@@ -2,7 +2,7 @@
 // WebDriver session. Requires: target/release/opcode.exe (npm run build:nobundle),
 // tauri-driver (cargo install tauri-driver), msedgedriver (Get-EdgeDriver.ps1).
 import { spawn, spawnSync } from 'node:child_process';
-import { cpSync, mkdirSync, mkdtempSync, openSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdirSync, mkdtempSync, openSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { afterEach } from 'node:test';
@@ -11,6 +11,8 @@ import { Keys, WebDriver, waitUntil } from './webdriver.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const repo = resolve(here, '../..');
+/** Performance budgets are measured on developer machines, not CI runners. */
+export const PERF_SKIP = process.env.CI ? 'performance budgets are not measured on CI runners' : false;
 export const APP = process.env.OPCODE_E2E_APP ?? join(repo, 'target/release/opcode.exe');
 const DRIVER = join(here, '.drivers/msedgedriver.exe');
 const TAURI_DRIVER = process.env.TAURI_DRIVER ?? join(homedir(), '.cargo/bin/tauri-driver.exe');
@@ -80,7 +82,9 @@ export function writeSettings(home, values) {
  */
 export async function launch(prepare, { args = [], home: fixedHome } = {}) {
   if (fixedHome) mkdirSync(fixedHome, { recursive: true });
-  const home = fixedHome ?? mkdtempSync(join(tmpdir(), 'opcode-e2e-'));
+  // The long form of the temp folder: on CI runners TEMP is an 8.3 short path
+  // (C:\Users\RUNNER~1), while the app reports paths in their long form.
+  const home = fixedHome ?? mkdtempSync(join(realpathSync.native(tmpdir()), 'opcode-e2e-'));
   // Fresh profiles would open Toolchain Setup over the Welcome page; suites opt in.
   writeSettings(home, { 'toolchains.showSetupOnStartup': false });
   prepare?.(home);

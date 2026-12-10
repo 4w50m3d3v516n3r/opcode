@@ -224,7 +224,7 @@ describe('M3 build & run', { skip: !HAVE && 'no MSYS2 UCRT64 toolchain with CMak
     await validate(d, 'mingw32');
     await setSetting(d, 'build.architecture', 'x86');
     const r = await ipc(d, 'build_run', { args: { action: 'build' } });
-    assert.equal(r.ok, true, JSON.stringify(r.problems));
+    assert.equal(r.ok, true, JSON.stringify(r));
     const info = await ipc(d, 'build_info', {});
     assert.equal(info.buildDir.toLowerCase(), join(projects, name, 'build', 'x86-debug').toLowerCase());
     const pe = await ipc(d, 'build_pe_info', { file: info.targets[0].output });
