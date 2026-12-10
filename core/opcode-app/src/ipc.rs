@@ -202,6 +202,7 @@ pub fn app_ready(app: AppHandle, window: WebviewWindow, state: State<'_, AppStat
     if state.ready.swap(true, std::sync::atomic::Ordering::SeqCst) {
         return;
     }
+    crate::applog::log("UI ready: window shown");
     let _ = window.show();
     let _ = window.set_focus();
     if let Some(bench) = &state.bench {
