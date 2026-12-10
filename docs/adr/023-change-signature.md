@@ -126,4 +126,5 @@ arguments that narrow (braced initialization forbids it).
 - The binding check makes parameter renames as safe as rename.
 - Speed: parsing every candidate in every configuration is the cost, as for
   rename; parallel TUs (cores / 2) and the progress and cancellation of
-  rename apply. The 200-call-site budget is measured in ADR-026.
+  rename apply. The 200-call-site budget is not measured: the benchmark
+  was dropped from R2 (REFACTORING_PLAN.md).
