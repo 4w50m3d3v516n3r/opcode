@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { after, before, describe, it } from 'node:test';
-import { Keys, launch, toastTexts, waitUntil, writeSettings } from './harness.mjs';
+import { Keys, launch, PERF_SKIP, toastTexts, waitUntil, writeSettings } from './harness.mjs';
 
 const CLANGD = existsSync('C:/msys64/ucrt64/bin/clangd.exe');
 
@@ -270,7 +270,7 @@ describe('M1 editor & languages', () => {
     );
   });
 
-  it('PERF: opens a 100k-line file in under 300 ms and scrolls at 60 fps', async () => {
+  it('PERF: opens a 100k-line file in under 300 ms and scrolls at 60 fps', { skip: PERF_SKIP }, async () => {
     const r = await d.executeAsync(
       async (path) => {
         const t0 = performance.now();
@@ -308,7 +308,7 @@ describe('M1 editor & languages', () => {
     assert.ok(r.medianFrame < 18, `scroll median frame ${r.medianFrame.toFixed(1)} ms`);
   });
 
-  it('PERF: every keystroke is visible in the next frame (ADR-008)', async () => {
+  it('PERF: every keystroke is visible in the next frame (ADR-008)', { skip: PERF_SKIP }, async () => {
     // Platform baseline in this same session: presentation latency of a plain <input>.
     const presented = () =>
       d.execute(() => {

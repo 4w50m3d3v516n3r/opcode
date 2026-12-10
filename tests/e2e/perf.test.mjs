@@ -9,7 +9,7 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { after, before, describe, it } from 'node:test';
-import { APP, launch } from './harness.mjs';
+import { APP, launch, PERF_SKIP } from './harness.mjs';
 
 const HAVE_GCC = existsSync('C:\\msys64\\ucrt64\\bin\\gcc.exe');
 const ipc = (d, cmd, args) => d.executeAsync((c, a) => window.__TAURI_INTERNALS__.invoke(c, a), cmd, args);
@@ -34,7 +34,7 @@ $bytes = ($perf | Measure-Object -Property WorkingSetPrivate -Sum).Sum
   return { mb: Math.round(Number(bytes) / 1024 / 102.4) / 10, processes: Number(count) };
 }
 
-describe('performance budgets', () => {
+describe('performance budgets', { skip: PERF_SKIP }, () => {
   let app;
   let d;
   let dir;

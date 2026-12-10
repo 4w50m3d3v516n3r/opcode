@@ -57,8 +57,44 @@ fn same_file(a: &Path, b: &Path) -> bool {
     n(a) == n(b)
 }
 
+/// The entry compiling `file`. Paths are compared as text first; failing
+/// that, by their real long form, so an 8.3 short path (`C:\Users\RUNNER~1`,
+/// as TEMP often is) finds the entry CMake wrote with the long one. Only
+/// entries whose file name could match are looked up on disk.
 pub fn find_entry<'a>(db: &'a [CompileEntry], file: &Path) -> Option<&'a CompileEntry> {
-    db.iter().find(|e| same_file(&e.abs_file(), file))
+    if let Some(e) = db.iter().find(|e| same_file(&e.abs_file(), file)) {
+        return Some(e);
+    }
+    let real = long_path(file)?;
+    let names: Vec<String> = [file, real.as_path()]
+        .iter()
+        .filter_map(|p| {
+            p.file_name()
+                .map(|n| n.to_string_lossy().to_ascii_lowercase())
+        })
+        .collect();
+    db.iter().find(|e| {
+        let f = e.abs_file();
+        let named = f
+            .file_name()
+            .map(|n| names.contains(&n.to_string_lossy().to_ascii_lowercase()))
+            .unwrap_or(false);
+        // A short file name (MAIN~1.C) can only be resolved on disk.
+        let short = f
+            .file_name()
+            .is_some_and(|n| n.to_string_lossy().contains('~'));
+        (named || short) && long_path(&f).is_some_and(|g| same_file(&g, &real))
+    })
+}
+
+/// The real path of an existing file, without the `\\?\` prefix.
+fn long_path(p: &Path) -> Option<std::path::PathBuf> {
+    let c = std::fs::canonicalize(p).ok()?;
+    let s = c.to_string_lossy();
+    Some(match s.strip_prefix(r"\\?\") {
+        Some(rest) if !rest.starts_with("UNC\\") => std::path::PathBuf::from(rest),
+        _ => c.clone(),
+    })
 }
 
 impl CompileEntry {
@@ -370,6 +406,47 @@ pub fn parse_symbols(text: &str, limit: usize) -> Vec<Symbol> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The 8.3 short form of an existing path, if the volume makes them.
+    fn short_path(p: &Path) -> Option<std::path::PathBuf> {
+        use std::os::windows::process::CommandExt;
+        // raw_arg: cmd does not understand Rust's \" quoting.
+        let out = std::process::Command::new("cmd")
+            .raw_arg(r#"/d /c for %I in ("%OPCODE_SHORT%") do @echo %~sI"#)
+            .env("OPCODE_SHORT", p)
+            .output()
+            .ok()?;
+        let s = String::from_utf8_lossy(&out.stdout).trim().to_string();
+        (!s.is_empty() && s.contains('~')).then(|| std::path::PathBuf::from(s))
+    }
+
+    #[test]
+    fn finds_an_entry_through_an_8_3_short_path() {
+        let dir =
+            std::env::temp_dir().join(format!("opcode long folder name {}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("main.c");
+        std::fs::write(&file, "int main(void) { return 0; }\n").unwrap();
+        let long = long_path(&file).unwrap();
+        let db: Vec<CompileEntry> = serde_json::from_value(serde_json::json!([
+            { "directory": dir, "file": long, "command": "gcc -c main.c" }
+        ]))
+        .unwrap();
+        assert!(find_entry(&db, &long).is_some());
+        assert!(find_entry(&db, &dir.join("other.c")).is_none());
+        // Volumes with 8.3 names turned off have no short form to test.
+        let short = short_path(&file);
+        eprintln!("short form: {short:?}");
+        if let Some(short) = short {
+            assert_ne!(short, long);
+            assert!(
+                find_entry(&db, &short).is_some(),
+                "{} not found",
+                short.display()
+            );
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 
     #[test]
     fn splits_cmake_mingw_commands() {
