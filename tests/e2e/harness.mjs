@@ -48,12 +48,17 @@ export async function launch(prepare, { args = [], home: fixedHome } = {}) {
   // OPCODE_E2E_LOGS (CI): tauri-driver's and msedgedriver's output, one file per launch.
   const logs = process.env.OPCODE_E2E_LOGS;
   let stdio = 'ignore';
+  let native = DRIVER;
   if (logs) {
     mkdirSync(logs, { recursive: true });
-    const fd = openSync(join(logs, `tauri-driver-${Date.now()}.log`), 'a');
+    const stamp = Date.now();
+    const fd = openSync(join(logs, `tauri-driver-${stamp}.log`), 'a');
     stdio = ['ignore', fd, fd];
+    // tauri-driver passes msedgedriver only its port: a wrapper adds the log.
+    native = join(logs, `msedgedriver-${stamp}.cmd`);
+    writeFileSync(native, `@"${DRIVER}" %* --verbose "--log-path=${join(logs, `msedgedriver-${stamp}.log`)}"\r\n`);
   }
-  const driverProc = spawn(TAURI_DRIVER, ['--port', String(PORT), '--native-driver', DRIVER], { env, stdio });
+  const driverProc = spawn(TAURI_DRIVER, ['--port', String(PORT), '--native-driver', native], { env, stdio });
   const base = `http://127.0.0.1:${PORT}`;
   let driver;
   const close = async () => {
