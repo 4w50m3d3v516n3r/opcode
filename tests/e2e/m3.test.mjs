@@ -140,8 +140,18 @@ describe('M3 build & run', { skip: !HAVE && 'no MSYS2 UCRT64 toolchain with CMak
 
   it('failure path: a compile error goes to Problems and the log line opens the source line', async () => {
     const good = readFileSync(main, 'utf8');
+    // The build saves open editors first: wait until the editor has reloaded
+    // each change, or it writes its older text back (slow CI runners).
+    const editorHas = (yes) =>
+      waitUntil(
+        async () =>
+          (await d.execute(() => document.querySelector('.monaco-editor .view-lines')?.textContent ?? '')).includes(
+            'undefined_function',
+          ) === yes,
+        { timeout: 10000, message: `the editor did not reload main.c (${yes ? 'with' : 'without'} the error)` },
+      );
     writeFileSync(main, good.replace('return EXIT_SUCCESS;', 'undefined_function(42);\n    return EXIT_SUCCESS'));
-    await new Promise((r) => setTimeout(r, 600)); // file watcher reloads the editor
+    await editorHas(true);
     assert.equal(await build(d), 'failed');
     const problems = await d.execute(() =>
       [...document.querySelectorAll('.problem')].map((e) => e.textContent ?? '').join('\n'),
@@ -158,7 +168,7 @@ describe('M3 build & run', { skip: !HAVE && 'no MSYS2 UCRT64 toolchain with CMak
       message: 'the editor did not jump to the error line',
     });
     writeFileSync(main, good);
-    await new Promise((r) => setTimeout(r, 600));
+    await editorHas(false);
     assert.equal(await build(d), 'ok');
   });
 
