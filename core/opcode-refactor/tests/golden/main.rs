@@ -75,7 +75,8 @@ struct Params {
     /// parameterObject, static, toFree, toMember); `engine.encapsulateField`:
     /// field/encapsulate's getter, setter and field; `engine.classes`:
     /// class/plan's mode, members, name and base; `engine.introduceConstant`:
-    /// constant/introduce's name, form and scope; `engine.macroTo*`: the form.
+    /// constant/introduce's name, form and scope; `engine.macroTo*`: the form;
+    /// `engine.fileLocal`: names; `engine.opaque`: source, create.
     signature: Option<serde_json::Value>,
     /// Extra clangd arguments (e.g. `--hidden-features`).
     #[serde(default)]

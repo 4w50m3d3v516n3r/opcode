@@ -893,6 +893,55 @@ export async function encapsulateFieldAt(doc: Doc, position: LspPosition, name: 
   await showPlan(plan, false);
 }
 
+/** Make the definitions of `doc` that no other file uses `static`
+ * (ADR-025); always previewed. */
+export async function makeFileLocal(doc: Doc): Promise<void> {
+  const task = startTask({ title: 'Make file-local', message: 'Searching for uses in other files…' });
+  let plan: RefactorPlan;
+  try {
+    origin = activeDoc()?.path ?? origin;
+    plan = await refactorApi.makeFileLocal(doc.path, buffersFor());
+    task.finish('done');
+  } catch (e) {
+    task.finish('failed', message(e));
+    if (message(e) === 'no-engine') throw new Error('Making definitions file-local needs the refactoring engine.');
+    throw e;
+  }
+  lastRename = null;
+  await showPlan(plan, false);
+}
+
+/** Move the struct `name` at `position` out of its header (ADR-025), with
+ * create and destroy functions if picked; always previewed. */
+export async function opaqueStructAt(doc: Doc, position: LspPosition, name: string): Promise<void> {
+  const picked = await showQuickPick(
+    [
+      { id: 'plain', value: false, label: 'Move the definition', description: 'The header keeps a declaration' },
+      {
+        id: 'create',
+        value: true,
+        label: 'Move it, and add create and destroy functions',
+        description: 'calloc and free, declared in the header',
+      },
+    ],
+    { placeholder: `Make ${name} an opaque handle` },
+  );
+  if (!picked) return;
+  const task = startTask({ title: 'Opaque handle', message: `Checking the uses of ${name}…` });
+  let plan: RefactorPlan;
+  try {
+    origin = activeDoc()?.path ?? origin;
+    plan = await refactorApi.opaqueStruct(doc.path, position, name, picked.value, buffersFor());
+    task.finish('done');
+  } catch (e) {
+    task.finish('failed', message(e));
+    if (message(e) === 'no-engine') throw new Error('Making a struct opaque needs the refactoring engine.');
+    throw e;
+  }
+  lastRename = null;
+  await showPlan(plan, false);
+}
+
 /** Convert the macro `name` at `position` (ADR-025) to a constant (the form
  * picked from the language's) or an inline function; always previewed. */
 export async function convertMacroAt(

@@ -291,6 +291,13 @@ gefunden:
   inline`) mit den Typen der Argumente aller Aufrufe. Ein Makro in `#if`
   oder `#ifdef`, eines, das ein Argument zuweist, `#`/`##` nutzt oder mit
   verschiedenen Typen aufgerufen wird, wird aufgelistet statt geändert.
+- **Macros and C Linkage > Make Definitions File-Local**: `static` für
+  jede Funktion und Variable der Quelldatei, die kein Header deklariert
+  und keine andere Datei nutzt. **Struct to Opaque Handle…** verschiebt
+  die Definition eines Structs aus dem Header in die gleichnamige
+  Quelldatei; der Header behält `struct S;` und auf Wunsch `s_create` und
+  `s_destroy`. Eine Datei, die ein Feld liest oder die Größe braucht,
+  verhindert die Änderung.
 - **Macros and C Linkage > Add Const to Pointer Parameters**: jeder
   Zeigerparameter `T *`, über den die Funktion nie schreibt (und den sie
   nicht an etwas weitergibt, das es könnte), wird `const T *`, in jeder

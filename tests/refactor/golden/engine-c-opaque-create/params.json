@@ -1,0 +1,11 @@
+{
+  "refactoring": "engine.opaque",
+  "file": "point.h",
+  "cursor": "Point {",
+  "signature": {
+    "create": true
+  },
+  "note": "Opaque handle with create and destroy: declared in point.h, defined in point.c with calloc and free (stdlib.h is added).",
+  "standards": ["c17"],
+  "clangd": 22
+}

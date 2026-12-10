@@ -41,6 +41,9 @@
 - **Class Members > Convert to Free Function** and **Convert to Member
   Function**: the object becomes the first parameter, or the first
   parameter becomes the object, at the definition and every call.
+- **Macros and C Linkage > Make Definitions File-Local** and **Struct to
+  Opaque Handle…**: `static` for what no other file uses; a struct's
+  definition leaves its header, optionally with create and destroy.
 - **Macros and C Linkage > Macro to Constant / Macro to Function**: from
   the preprocessor's record of every expansion in every configuration;
   what cannot follow is listed and blocks the change.

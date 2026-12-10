@@ -32,7 +32,7 @@ pub struct Refactor {
 }
 
 /// The text of an open editor buffer.
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Clone, Deserialize)]
 pub struct Buffer {
     path: PathBuf,
     text: String,
@@ -1122,6 +1122,107 @@ pub async fn refactor_convert_macro(
         ("macro", title),
         json!({ "macro": name, "to": to, "request": request }),
     )
+}
+
+/// Make the definitions of the source `file` that no other file uses
+/// `static` (ADR-025): the engine names them, the files that mention any of
+/// them are the candidates. Always a preview.
+#[tauri::command]
+pub async fn refactor_make_file_local(
+    state: State<'_, AppState>,
+    ws: State<'_, Workspace>,
+    tc: State<'_, Toolchains>,
+    r: State<'_, Refactor>,
+    file: PathBuf,
+    buffers: Vec<Buffer>,
+) -> Result<RefactorPlan, String> {
+    let start = opcode_refactor::text::Position {
+        line: 0,
+        character: 0,
+    };
+    let (described, _, _) = signature_request(
+        &state,
+        &ws,
+        &tc,
+        &r,
+        &file,
+        start,
+        &[],
+        ("linkage/describe", None),
+        buffers.clone(),
+    )
+    .await?;
+    let names: Vec<String> = described["symbols"]
+        .as_array()
+        .map(|a| {
+            a.iter()
+                .filter_map(|s| s["name"].as_str().map(str::to_string))
+                .collect()
+        })
+        .unwrap_or_default();
+    if names.is_empty() {
+        return Err("Nothing in this file has external linkage that it could lose.".into());
+    }
+    let (answer, warnings, map) = signature_request(
+        &state,
+        &ws,
+        &tc,
+        &r,
+        &file,
+        start,
+        &names,
+        ("linkage/plan", Some(json!({ "names": names }))),
+        buffers,
+    )
+    .await?;
+    let title = answer["symbol"]["title"]
+        .as_str()
+        .unwrap_or("Make definitions file-local")
+        .to_string();
+    engine_plan(
+        &r,
+        answer,
+        warnings,
+        &map,
+        ("linkage", title),
+        json!({ "names": names }),
+    )
+}
+
+/// Move the struct `name` at `position` in a header to its source and leave
+/// an opaque declaration (ADR-025); `create` adds create and destroy
+/// functions. Always a preview.
+#[tauri::command]
+#[allow(clippy::too_many_arguments)] // Tauri passes state as arguments.
+pub async fn refactor_opaque_struct(
+    state: State<'_, AppState>,
+    ws: State<'_, Workspace>,
+    tc: State<'_, Toolchains>,
+    r: State<'_, Refactor>,
+    file: PathBuf,
+    position: opcode_refactor::text::Position,
+    name: String,
+    create: bool,
+    buffers: Vec<Buffer>,
+) -> Result<RefactorPlan, String> {
+    let request = json!({ "create": create });
+    let (answer, warnings, map) = signature_request(
+        &state,
+        &ws,
+        &tc,
+        &r,
+        &file,
+        position,
+        std::slice::from_ref(&name),
+        ("struct/opaque", Some(request.clone())),
+        buffers,
+    )
+    .await?;
+    let title = answer["symbol"]["title"]
+        .as_str()
+        .unwrap_or("Make a struct opaque")
+        .to_string();
+    engine_plan(&r, answer, warnings, &map, ("struct", title), request)
 }
 
 /// The class at `position`, named `name`, and its members (ADR-024): what

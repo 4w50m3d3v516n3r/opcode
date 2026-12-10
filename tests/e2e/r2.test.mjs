@@ -23,6 +23,8 @@ int scale(int value, int factor);
 `,
   'src/geometry.cpp': `#include "geometry.h"
 
+int product(int a, int b) { return a * b; }
+
 int scale(int value, int factor) { return value * factor; }
 `,
   'src/units.h': `#pragma once
@@ -399,6 +401,26 @@ describe('R2 change signature', {
     await d.run('refactor.undo');
     await waitUntil(async () => (await shown('src/macros.h')).includes('#define TWICE(x)'), {
       message: 'undo did not restore macros.h',
+    });
+  });
+
+  it('Macros and C Linkage > Make Definitions File-Local: a helper no other file uses becomes static', async () => {
+    await open('src/geometry.cpp', 'product(int');
+    await d.fire('refactor.makeFileLocal');
+    await d.waitFor('.rf-preview .rf-name', { timeout: 60000 });
+    assert.match(await d.execute(() => document.querySelector('.rf-name')?.textContent), /Make 'product' file-local/);
+    await (await d.waitFor('[data-action="apply"]:not([disabled])', { timeout: 30000 })).click();
+    await waitUntil(async () => (await shown('src/geometry.cpp')).includes('static int product(int a, int b)'), {
+      message: 'product did not become static',
+    });
+    const after = await shown('src/geometry.cpp');
+    assert.ok(
+      after.includes('int scale(int value') && !after.includes('static int scale'),
+      'scale (declared in the header) stays',
+    );
+    await d.run('refactor.undo');
+    await waitUntil(async () => !(await shown('src/geometry.cpp')).includes('static'), {
+      message: 'undo did not restore geometry.cpp',
     });
   });
 });

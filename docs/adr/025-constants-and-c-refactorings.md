@@ -108,6 +108,18 @@ is a `name` blocker; a name declared after the macro shows in the
 recheck. Continuation lines join into one; a comment after the
 `#define` stays after the declaration.
 
+**Linkage and opaque handles, as built:** `linkage.cpp`. A name another
+candidate declares or uses stays external with a `usedElsewhere`
+*warning*, not a blocker: the command offers every definition of the file
+at once, and the rest can still become `static`. An info note says that
+only files naming the symbols were searched. The app asks
+`linkage/describe` for the names first and then searches the project for
+each. The opaque handle takes the source of the same name beside the
+header (`.c`, `.cpp`, `.cc`, `.cxx`) and refuses without one; in C++ a
+struct with member functions or bases is refused (a PIMPL is the C++
+idiom, R3). The definition goes after the source's last `#include`, and
+`<stdlib.h>` is added for create and destroy when missing.
+
 ## Consequences
 
 - Two engine files: `constants.cpp` (items 1–3: literals and macros share

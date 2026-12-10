@@ -38,9 +38,11 @@ import {
   introduceConstantAt,
   introduceParameterObjectAt,
   type LspCodeAction,
+  makeFileLocal,
   moveDefinitionAt,
   moveToFileAt,
   moveToNamespaceAt,
+  opaqueStructAt,
   PREVIEW_PANEL,
   qualifyAt,
   renameAt,
@@ -285,6 +287,23 @@ async function encapsulateField(): Promise<void> {
   }
 }
 
+/** Move the struct under the cursor out of its header (ADR-025). */
+async function opaqueStruct(): Promise<void> {
+  const h = here();
+  if (!h) return;
+  const pos = h.ed.getPosition();
+  const word = pos && h.ed.getModel()?.getWordAtPosition(pos)?.word;
+  if (!pos || !word) {
+    notify({ message: 'Place the cursor on a struct in a header', severity: 'info', source: 'Refactoring' });
+    return;
+  }
+  try {
+    await opaqueStructAt(h.doc, { line: pos.lineNumber - 1, character: pos.column - 1 }, word);
+  } catch (e) {
+    fail(e);
+  }
+}
+
 /** Convert the macro under the cursor (ADR-025). */
 async function convertMacro(to: 'constant' | 'function'): Promise<void> {
   const h = here();
@@ -458,6 +477,26 @@ export const refactorCommands: UiCommand[] = [
     title: 'Add const to Pointer Parameters',
     category: 'Refactor',
     handler: () => changeSignature('constPointers'),
+  },
+  {
+    id: 'refactor.makeFileLocal',
+    title: 'Make Definitions File-Local',
+    category: 'Refactor',
+    handler: async () => {
+      const h = here();
+      if (!h) return;
+      try {
+        await makeFileLocal(h.doc);
+      } catch (e) {
+        fail(e);
+      }
+    },
+  },
+  {
+    id: 'refactor.opaqueStruct',
+    title: 'Struct to Opaque Handle…',
+    category: 'Refactor',
+    handler: () => opaqueStruct(),
   },
   {
     id: 'refactor.macroToConstant',

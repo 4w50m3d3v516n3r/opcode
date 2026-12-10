@@ -1,0 +1,12 @@
+{
+  "refactoring": "engine.opaque",
+  "file": "list.h",
+  "cursor": "struct List {",
+  "signature": {},
+  "expectBlockers": ["compile"],
+  "expectWarnings": ["newError"],
+  "apply": false,
+  "note": "Negative: main.c reads l->size; the struct cannot leave the header.",
+  "standards": ["c17"],
+  "clangd": 22
+}

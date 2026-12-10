@@ -214,6 +214,8 @@ export const MENUS: Menu[] = [
               cmd('Macro to C&onstant…', 'refactor.macroToConstant', { enabled: hasDoc }),
               cmd('Macro to &Function', 'refactor.macroToFunction', { enabled: hasDoc }),
               cmd('Add &Const to Pointer Parameters', 'refactor.constPointerParameters', { enabled: hasDoc }),
+              cmd('Make Definitions File-&Local', 'refactor.makeFileLocal', { enabled: hasDoc }),
+              cmd('Struct to Opaque &Handle…', 'refactor.opaqueStruct', { enabled: hasDoc }),
             ],
           },
           cmd('Move Definition to &Source', 'refactor.moveToSource', { enabled: hasDoc }),

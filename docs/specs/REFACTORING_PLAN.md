@@ -168,7 +168,7 @@ realistic to pin and build here. Spec §6's budgets stay unmeasured.)
    object-like macros → `enum`, `static const` or `constexpr` (C23); `const`
    on pointer parameters never written through; file-scope functions and
    variables not used elsewhere → `static`; struct and its functions →
-   opaque handle.
+   opaque handle (done: 14 golden cases, an engine test, 2 E2E tests).
 8. **Corpus:** extract function and change signature (a parameter added
    with a default) join the random renames.
 

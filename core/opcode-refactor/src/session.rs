@@ -86,7 +86,7 @@ pub struct Applied {
 
 /// The default verification level of a refactoring kind (ADR-018).
 pub fn default_level(kind: &str) -> Level {
-    const BUILD: [&str; 15] = [
+    const BUILD: [&str; 17] = [
         "rename",
         "delete",
         "renameFile",
@@ -102,6 +102,8 @@ pub fn default_level(kind: &str) -> Level {
         "class",
         "constant",
         "macro",
+        "linkage",
+        "struct",
     ];
     let tweak = kind.rsplit('.').next().unwrap_or(kind);
     if BUILD.contains(&tweak) {

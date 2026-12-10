@@ -1,0 +1,9 @@
+{
+  "refactoring": "engine.opaque",
+  "file": "list.h",
+  "cursor": "struct List {",
+  "signature": {},
+  "note": "Opaque handle: the definition moves to list.c after its includes; list.h keeps typedef struct List List and its comment. main.c only uses the functions, so it still compiles.",
+  "standards": ["c17"],
+  "clangd": 22
+}

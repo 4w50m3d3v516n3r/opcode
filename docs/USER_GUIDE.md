@@ -272,6 +272,15 @@ uses `#` or `##`, or is called with arguments of different types is
 listed instead; an argument with side effects that the macro evaluated
 twice is flagged, since the function evaluates it once.
 
+**Macros and C Linkage > Make Definitions File-Local** adds `static` to
+every function and variable the source file defines that no header
+declares and no other file uses (a name used elsewhere stays, and the
+preview says where). **Struct to Opaque Handle…**, on a struct in a
+header, moves its definition to the source file of the same name; the
+header keeps `struct S;` (or `typedef struct S S;`) and, if picked,
+`s_create` and `s_destroy`. A file that reads a member or takes the
+struct's size blocks the change and is named.
+
 **Macros and C Linkage > Add Const to Pointer Parameters** makes each
 pointer parameter `T *` that the function never writes through (and does
 not hand on to something that may) a `const T *`, in every declaration;

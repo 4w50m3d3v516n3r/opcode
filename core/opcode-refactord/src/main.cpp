@@ -4,6 +4,7 @@
 #include "engine.h"
 #include "classes.h"
 #include "constants.h"
+#include "linkage.h"
 #include "extract.h"
 #include "fields.h"
 #include "inline.h"
@@ -125,7 +126,7 @@ private:
       return ch_.reply(r.id, json::Object{
                                  {"name", "opcode-refactord"},
                                  {"llvmVersion", OPCODE_LLVM_VERSION},
-                                 {"capabilities", json::Object{{"check", true}, {"rename", true}, {"includes", true}, {"delete", true}, {"extractVariable", true}, {"extractFunction", true}, {"inline", true}, {"moveDefinition", true}, {"createMatching", true}, {"moveToFile", true}, {"moveToNamespace", true}, {"changeSignature", true}, {"encapsulateField", true}, {"classes", true}, {"constants", true}, {"macros", true}}},
+                                 {"capabilities", json::Object{{"check", true}, {"rename", true}, {"includes", true}, {"delete", true}, {"extractVariable", true}, {"extractFunction", true}, {"inline", true}, {"moveDefinition", true}, {"createMatching", true}, {"moveToFile", true}, {"moveToNamespace", true}, {"changeSignature", true}, {"encapsulateField", true}, {"classes", true}, {"constants", true}, {"macros", true}, {"linkage", true}, {"opaque", true}}},
                              });
     if (r.method == "shutdown") {
       shutdown_ = true;
@@ -173,6 +174,15 @@ private:
       auto result = r.method == "constant/introduce" ? opcode::introduceConstant(engine_, r.params, current_cancelled_)
                     : r.method == "macro/toConstant"  ? opcode::macroToConstant(engine_, r.params, current_cancelled_)
                                                       : opcode::macroToFunction(engine_, r.params, current_cancelled_);
+      if (!result)
+        return ch_.error(r.id, current_cancelled_ ? opcode::kRequestCancelled : opcode::kInvalidParams,
+                         llvm::toString(result.takeError()));
+      return ch_.reply(r.id, std::move(*result));
+    }
+    if (r.method == "linkage/describe" || r.method == "linkage/plan" || r.method == "struct/opaque") {
+      auto result = r.method == "linkage/describe" ? opcode::describeLinkage(engine_, r.params, current_cancelled_)
+                    : r.method == "linkage/plan"   ? opcode::planLinkage(engine_, r.params, current_cancelled_)
+                                                   : opcode::planOpaque(engine_, r.params, current_cancelled_);
       if (!result)
         return ch_.error(r.id, current_cancelled_ ? opcode::kRequestCancelled : opcode::kInvalidParams,
                          llvm::toString(result.takeError()));

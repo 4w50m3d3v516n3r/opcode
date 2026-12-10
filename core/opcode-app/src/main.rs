@@ -317,6 +317,8 @@ fn main() {
             refactor::refactor_class_plan,
             refactor::refactor_introduce_constant,
             refactor::refactor_convert_macro,
+            refactor::refactor_make_file_local,
+            refactor::refactor_opaque_struct,
             refactor::refactor_rename_file,
             refactor::refactor_git_uncommitted,
             refactor::refactor_git_checkpoint,

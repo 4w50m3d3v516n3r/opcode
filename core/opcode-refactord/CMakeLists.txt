@@ -31,6 +31,7 @@ add_executable(opcode-refactord
   src/ast.cpp
   src/classes.cpp
   src/constants.cpp
+  src/linkage.cpp
   src/recheck.cpp
   src/extract.cpp
   src/fields.cpp

@@ -186,6 +186,12 @@ export const refactorApi = {
     signature: SignatureSpec | ParameterObjectSpec | ConvertSpec,
     buffers: Buffer[],
   ) => invoke<RefactorPlan>('refactor_change_signature', { file, position, name, signature, buffers }),
+  /** Make the definitions of `file` no other file uses static (ADR-025). */
+  makeFileLocal: (file: string, buffers: Buffer[]) =>
+    invoke<RefactorPlan>('refactor_make_file_local', { file, buffers }),
+  /** Move the struct at `position` to its source; the header keeps a declaration (ADR-025). */
+  opaqueStruct: (file: string, position: LspPosition, name: string, create: boolean, buffers: Buffer[]) =>
+    invoke<RefactorPlan>('refactor_opaque_struct', { file, position, name, create, buffers }),
   /** Convert the macro `name` to a constant of `form` or a function (ADR-025). */
   convertMacro: (
     file: string,

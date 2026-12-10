@@ -216,6 +216,8 @@ async fn plan_ast(
         || p.refactoring == "engine.introduceConstant"
         || p.refactoring == "engine.macroToConstant"
         || p.refactoring == "engine.macroToFunction"
+        || p.refactoring == "engine.fileLocal"
+        || p.refactoring == "engine.opaque"
     {
         let cursor = p.cursor.as_deref().ok_or("cursor is required")?;
         let (offset, _) = text
@@ -243,6 +245,10 @@ async fn plan_ast(
             ("macro/toConstant", "macro", params)
         } else if p.refactoring == "engine.macroToFunction" {
             ("macro/toFunction", "macro", params)
+        } else if p.refactoring == "engine.fileLocal" {
+            ("linkage/plan", "linkage", params)
+        } else if p.refactoring == "engine.opaque" {
+            ("struct/opaque", "struct", params)
         } else {
             ("signature/plan", "signature", params)
         }
@@ -485,7 +491,9 @@ pub async fn run_case(dir: &Path, bin: &Path, work: &Path, p: &Params) -> Result
         || p.refactoring == "engine.classes"
         || p.refactoring == "engine.introduceConstant"
         || p.refactoring == "engine.macroToConstant"
-        || p.refactoring == "engine.macroToFunction";
+        || p.refactoring == "engine.macroToFunction"
+        || p.refactoring == "engine.fileLocal"
+        || p.refactoring == "engine.opaque";
     let (position, new_name) = if renames_file || extracts {
         (
             Position {
