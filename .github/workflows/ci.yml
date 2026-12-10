@@ -98,11 +98,19 @@ jobs:
           update: false
           install: >-
             mingw-w64-ucrt-x86_64-gcc
-            mingw-w64-ucrt-x86_64-clang
-            mingw-w64-ucrt-x86_64-clang-tools-extra
-            mingw-w64-ucrt-x86_64-llvm
             mingw-w64-ucrt-x86_64-cmake
             mingw-w64-ucrt-x86_64-ninja
+      # MSYS2's repository is rolling; opcode-refactord and the golden cases
+      # are pinned to LLVM 22 (core/opcode-refactord/llvm-version.txt), so
+      # LLVM and clang come from MSYS2's archive at the version used locally.
+      - name: LLVM and clang 22 (pinned)
+        shell: msys2 {0}
+        run: |
+          v=22.1.4-4
+          pacman -U --noconfirm $(for p in llvm-libs llvm-tools llvm clang-libs clang clang-tools-extra; do
+            echo "https://repo.msys2.org/mingw/ucrt64/mingw-w64-ucrt-x86_64-$p-$v-any.pkg.tar.zst"
+          done)
+          clang --version | head -1
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
         with: { key: golden }
