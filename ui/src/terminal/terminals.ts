@@ -10,6 +10,7 @@ import { ipc } from '../core/ipc.ts';
 import { notify } from '../core/notifications.ts';
 import { settings } from '../core/settings.ts';
 import { currentTokens } from '../core/theme.ts';
+import { EarlyEvents } from './early.ts';
 
 export interface Session {
   id: number;
@@ -21,6 +22,8 @@ export interface Session {
 }
 
 const sessions = new Map<number, Session>();
+/** Output and exits that arrive before terminal_spawn returns their id. */
+const early = new EarlyEvents();
 const [list, setList] = createSignal<Session[]>([]);
 const [active, setActive] = createSignal<number | null>(null);
 
@@ -57,13 +60,15 @@ function theme(t: Record<string, string>) {
 async function listen(): Promise<void> {
   if (listening) return;
   listening = true;
-  await ipc.onTerminalData((id, data) => sessions.get(id)?.term.write(data));
+  await ipc.onTerminalData((id, data) => {
+    const s = sessions.get(id);
+    if (s) s.term.write(data);
+    else early.data(id, data);
+  });
   await ipc.onTerminalExit((id, code) => {
     const s = sessions.get(id);
-    if (!s) return;
-    s.exited = true;
-    s.term.write(`\r\n\x1b[2m[process exited${code === null ? '' : ` with code ${code}`}]\x1b[0m\r\n`);
-    setList([...sessions.values()]);
+    if (s) markExited(s, code);
+    else early.exit(id, code);
   });
   createRoot(() => {
     createEffect(() => {
@@ -77,6 +82,12 @@ async function listen(): Promise<void> {
       }
     });
   });
+}
+
+function markExited(s: Session, code: number | null): void {
+  s.exited = true;
+  s.term.write(`\r\n\x1b[2m[process exited${code === null ? '' : ` with code ${code}`}]\x1b[0m\r\n`);
+  setList([...sessions.values()]);
 }
 
 export interface TerminalOptions {
@@ -122,6 +133,10 @@ export async function createTerminal(opts: TerminalOptions = {}): Promise<Sessio
   const s: Session = { id, title, term, fit, element, exited: false };
   sessions.set(id, s);
   setList([...sessions.values()]);
+  // A quick program may have printed, or even exited, before its id came back.
+  const missed = early.take(id);
+  for (const d of missed?.data ?? []) term.write(d);
+  if (missed && missed.exit !== undefined) markExited(s, missed.exit);
   setActive(id);
   return s;
 }
