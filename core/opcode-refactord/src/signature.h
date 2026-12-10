@@ -13,11 +13,14 @@ namespace opcode {
 /// signature/describe: `{file, offset, files?, configs?, driver?,
 /// overlays?}`. The function at the cursor (its name in a declaration, a
 /// definition or a call) as `{name, qualifiedName, language: "c" | "c++",
-/// returnType, parameters: [{name, type, default}], variadic, member,
+/// returnType, parameters: [{name, type, default, constPointer}], variadic, member,
 /// const, noexcept, nodiscard, virtual, functions: [{name, path, line}],
 /// calls}`: `functions` are the declarations it is one with (itself and,
 /// for a virtual function, every override in the hierarchy), `calls` the
-/// calls found in `files`. Fails with the reason for what cannot change
+/// calls found in `files`. `constPointer` is the parameter's type with
+/// `const` added (`const T *`) when it is a pointer `T *` (as written, one
+/// level) and no definition in the hierarchy writes through it (ADR-025),
+/// else null. Fails with the reason for what cannot change
 /// (operators, constructors, templates, system headers, main).
 llvm::Expected<llvm::json::Value> describeSignature(Engine &engine, const llvm::json::Object &params,
                                                    const std::atomic<bool> &cancelled);

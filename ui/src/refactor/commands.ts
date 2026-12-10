@@ -27,6 +27,7 @@ import {
   changeSignatureAt,
   classRefactoringAt,
   codeActionsAt,
+  constPointersAt,
   convertAt,
   createMatchingFor,
   deleteAt,
@@ -240,7 +241,7 @@ async function moveToNamespace(): Promise<void> {
 /** Change the signature of the function at the cursor (ADR-023), put some
  * of its parameters into a struct, or make it static or const (ADR-024). */
 async function changeSignature(
-  how: 'dialog' | 'object' | 'static' | 'const' | 'free' | 'member' = 'dialog',
+  how: 'dialog' | 'object' | 'static' | 'const' | 'free' | 'member' | 'constPointers' = 'dialog',
 ): Promise<void> {
   const h = here();
   if (!h) return;
@@ -257,6 +258,7 @@ async function changeSignature(
     if (how === 'object') await introduceParameterObjectAt(h.doc, at, word);
     else if (how === 'static' || how === 'const') await qualifyAt(h.doc, at, word, how);
     else if (how === 'free' || how === 'member') await convertAt(h.doc, at, word, how);
+    else if (how === 'constPointers') await constPointersAt(h.doc, at, word);
     else await changeSignatureAt(h.doc, at, word);
   } catch (e) {
     fail(e);
@@ -432,6 +434,12 @@ export const refactorCommands: UiCommand[] = [
     title: 'Extract Variable…',
     category: 'Refactor',
     handler: () => extract(false),
+  },
+  {
+    id: 'refactor.constPointerParameters',
+    title: 'Add const to Pointer Parameters',
+    category: 'Refactor',
+    handler: () => changeSignature('constPointers'),
   },
   {
     id: 'refactor.introduceConstant',

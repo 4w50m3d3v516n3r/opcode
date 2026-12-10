@@ -207,6 +207,13 @@ export const MENUS: Menu[] = [
               cmd('Push Members &Down…', 'refactor.pushMembersDown', { enabled: hasDoc }),
             ],
           },
+          {
+            kind: 'submenu',
+            label: 'Macros and C Lin&kage',
+            items: () => [
+              cmd('Add &Const to Pointer Parameters', 'refactor.constPointerParameters', { enabled: hasDoc }),
+            ],
+          },
           cmd('Move Definition to &Source', 'refactor.moveToSource', { enabled: hasDoc }),
           cmd('Move Definition to &Header', 'refactor.moveToHeader', { enabled: hasDoc }),
           cmd('Move to &File…', 'refactor.moveToFile', { enabled: hasDoc }),

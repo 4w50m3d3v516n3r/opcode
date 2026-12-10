@@ -139,6 +139,9 @@ struct FnDecl {
   std::string ns, indent;
   unsigned topBegin = 0;
   std::vector<bool> mutated;
+  // For const pointer parameters (ADR-025): `T *` as written, T not const,
+  // not a pointer or a function; and whether the body writes through it.
+  std::vector<bool> plainPointer, pointeeMutated;
 };
 
 struct Arg {
@@ -624,6 +627,17 @@ private:
     d.uses.resize(f->getNumParams());
     d.usedInMacro.resize(f->getNumParams());
     d.mutated.resize(f->getNumParams());
+    d.plainPointer.resize(f->getNumParams());
+    d.pointeeMutated.resize(f->getNumParams());
+    for (unsigned i = 0; i < f->getNumParams(); ++i) {
+      clang::QualType t = f->getParamDecl(i)->getTypeSourceInfo() ? f->getParamDecl(i)->getTypeSourceInfo()->getType()
+                                                                  : f->getParamDecl(i)->getType();
+      if (const auto *pt = llvm::dyn_cast<clang::PointerType>(t.getTypePtr()); pt && !t.isConstQualified()) {
+        clang::QualType to = pt->getPointeeType();
+        d.plainPointer[i] = !to.isConstQualified() && !to->isPointerType() && !to->isFunctionType() &&
+                            !to->isMemberPointerType() && !to->isArrayType();
+      }
+    }
     d.ns = nsOf(f->getDeclContext());
     clang::PrintingPolicy policy(lo_);
     d.returnType = f->getReturnType().getAsString(policy);
@@ -821,10 +835,15 @@ private:
     if (d.definition && f->getBody()) {
       BodyNames names(f, sm_, d.file, &d, d.bindings);
       names.TraverseStmt(f->getBody());
-      if (!avoid_.empty()) {
+      bool pointers = std::any_of(d.plainPointer.begin(), d.plainPointer.end(), [](bool b) { return b; });
+      if (!avoid_.empty() || pointers) {
         clang::ExprMutationAnalyzer mutations(*f->getBody(), ctx_);
-        for (unsigned i = 0; i < f->getNumParams(); ++i)
-          d.mutated[i] = mutations.isMutated(f->getParamDecl(i));
+        for (unsigned i = 0; i < f->getNumParams(); ++i) {
+          if (!avoid_.empty())
+            d.mutated[i] = mutations.isMutated(f->getParamDecl(i));
+          if (d.plainPointer[i])
+            d.pointeeMutated[i] = mutations.isPointeeMutated(f->getParamDecl(i));
+        }
       }
     }
     if (d.first && (!avoid_.empty() || m)) {
@@ -1350,7 +1369,25 @@ llvm::Expected<json::Value> describeSignature(Engine &engine, const json::Object
     for (const FnDecl *d : f->decls)
       if (d->usr == r.usr && i < d->params.size() && d->params[i].hasDefault)
         def = d->params[i].defaultText;
-    ps.push_back(json::Object{{"name", r.params[i].name}, {"type", r.params[i].type}, {"default", def}});
+    // `const T *` when no definition in the hierarchy writes through it
+    // (and there is one): ADR-025.
+    bool defined = false, constable = i < r.plainPointer.size() && r.plainPointer[i];
+    for (const FnDecl *d : f->decls) {
+      if (i >= d->plainPointer.size() || !d->plainPointer[i])
+        constable = false;
+      else if (d->definition) {
+        defined = true;
+        if (d->pointeeMutated[i])
+          constable = false;
+      }
+    }
+    json::Value constPointer = nullptr;
+    if (constable && defined)
+      constPointer = "const " + r.params[i].type;
+    ps.push_back(json::Object{{"name", r.params[i].name},
+                              {"type", r.params[i].type},
+                              {"default", def},
+                              {"constPointer", std::move(constPointer)}});
   }
   std::set<std::string> listed;
   for (const FnDecl *d : f->decls)

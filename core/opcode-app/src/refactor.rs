@@ -932,6 +932,9 @@ pub async fn refactor_change_signature(
         None if signature["toFree"] == true => {
             format!("Convert '{}' to a free function", name)
         }
+        None if signature["constPointers"] == true => {
+            format!("Add const to the pointer parameters of '{}'", name)
+        }
         None if signature["toMember"] == true => {
             format!("Convert '{}' to a member function", name)
         }

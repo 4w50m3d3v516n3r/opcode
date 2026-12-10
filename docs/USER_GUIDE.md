@@ -262,6 +262,11 @@ changes. A string becomes an array, so `sizeof` does not change. A name
 already used in the file is refused; in C, a `static const` where a
 constant expression is needed (a `case` label) is flagged.
 
+**Macros and C Linkage > Add Const to Pointer Parameters** makes each
+pointer parameter `T *` that the function never writes through (and does
+not hand on to something that may) a `const T *`, in every declaration;
+callers need no change.
+
 The rest of **Class Members** changes a class's shape; each opens a
 dialog that lists the members it can move, with the one at the cursor
 checked:

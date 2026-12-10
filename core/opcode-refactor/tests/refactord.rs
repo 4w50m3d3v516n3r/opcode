@@ -185,3 +185,57 @@ async fn survives_being_killed_mid_request_and_cancels() {
     assert!(e.request("debug/sleep", json!({"ms": 1})).await.is_ok());
     e.shutdown().await;
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn describes_which_pointer_parameters_can_become_const() {
+    // ADR-025: `const T *` only where no definition writes through the
+    // pointer, it does not escape to a non-const pointer, and the type is
+    // written as one level of pointer.
+    let Some(exe) = exe() else { return };
+    let e = engine(exe);
+    let src = r#"#include <cstring>
+typedef int *IntPtr;
+void sink(int *p);
+int f(int *read, int *written, char *escapes, const int *already, int **twice, IntPtr typed, int *passed) {
+  *written = *read;
+  sink(passed);
+  return (int)std::strlen(escapes) + *already + **twice + *typed;
+}
+void sink(int *p) { *p = 0; }
+"#;
+    let (_p, file, db) = project("constptr", src);
+    e.request(
+        "compileDatabases/load",
+        json!({"databases": [{"config": "x64-debug", "path": db}]}),
+    )
+    .await
+    .unwrap();
+    let offset = src.find("f(int").unwrap();
+    let r = e
+        .request(
+            "signature/describe",
+            json!({"file": file, "offset": offset, "configs": ["x64-debug"], "files": [file]}),
+        )
+        .await
+        .unwrap();
+    let got: Vec<Value> = r["parameters"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|p| p["constPointer"].clone())
+        .collect();
+    assert_eq!(
+        got,
+        vec![
+            json!("const int *"),
+            Value::Null, // written through
+            json!("const char *"),
+            Value::Null, // const already
+            Value::Null, // two levels
+            Value::Null, // through a typedef
+            Value::Null, // escapes to a non-const pointer
+        ],
+        "{r}"
+    );
+    e.shutdown().await;
+}

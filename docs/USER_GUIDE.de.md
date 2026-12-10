@@ -285,6 +285,10 @@ gefunden:
   ob nur dieses Literal, jedes gleiche in der Funktion oder jedes gleiche
   in der Datei ersetzt wird. Ein String wird ein Array, `sizeof` bleibt
   gleich. Ein Name, den die Datei schon kennt, wird abgelehnt.
+- **Macros and C Linkage > Add Const to Pointer Parameters**: jeder
+  Zeigerparameter `T *`, über den die Funktion nie schreibt (und den sie
+  nicht an etwas weitergibt, das es könnte), wird `const T *`, in jeder
+  Deklaration.
 - **Class Members > Extract Interface… / Extract Superclass… / Extract
   Class… / Pull Members Up… / Push Members Down…**: ändern die Gestalt
   einer Klasse. Der Dialog listet die Member, die sich verschieben lassen

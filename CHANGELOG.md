@@ -41,6 +41,8 @@
 - **Class Members > Convert to Free Function** and **Convert to Member
   Function**: the object becomes the first parameter, or the first
   parameter becomes the object, at the definition and every call.
+- **Macros and C Linkage > Add Const to Pointer Parameters**: proven by
+  clang's mutation analysis and a recheck of every caller.
 - **Edit > Refactor > Replace Literal with Constant…**: `constexpr`,
   `static const`, `#define` or `enum` by language; this literal, every
   equal one in the function, or in the file.

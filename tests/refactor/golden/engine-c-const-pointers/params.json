@@ -1,0 +1,29 @@
+{
+  "refactoring": "engine.changeSignature",
+  "file": "stats.c",
+  "cursor": "sum(int",
+  "signature": {
+    "constPointers": true,
+    "parameters": [
+      {
+        "from": 0,
+        "name": "values",
+        "type": "const int *"
+      },
+      {
+        "from": 1,
+        "name": "n",
+        "type": "int"
+      },
+      {
+        "from": 2,
+        "name": "calls",
+        "type": "int *"
+      }
+    ]
+  },
+  "roundTrip": false,
+  "note": "Add const to pointer parameters, as signature/describe proposes it: values is only read, calls is written through and keeps its type. The header and the definition change; the call stays.",
+  "standards": ["c17"],
+  "clangd": 22
+}

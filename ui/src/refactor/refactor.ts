@@ -833,6 +833,28 @@ export async function qualifyAt(
   });
 }
 
+/** Add `const` to the pointer parameters of the function at `position` that
+ * no definition writes through (ADR-025); the recheck proves it. */
+export async function constPointersAt(doc: Doc, position: LspPosition, name: string): Promise<void> {
+  await signatureAt(doc, position, name, 'Add const to pointer parameters', async (d) => {
+    const which = d.parameters.flatMap((p, i) => (p.constPointer ? [i] : []));
+    if (which.length === 0)
+      throw new Error(
+        `No pointer parameter of '${d.qualifiedName}' can be const: each is written through, escapes, or is const already.`,
+      );
+    const spec = specOf(d, draftOf(d));
+    return {
+      ...spec,
+      constPointers: true,
+      parameters: spec.parameters.map((p) =>
+        p.from !== undefined && d.parameters[p.from]?.constPointer
+          ? { ...p, type: d.parameters[p.from]?.constPointer ?? p.type }
+          : p,
+      ),
+    };
+  });
+}
+
 /** Convert the function at `position` between member and free function
  * (ADR-024): a member takes its object as a first parameter `self`; a
  * free function moves into the class of its first parameter. */

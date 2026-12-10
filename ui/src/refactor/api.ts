@@ -113,7 +113,9 @@ export interface SignatureDescription {
   qualifiedName: string;
   language: 'c' | 'c++';
   returnType: string;
-  parameters: { name: string; type: string; default: string }[];
+  /** `constPointer`: the type with `const` added, when no definition writes
+   * through the pointer (ADR-025). */
+  parameters: { name: string; type: string; default: string; constPointer?: string | null }[];
   variadic: boolean;
   /** A member function that is not static: it can be const. */
   member: boolean;
@@ -139,6 +141,8 @@ export interface SignatureSpec {
   nodiscard?: boolean;
   /** Make a member function static (ADR-024); only true is offered. */
   static?: boolean;
+  /** Only pointer parameters gain const (ADR-025): names the plan. */
+  constPointers?: boolean;
 }
 
 /** Member ↔ free function (ADR-024): signature/plan in that mode. */
