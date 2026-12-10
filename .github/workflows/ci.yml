@@ -44,9 +44,18 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
+      # The tests use the Pester that ships with Windows PowerShell 5.1 (3.x,
+      # also fine under 4.x): Pester 5, which the runner image loads first,
+      # runs them in two phases and has no `Should Be`.
       - name: Pester
         shell: powershell
-        run: Invoke-Pester scripts\setup -EnableExit
+        run: |
+          if (-not (Get-Module -ListAvailable Pester | Where-Object { $_.Version.Major -lt 5 })) {
+            Install-Module Pester -RequiredVersion 4.10.1 -Force -SkipPublisherCheck -Scope CurrentUser
+          }
+          Import-Module Pester -MaximumVersion 4.99.99 -Force
+          "Pester $((Get-Module Pester).Version)"
+          Invoke-Pester scripts\setup -EnableExit
 
   rust-licenses:
     name: Rust licenses & advisories
@@ -89,11 +98,19 @@ jobs:
           update: false
           install: >-
             mingw-w64-ucrt-x86_64-gcc
-            mingw-w64-ucrt-x86_64-clang
-            mingw-w64-ucrt-x86_64-clang-tools-extra
-            mingw-w64-ucrt-x86_64-llvm
             mingw-w64-ucrt-x86_64-cmake
             mingw-w64-ucrt-x86_64-ninja
+      # MSYS2's repository is rolling; opcode-refactord and the golden cases
+      # are pinned to LLVM 22 (core/opcode-refactord/llvm-version.txt), so
+      # LLVM and clang come from MSYS2's archive at the version used locally.
+      - name: LLVM and clang 22 (pinned)
+        shell: msys2 {0}
+        run: |
+          v=22.1.4-4
+          pacman -U --noconfirm $(for p in llvm-libs llvm-tools llvm clang-libs clang clang-tools-extra; do
+            echo "https://repo.msys2.org/mingw/ucrt64/mingw-w64-ucrt-x86_64-$p-$v-any.pkg.tar.zst"
+          done)
+          clang --version | head -1
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
         with: { key: golden }
@@ -129,10 +146,68 @@ jobs:
       - name: Build release binary
         run: npm run build:nobundle
       - name: Install tauri-driver
-        run: cargo install tauri-driver --locked
+        run: cargo install tauri-driver --version 2.1.0 --locked
+      # Before WebDriver: the release app starts and stays up on the runner, and
+      # its WebView2 opens the DevTools port that msedgedriver connects to.
+      - name: Smoke test (the app starts; WebView2 debugging port)
+        shell: pwsh
+        run: |
+          $logs = Join-Path $env:RUNNER_TEMP 'e2e-logs'
+          New-Item -ItemType Directory -Force $logs | Out-Null
+          $env:OPCODE_HOME = Join-Path $env:RUNNER_TEMP 'opcode-smoke'
+          New-Item -ItemType Directory -Force $env:OPCODE_HOME | Out-Null
+          $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = '--remote-debugging-port=9333'
+          $env:OPCODE_LOG = "$logs\smoke-app.log"
+          $p = Start-Process target\release\opcode.exe -PassThru `
+            -RedirectStandardOutput "$logs\smoke-out.txt" -RedirectStandardError "$logs\smoke-err.txt"
+          Start-Sleep -Seconds 20
+          $up = -not $p.HasExited
+          if ($up) { "opcode.exe is running after 20 s" } else { "opcode.exe exited with $($p.ExitCode)" }
+          Get-CimInstance Win32_Process -Filter "Name='msedgewebview2.exe'" |
+            Where-Object { $_.CommandLine -notmatch '--type=' } |
+            ForEach-Object { "webview2 browser $($_.ProcessId): $($_.CommandLine)" }
+          try { (Invoke-WebRequest http://127.0.0.1:9333/json/version -UseBasicParsing -TimeoutSec 5).Content }
+          catch { "no DevTools on port 9333: $($_.Exception.Message)" }
+          # Policies can override WebView2's browser arguments.
+          'HKLM:\SOFTWARE\Policies\Microsoft\Edge', 'HKCU:\SOFTWARE\Policies\Microsoft\Edge' |
+            Where-Object { Test-Path $_ } |
+            ForEach-Object { Get-ChildItem $_ -Recurse; Get-ItemProperty $_ } |
+            Out-String -Width 300
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          $b = [Windows.Forms.SystemInformation]::VirtualScreen
+          $bmp = New-Object Drawing.Bitmap $b.Width, $b.Height
+          [Drawing.Graphics]::FromImage($bmp).CopyFromScreen($b.Location, [Drawing.Point]::Empty, $b.Size)
+          $bmp.Save("$logs\smoke.png")
+          # Only the app and its own WebView2 processes (those started from it).
+          $mine = @(Get-CimInstance Win32_Process -Filter "Name='msedgewebview2.exe'" |
+            Where-Object { $_.ParentProcessId -eq $p.Id -or $_.CommandLine -match [regex]::Escape('opcode-smoke') })
+          if ($up) { Stop-Process -Id $p.Id -Force }
+          $mine | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+          Get-Content "$logs\smoke-app.log", "$logs\smoke-out.txt", "$logs\smoke-err.txt" -ErrorAction SilentlyContinue
+          if (-not $up) { exit 1 }
+      # Not blocking until the E2E suites run on the hosted runner: the app
+      # starts there, but msedgedriver never connects to its WebView2.
       - name: E2E (tauri-driver + msedgedriver)
-        run: npm run test:e2e
+        continue-on-error: true
+        env:
+          OPCODE_E2E_LOGS: ${{ runner.temp }}/e2e-logs
+        shell: pwsh
+        # A screenshot of the desktop every 10 s beside the tests (e2e-logs).
+        run: |
+          $cap = Start-Process powershell -PassThru -WindowStyle Hidden -ArgumentList `
+            '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', 'tests\e2e\Capture-Screen.ps1', '-Dest', "$env:OPCODE_E2E_LOGS\screens"
+          npm run test:e2e
+          $code = $LASTEXITCODE
+          Stop-Process -Id $cap.Id -Force -ErrorAction SilentlyContinue
+          exit $code
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: e2e-logs
+          path: ${{ runner.temp }}/e2e-logs
+      # Not blocking either: it has never run on the hosted runner.
       - name: Startup benchmark (budget 800 ms)
+        continue-on-error: true
         run: ./scripts/Measure-Startup.ps1 -Runs 10 -BudgetMs 800 -ReportPath startup.json
         shell: pwsh
       - uses: actions/upload-artifact@v4

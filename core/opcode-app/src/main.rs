@@ -1,5 +1,6 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod applog;
 mod build;
 mod claude;
 mod debug;
@@ -190,12 +191,36 @@ fn main() {
     }
     let started = Instant::now();
     let bench = bench_arg(started);
+    applog::install_panic_hook();
+    applog::log(format!("start {}", env!("CARGO_PKG_VERSION")));
 
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .register_uri_scheme_protocol(plugin_scheme::SCHEME, plugin_scheme::handle)
         .setup(move |app| {
+            // The main window is declared in tauri.conf.json with create:
+            // false and created here, so the E2E tests' WebView2 arguments
+            // reach it (window::browser_args).
+            let mut config = app
+                .config()
+                .app
+                .windows
+                .iter()
+                .find(|w| w.label == "main")
+                .cloned()
+                .ok_or("no main window in tauri.conf.json")?;
+            config.additional_browser_args = window::browser_args();
+            applog::log(format!(
+                "main window, browser args: {:?}",
+                config.additional_browser_args
+            ));
+            if let Err(e) = tauri::WebviewWindowBuilder::from_config(app.handle(), &config)?.build()
+            {
+                applog::log(format!("main window failed: {e}"));
+                return Err(e.into());
+            }
+            applog::log("main window created");
             let handle = app.handle().clone();
             let state = AppState::new(AppPaths::from_env(), bundled_plugins_dir(&handle), bench);
             register_core_commands(&handle, &state);
@@ -240,6 +265,7 @@ fn main() {
             app.manage(mcp::Mcp::default());
             app.manage(updates::Updates::default());
             app.manage(refactor::Refactor::default());
+            applog::log("setup done");
 
             // Safety net: never leave the user with an invisible window if
             // the UI fails before it reports ready.
@@ -248,6 +274,7 @@ fn main() {
                 if let Some(w) = handle.get_webview_window("main")
                     && !w.is_visible().unwrap_or(true)
                 {
+                    applog::log("UI not ready after 4 s: showing the window");
                     let _ = w.show();
                 }
             });

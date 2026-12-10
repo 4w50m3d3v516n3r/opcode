@@ -1,10 +1,11 @@
 // Starts tauri-driver + the release app in an isolated OPCODE_HOME and returns a
 // WebDriver session. Requires: target/release/opcode.exe (npm run build:nobundle),
 // tauri-driver (cargo install tauri-driver), msedgedriver (Get-EdgeDriver.ps1).
-import { spawn } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { spawn, spawnSync } from 'node:child_process';
+import { cpSync, mkdirSync, mkdtempSync, openSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
+import { afterEach } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { Keys, WebDriver, waitUntil } from './webdriver.mjs';
 
@@ -14,6 +15,46 @@ export const APP = process.env.OPCODE_E2E_APP ?? join(repo, 'target/release/opco
 const DRIVER = join(here, '.drivers/msedgedriver.exe');
 const TAURI_DRIVER = process.env.TAURI_DRIVER ?? join(homedir(), '.cargo/bin/tauri-driver.exe');
 const PORT = 4444;
+
+// Diagnostics (CI sets OPCODE_E2E_LOGS to a folder kept as an artifact), per
+// launch: tauri-driver's and msedgedriver's output, the app's log
+// (OPCODE_LOG), WebView2's own log, a screenshot of the app after each failed
+// test, and when a launch fails a process list and a screenshot of the
+// desktop. The profile of a launch with a failure is kept too.
+const LOGS = process.env.OPCODE_E2E_LOGS;
+/** The running launch: its driver, file stamp and whether a test failed. */
+let current = null;
+
+const fileSafe = (name) => name.replace(/[^\w.-]+/g, '_').slice(0, 80);
+
+afterEach(async (t) => {
+  if (!LOGS || !current?.driver || t.passed !== false) return;
+  current.failed = true;
+  try {
+    const png = await current.driver.cmd('GET', '/screenshot');
+    writeFileSync(join(LOGS, `failed-${current.stamp}-${fileSafe(t.name)}.png`), Buffer.from(png, 'base64'));
+  } catch (e) {
+    writeFileSync(join(LOGS, `failed-${current.stamp}-${fileSafe(t.name)}.txt`), String(e));
+  }
+});
+
+/** Processes, listening ports and the desktop, when no session could start. */
+function snapshot(stamp) {
+  const out = join(LOGS, `launch-failed-${stamp}`);
+  const script = `
+$ErrorActionPreference = 'Continue'
+Get-CimInstance Win32_Process | Where-Object { $_.Name -match '^(opcode|msedgewebview2|msedgedriver|tauri-driver)\\.exe$' } |
+  ForEach-Object { "$($_.ProcessId) <- $($_.ParentProcessId) $($_.Name): $($_.CommandLine)" } | Out-File -Encoding utf8 '${out}.processes.txt'
+Get-NetTCPConnection -State Listen -ErrorAction SilentlyContinue | Where-Object { $_.LocalAddress -match '^(127\\.|::1|0\\.0\\.0\\.0)' } |
+  ForEach-Object { "$($_.LocalAddress):$($_.LocalPort) pid $($_.OwningProcess)" } | Out-File -Encoding utf8 '${out}.ports.txt'
+Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+$b = [Windows.Forms.SystemInformation]::VirtualScreen
+$bmp = New-Object Drawing.Bitmap $b.Width, $b.Height
+[Drawing.Graphics]::FromImage($bmp).CopyFromScreen($b.Location, [Drawing.Point]::Empty, $b.Size)
+$bmp.Save('${out}.png')
+`;
+  spawnSync('powershell', ['-NoProfile', '-NonInteractive', '-Command', script], { timeout: 30000 });
+}
 
 /** Write a user plugin into the isolated profile. */
 export function writePlugin(home, id, manifest, files = {}) {
@@ -45,13 +86,35 @@ export async function launch(prepare, { args = [], home: fixedHome } = {}) {
   prepare?.(home);
   args = typeof args === 'function' ? args(home) : args;
   const env = { ...process.env, OPCODE_HOME: home, OPCODE_BUNDLED_PLUGINS: join(repo, 'plugins') };
-  const driverProc = spawn(TAURI_DRIVER, ['--port', String(PORT), '--native-driver', DRIVER], { env, stdio: 'ignore' });
+  const stamp = Date.now();
+  let stdio = 'ignore';
+  let native = DRIVER;
+  if (LOGS) {
+    mkdirSync(LOGS, { recursive: true });
+    const fd = openSync(join(LOGS, `tauri-driver-${stamp}.log`), 'a');
+    stdio = ['ignore', fd, fd];
+    // tauri-driver passes msedgedriver only its port: a wrapper adds the log.
+    native = join(LOGS, `msedgedriver-${stamp}.cmd`);
+    writeFileSync(native, `@"${DRIVER}" %* --verbose "--log-path=${join(LOGS, `msedgedriver-${stamp}.log`)}"\r\n`);
+    // The app (started by msedgedriver) inherits these.
+    env.OPCODE_LOG = join(LOGS, `app-${stamp}.log`);
+    env.OPCODE_WEBVIEW_ARGS = `--enable-logging --v=1 --log-file=${join(LOGS, `webview2-${stamp}.log`)}`;
+  }
+  current = { driver: null, stamp, failed: false };
+  const launchState = current;
+  const driverProc = spawn(TAURI_DRIVER, ['--port', String(PORT), '--native-driver', native], { env, stdio });
   const base = `http://127.0.0.1:${PORT}`;
   let driver;
   const close = async () => {
     await driver?.close();
     driverProc.kill();
     await new Promise((r) => setTimeout(r, 300));
+    if (LOGS && launchState.failed) {
+      try {
+        cpSync(home, join(LOGS, `profile-${stamp}`), { recursive: true });
+      } catch {}
+    }
+    if (current === launchState) current = null;
     rmSync(home, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
   };
   try {
@@ -66,8 +129,14 @@ export async function launch(prepare, { args = [], home: fixedHome } = {}) {
       { timeout: 15000, message: 'tauri-driver did not start' },
     );
     driver = await WebDriver.connect(base, { 'tauri:options': { application: APP, args } });
+    launchState.driver = driver;
     await driver.waitFor('.titlebar', { timeout: 15000 });
   } catch (e) {
+    if (LOGS) {
+      launchState.failed = true;
+      writeFileSync(join(LOGS, `launch-failed-${stamp}.txt`), String(e?.stack ?? e));
+      snapshot(stamp);
+    }
     await close(); // never leave tauri-driver/the app running
     throw e;
   }

@@ -14,6 +14,7 @@
     "windows": [
       {
         "label": "main",
+        "create": false,
         "title": "Opcode",
         "width": 1320,
         "height": 840,
