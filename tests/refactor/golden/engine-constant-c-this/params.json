@@ -1,0 +1,13 @@
+{
+  "refactoring": "engine.introduceConstant",
+  "file": "main.c",
+  "cursor": "3.14159 * r * r",
+  "signature": {
+    "name": "PI",
+    "form": "static const",
+    "scope": "this"
+  },
+  "note": "C, the literal at the cursor only: a static const double before area; the one in circumference stays.",
+  "standards": ["c17"],
+  "clangd": 22
+}

@@ -27,6 +27,38 @@
   - **Move Definition to Source / to Header**, **Move to File…**, **Move
     to Namespace…** and **Create Matching Header/Source**. New sources are
     added to the CMake list next to them.
+- **Change Signature…** (Ctrl+R Ctrl+S, milestone R2): a dialog reorders,
+  renames, adds and removes parameters, changes defaults, the return type,
+  `const`, `noexcept` and `[[nodiscard]]`. Declarations, overrides in the
+  whole hierarchy and every call follow; a new parameter gets its default,
+  a value or a TODO marker at the calls. It refuses when a call is in a
+  macro, the function's address is taken, or a removed parameter is used.
+- **Introduce Parameter Object…**: the chosen parameters become a struct
+  that every call builds; the bodies read its members.
+- **Class Members > Make Static** and **Make Const**, only when proven: a
+  body that uses `this`, or that changes a member, is refused with the
+  place.
+- **Class Members > Convert to Free Function** and **Convert to Member
+  Function**: the object becomes the first parameter, or the first
+  parameter becomes the object, at the definition and every call.
+- **Macros and C Linkage > Make Definitions File-Local** and **Struct to
+  Opaque Handle…**: `static` for what no other file uses; a struct's
+  definition leaves its header, optionally with create and destroy.
+- **Macros and C Linkage > Macro to Constant / Macro to Function**: from
+  the preprocessor's record of every expansion in every configuration;
+  what cannot follow is listed and blocks the change.
+- **Macros and C Linkage > Add Const to Pointer Parameters**: proven by
+  clang's mutation analysis and a recheck of every caller.
+- **Edit > Refactor > Replace Literal with Constant…**: `constexpr`,
+  `static const`, `#define` or `enum` by language; this literal, every
+  equal one in the function, or in the file.
+- **Class Members > Extract Interface / Superclass / Class, Pull Members
+  Up, Push Members Down**: a dialog chooses the members; what would break
+  (a member left behind, a constructor initializing a moved field, a use
+  through the base) is listed and blocks the change.
+- **Class Members > Encapsulate Field…**: a getter and a setter,
+  const-correct; every use outside the class goes through them, and what
+  cannot (its address, a non-const reference) is listed.
 - After applying, a rename, an extract function or a move builds the
   project and offers **Roll back** when it adds an error or breaks a test.
   Before changing five files or more in a git working tree with uncommitted

@@ -1,0 +1,17 @@
+{
+  "refactoring": "engine.classes",
+  "file": "main.cpp",
+  "cursor": "Range {",
+  "signature": {
+    "mode": "extractClass",
+    "members": [0, 1],
+    "name": "Bounds",
+    "field": "b"
+  },
+  "expectBlockers": ["use", "compile"],
+  "expectWarnings": ["newError"],
+  "apply": false,
+  "note": "Negative: a pointer to the member hi cannot follow it into Bounds.",
+  "standards": ["c++17"],
+  "clangd": 22
+}

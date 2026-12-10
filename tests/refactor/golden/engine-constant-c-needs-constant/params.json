@@ -1,0 +1,15 @@
+{
+  "refactoring": "engine.introduceConstant",
+  "file": "main.c",
+  "cursor": "16:",
+  "signature": {
+    "name": "WIDE",
+    "form": "static const",
+    "scope": "function"
+  },
+  "expectWarnings": ["notConstant"],
+  "apply": false,
+  "note": "Negative: in C a static const is not a constant expression, and a case label needs one; clang and GCC fold it as an extension, so it is a warning that names enum and define.",
+  "standards": ["c17"],
+  "clangd": 22
+}

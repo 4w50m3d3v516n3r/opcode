@@ -1,0 +1,18 @@
+{
+  "refactoring": "engine.changeSignature",
+  "file": "main.cpp",
+  "cursor": "square(30000",
+  "signature": {
+    "parameters": [
+      {
+        "from": 0,
+        "name": "v",
+        "type": "int"
+      }
+    ],
+    "returnType": "long"
+  },
+  "note": "The return type changes on the forward declaration and the definition.",
+  "standards": ["c++17"],
+  "clangd": 22
+}

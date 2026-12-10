@@ -1,0 +1,12 @@
+{
+  "refactoring": "engine.macroToFunction",
+  "file": "math.h",
+  "cursor": "RESET",
+  "signature": {},
+  "expectBlockers": ["lvalue", "compile"],
+  "expectWarnings": ["newError"],
+  "apply": false,
+  "note": "Negative: RESET assigns its argument; a function gets a copy. With no other call, the parameter has no type either, hence the compile error.",
+  "standards": ["c17"],
+  "clangd": 22
+}

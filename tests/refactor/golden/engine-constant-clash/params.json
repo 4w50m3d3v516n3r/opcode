@@ -1,0 +1,15 @@
+{
+  "refactoring": "engine.introduceConstant",
+  "file": "main.cpp",
+  "cursor": "10;",
+  "signature": {
+    "name": "factor",
+    "form": "constexpr",
+    "scope": "file"
+  },
+  "expectBlockers": ["clash"],
+  "apply": false,
+  "note": "Negative: a local named factor would capture the use in scale.",
+  "standards": ["c++17"],
+  "clangd": 22
+}

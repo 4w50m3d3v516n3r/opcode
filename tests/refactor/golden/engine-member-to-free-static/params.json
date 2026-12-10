@@ -1,0 +1,12 @@
+{
+  "refactoring": "engine.changeSignature",
+  "file": "main.cpp",
+  "cursor": "convert(2",
+  "signature": {
+    "toFree": true
+  },
+  "roundTrip": false,
+  "note": "A static member becomes a free function without self; Units::convert(2) becomes convert(2).",
+  "standards": ["c++17"],
+  "clangd": 22
+}

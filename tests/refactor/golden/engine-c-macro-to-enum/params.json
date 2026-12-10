@@ -1,0 +1,11 @@
+{
+  "refactoring": "engine.macroToConstant",
+  "file": "limits.h",
+  "cursor": "MAX_USERS 64",
+  "signature": {
+    "form": "enum"
+  },
+  "note": "Macro to constant, as an enum (C): usable as a file-scope array size; the comment after the #define stays.",
+  "standards": ["c17"],
+  "clangd": 22
+}

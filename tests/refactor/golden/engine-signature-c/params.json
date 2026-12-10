@@ -1,0 +1,20 @@
+{
+  "refactoring": "engine.changeSignature",
+  "file": "main.c",
+  "cursor": "counter(void",
+  "signature": {
+    "parameters": [
+      {
+        "name": "start",
+        "type": "int",
+        "value": {
+          "kind": "literal",
+          "text": "7"
+        }
+      }
+    ]
+  },
+  "note": "C: (void) becomes the parameter list; the calls get the literal.",
+  "standards": ["c11"],
+  "clangd": 22
+}

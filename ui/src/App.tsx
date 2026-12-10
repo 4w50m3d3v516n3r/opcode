@@ -1,4 +1,9 @@
 import type { JSX } from 'solid-js';
+import { ChangeSignature } from './refactor/ChangeSignature.tsx';
+import { ClassMembers } from './refactor/ClassMembers.tsx';
+import { EncapsulateField } from './refactor/EncapsulateField.tsx';
+import { IntroduceConstant } from './refactor/IntroduceConstant.tsx';
+import { ParameterObject } from './refactor/ParameterObject.tsx';
 import { Workbench } from './ui/Dock.tsx';
 import { Notifications } from './ui/Notifications.tsx';
 import { QuickPick } from './ui/QuickPick.tsx';
@@ -14,6 +19,11 @@ export function App(props: { version: string }): JSX.Element {
       <Workbench />
       <StatusBar version={props.version} />
       <QuickPick />
+      <ChangeSignature />
+      <ParameterObject />
+      <EncapsulateField />
+      <ClassMembers />
+      <IntroduceConstant />
       <Notifications />
     </div>
   );

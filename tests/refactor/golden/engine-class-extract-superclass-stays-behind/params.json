@@ -1,0 +1,16 @@
+{
+  "refactoring": "engine.classes",
+  "file": "logger.h",
+  "cursor": "FileLogger {",
+  "signature": {
+    "mode": "extractSuperclass",
+    "members": [2, 3],
+    "name": "Logger"
+  },
+  "expectBlockers": ["staysBehind", "compile"],
+  "expectWarnings": ["newError"],
+  "apply": false,
+  "note": "Negative: write (defined out of line) uses enabled and out_, which stay in FileLogger.",
+  "standards": ["c++17"],
+  "clangd": 22
+}

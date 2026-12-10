@@ -1,0 +1,24 @@
+{
+  "refactoring": "engine.changeSignature",
+  "file": "main.cpp",
+  "cursor": "step(int",
+  "signature": {
+    "parameters": [
+      {
+        "from": 0,
+        "name": "v",
+        "type": "int"
+      },
+      {
+        "from": 1,
+        "name": "by",
+        "type": "int",
+        "default": "2"
+      }
+    ]
+  },
+  "note": "A changed default: calls that relied on the old one get it spelled out, so they keep their value. No round trip: going back keeps the default spelled out at the call (step(5, 1)).",
+  "standards": ["c++17"],
+  "clangd": 22,
+  "roundTrip": false
+}

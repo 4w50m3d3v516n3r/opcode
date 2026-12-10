@@ -1,0 +1,15 @@
+{
+  "refactoring": "engine.changeSignature",
+  "file": "main.c",
+  "cursor": "area(2",
+  "signature": {
+    "parameterObject": {
+      "type": "Size",
+      "name": "size",
+      "members": [0, 1]
+    }
+  },
+  "standards": ["c11"],
+  "note": "C: the struct is passed by value and the calls build it with a compound literal.",
+  "clangd": 22
+}

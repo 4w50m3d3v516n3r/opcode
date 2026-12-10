@@ -1,0 +1,22 @@
+{
+  "refactoring": "engine.changeSignature",
+  "file": "mix.cpp",
+  "cursor": "mix(int",
+  "signature": {
+    "parameters": [
+      {
+        "from": 1,
+        "name": "w",
+        "type": "double"
+      },
+      {
+        "from": 0,
+        "name": "count",
+        "type": "int"
+      }
+    ]
+  },
+  "note": "The header's parameters have no names: reordered, still unnamed; the definition's are reordered and renamed.",
+  "standards": ["c++17"],
+  "clangd": 22
+}

@@ -1,0 +1,27 @@
+{
+  "refactoring": "engine.changeSignature",
+  "file": "main.cpp",
+  "cursor": "clamp(int",
+  "signature": {
+    "parameters": [
+      {
+        "from": 0,
+        "name": "v",
+        "type": "int"
+      },
+      {
+        "name": "limit",
+        "type": "int",
+        "default": "5",
+        "value": {
+          "kind": "default"
+        }
+      }
+    ]
+  },
+  "expectBlockers": ["clash"],
+  "apply": false,
+  "note": "Negative: a new parameter named like a global the body uses would hide it.",
+  "standards": ["c++17"],
+  "clangd": 22
+}

@@ -27,3 +27,6 @@ Superseded records stay in place with a pointer to the replacement.
 | [020](020-refactoring-corpus.md)               | The refactoring corpus: pinned projects, random renames, build and tests | Accepted |
 | [021](021-delete-and-extract.md)               | Safe delete, extract and inline: the engine's own                        | Accepted |
 | [022](022-move.md)                             | Move: definitions, symbols, namespaces and matching files                | Accepted |
+| [023](023-change-signature.md)                 | Change signature and introduce parameter object                          | Accepted |
+| [024](024-class-refactorings.md)               | Class refactorings: static, const, member and free, fields, hierarchy    | Accepted |
+| [025](025-constants-and-c-refactorings.md)     | Named constants and the C refactorings: macros, const, linkage, opaque   | Accepted |

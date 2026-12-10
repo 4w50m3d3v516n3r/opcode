@@ -1,0 +1,13 @@
+{
+  "refactoring": "engine.introduceConstant",
+  "file": "main.c",
+  "cursor": "5 ?",
+  "signature": {
+    "name": "MAX_RETRIES",
+    "form": "define",
+    "scope": "function"
+  },
+  "note": "C, a macro: both 5s in retries; the one in main stays.",
+  "standards": ["c17"],
+  "clangd": 22
+}

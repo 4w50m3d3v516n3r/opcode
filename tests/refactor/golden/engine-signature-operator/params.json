@@ -1,0 +1,13 @@
+{
+  "refactoring": "engine.changeSignature",
+  "file": "main.cpp",
+  "cursor": "operator+",
+  "signature": {
+    "parameters": []
+  },
+  "expectError": "operators",
+  "apply": false,
+  "note": "Negative: operators are refused with the reason.",
+  "standards": ["c++17"],
+  "clangd": 22
+}

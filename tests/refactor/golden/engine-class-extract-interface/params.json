@@ -1,0 +1,13 @@
+{
+  "refactoring": "engine.classes",
+  "file": "shape.h",
+  "cursor": "Circle {",
+  "signature": {
+    "mode": "extractInterface",
+    "members": [1, 2],
+    "name": "Shape"
+  },
+  "note": "Extract interface: Shape declares area and name pure virtual (with a virtual destructor) before Circle, which derives from it; both get override. grow stays only in Circle.",
+  "standards": ["c++17"],
+  "clangd": 22
+}

@@ -1,0 +1,17 @@
+{
+  "refactoring": "engine.changeSignature",
+  "file": "main.c",
+  "cursor": "sum(int",
+  "signature": {
+    "parameters": [
+      {
+        "from": 0,
+        "name": "n",
+        "type": "int"
+      }
+    ]
+  },
+  "note": "C variadic: renaming the fixed parameter keeps the ... and every extra argument.",
+  "standards": ["c11"],
+  "clangd": 22
+}

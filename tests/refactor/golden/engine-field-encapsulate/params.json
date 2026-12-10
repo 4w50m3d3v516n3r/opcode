@@ -1,0 +1,13 @@
+{
+  "refactoring": "engine.encapsulateField",
+  "file": "main.cpp",
+  "cursor": "balance = 100",
+  "signature": {
+    "getter": "balance",
+    "setter": "setBalance",
+    "field": "balance_"
+  },
+  "note": "Encapsulate field: the public field becomes balance_ in a private part at the end; its line gets the getter (by value: a scalar) and the setter; the comment stays above them. Reads go through balance(), a.balance = 100 becomes a.setBalance(100), p->balance += 50 becomes p->setBalance(p->balance() + 50), ++a.balance and -= 1 + 2 likewise (parenthesized), and the derived class goes through them too. The class\\u2019s own members and its constructor keep the field.",
+  "standards": ["c++17"],
+  "clangd": 22
+}

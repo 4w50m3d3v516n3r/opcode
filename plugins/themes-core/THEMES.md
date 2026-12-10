@@ -136,14 +136,14 @@ panel surfaces were moved in lightness until they pass:
 - Tokyo Night (style): syntax.comment #565f89 → #848cb2
 - Tokyo Night (style): asm.sizeSuffix #565f89 → #848cb2
 
-| Theme | Palette | Licence |
-| --- | --- | --- |
-| Solarized Dark / Light | Solarized, Ethan Schoonover | MIT |
-| Nord | Nord, Arctic Ice Studio and Sven Greb | MIT |
-| Gruvbox Dark | gruvbox, Pavel Pertsev (morhetz) | MIT |
-| Dracula | Dracula Theme, Zeno Rocha and contributors | MIT |
-| One Dark (style) | Atom One Dark palette, GitHub Inc. | MIT |
-| Tokyo Night (style) | Tokyo Night, enkia | MIT |
+| Theme                  | Palette                                    | Licence |
+| ---------------------- | ------------------------------------------ | ------- |
+| Solarized Dark / Light | Solarized, Ethan Schoonover                | MIT     |
+| Nord                   | Nord, Arctic Ice Studio and Sven Greb      | MIT     |
+| Gruvbox Dark           | gruvbox, Pavel Pertsev (morhetz)           | MIT     |
+| Dracula                | Dracula Theme, Zeno Rocha and contributors | MIT     |
+| One Dark (style)       | Atom One Dark palette, GitHub Inc.         | MIT     |
+| Tokyo Night (style)    | Tokyo Night, enkia                         | MIT     |
 
 Only colour values are used (not code or files). "(style)" marks themes that
 follow a palette without claiming to be the original.

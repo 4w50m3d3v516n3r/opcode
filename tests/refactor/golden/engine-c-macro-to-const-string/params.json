@@ -1,0 +1,11 @@
+{
+  "refactoring": "engine.macroToConstant",
+  "file": "main.c",
+  "cursor": "GREETING,",
+  "signature": {
+    "form": "static const"
+  },
+  "note": "Macro to constant from a use: the string becomes a static const char array, so sizeof GREETING stays 6.",
+  "standards": ["c17"],
+  "clangd": 22
+}

@@ -1,0 +1,18 @@
+{
+  "refactoring": "engine.changeSignature",
+  "file": "main.cpp",
+  "cursor": "clamp(7",
+  "signature": {
+    "parameterObject": {
+      "type": "Range",
+      "name": "range",
+      "members": [1, 2]
+    }
+  },
+  "expectBlockers": ["clash", "compile"],
+  "apply": false,
+  "standards": ["c++17"],
+  "note": "Negative: a struct named Range already exists in the namespace.",
+  "clangd": 22,
+  "expectWarnings": ["newError"]
+}

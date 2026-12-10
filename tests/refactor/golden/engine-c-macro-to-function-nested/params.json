@@ -1,0 +1,9 @@
+{
+  "refactoring": "engine.macroToFunction",
+  "file": "util.h",
+  "cursor": "TWICE",
+  "signature": {},
+  "note": "Macro to function when its only use is inside the argument of another macro: TWICE(2) is still one expression of type int.",
+  "standards": ["c17"],
+  "clangd": 22
+}

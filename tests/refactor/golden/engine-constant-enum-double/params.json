@@ -1,0 +1,15 @@
+{
+  "refactoring": "engine.introduceConstant",
+  "file": "main.c",
+  "cursor": "0.5",
+  "signature": {
+    "name": "HALF",
+    "form": "enum",
+    "scope": "this"
+  },
+  "expectError": "holds an integer",
+  "apply": false,
+  "note": "Negative: an enum cannot hold 0.5.",
+  "standards": ["c17"],
+  "clangd": 22
+}

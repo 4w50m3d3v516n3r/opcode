@@ -1,0 +1,10 @@
+{
+  "refactoring": "engine.fileLocal",
+  "file": "impl.c",
+  "cursor": "helper(int v);",
+  "signature": {},
+  "expectWarnings": ["notSearched", "usedElsewhere"],
+  "note": "Make file-local: helper (its declaration and definition) and counter become static; shared stays, used in main.c; api_value is declared in api.h; main is never offered.",
+  "standards": ["c17"],
+  "clangd": 22
+}

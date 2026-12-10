@@ -1,0 +1,15 @@
+{
+  "refactoring": "engine.classes",
+  "file": "animal.h",
+  "cursor": "Animal {",
+  "signature": {
+    "mode": "pushDown",
+    "members": [2]
+  },
+  "expectBlockers": ["usedThroughBase", "compile"],
+  "expectWarnings": ["newError"],
+  "apply": false,
+  "note": "Negative: fetch is called through an Animal; after pushing it down Animal has none.",
+  "standards": ["c++17"],
+  "clangd": 22
+}

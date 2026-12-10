@@ -126,3 +126,76 @@ pipeline of spec §4.
 
 - Rename over the corpus passes build and tests.
 - All negative tests for macros, `#ifdef` and name clashes pass.
+
+## R2: Core refactorings II
+
+Goal (spec §10): the refactorings that change signatures and class
+structure, and the constants and C-specific refactorings. (The performance
+benchmark, a project of about 1,000 files, was dropped from R2 on
+2026-12-10 by decision of the project owner: such a project is not
+realistic to pin and build here. Spec §6's budgets stay unmeasured.)
+
+### Deliverables, in build order
+
+1. **Change signature** (ADR-023): `signature/describe` (the function's
+   parameters, return type, qualifiers and hierarchy) and `signature/plan`:
+   add, remove, reorder and rename parameters, change their types and
+   default values, the return type, `const`, `noexcept` and `[[nodiscard]]`.
+   Every declaration, definition and override in the hierarchy and every
+   call site changes; a new parameter's value at the calls is the user's
+   choice (its default, a literal, or a flagged `/* TODO */` marker). Calls
+   the engine cannot rewrite (macro bodies, the function's address taken,
+   dependent calls in templates) are listed. A dialog edits the signature;
+   the preview follows (done: 27 golden cases, E2E in tests/e2e/r2.test.mjs).
+2. **Introduce parameter object** (ADR-023): a struct from selected
+   parameters, built on change signature (done: 6 golden cases, E2E).
+3. **Make static / make const** (ADR-024), only when proven: a member
+   function that uses no `this` becomes `static`; one that writes no member
+   and calls only const members becomes `const` (make static and make const
+   done: on change signature, 4 golden cases, E2E). **Member ↔ free function**
+   (done: 9 golden cases, E2E).
+4. **Encapsulate field** (ADR-024): a getter and setter, const-correct;
+   every access outside the class goes through them (done: 6 golden cases,
+   E2E).
+5. **Extract class / interface / superclass, pull members up / push members
+   down** (ADR-024), keeping access and virtual-ness (done: 13 golden
+   cases, E2E for extract interface).
+6. **Magic number or string → named constant** (ADR-025): `constexpr`,
+   `static const` or `#define`, by language and the user's choice; every
+   equal literal in the scope on request (done: 9 golden cases, E2E).
+7. **C refactorings** (ADR-025): a function-like macro → `static inline`
+   function (only when the macro is expression-safe, else the reason);
+   object-like macros → `enum`, `static const` or `constexpr` (C23); `const`
+   on pointer parameters never written through; file-scope functions and
+   variables not used elsewhere → `static`; struct and its functions →
+   opaque handle (done: 14 golden cases, an engine test, 2 E2E tests).
+8. **Corpus:** extract function and change signature (a parameter added
+   with a default) join the random renames (done: cJSON and tinyxml2, 16
+   refactorings, no failures).
+
+### Tests
+
+- Golden cases for every refactoring above; negative cases for every refusal.
+- Change signature on a virtual function with three overrides and 50+ call
+  sites in several files: builds and behaves the same.
+- Round trips: change signature and back (reorder, rename, add then remove)
+  is byte-identical.
+- E2E: change signature through the dialog; preview with an unchecked call
+  site marks the plan partial.
+
+### Acceptance (spec)
+
+- Change signature on a virtual function with 3 overrides and 50+ call
+  sites passes build and tests.
+- ~~The performance budgets are met.~~ Dropped with the benchmark.
+
+### Risks
+
+- Change signature touches every call site: one missed call breaks the
+  build. The parse check of every affected unit in every configuration
+  catches it before applying, but files outside the candidates (found by
+  the function's name) are not parsed.
+- Without a benchmark, a slow path in the engine (a large project, many
+  configurations) is found by users, not by CI.
+- The class refactorings move code between files: the include and forward
+  declaration logic of the moves (ADR-022) is reused and carries its limits.

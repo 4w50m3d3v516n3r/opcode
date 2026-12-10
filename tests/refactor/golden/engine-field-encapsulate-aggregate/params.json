@@ -1,0 +1,16 @@
+{
+  "refactoring": "engine.encapsulateField",
+  "file": "main.cpp",
+  "cursor": "w;",
+  "signature": {
+    "getter": "width",
+    "setter": "setWidth",
+    "field": "w_"
+  },
+  "expectBlockers": ["aggregate", "compile"],
+  "expectWarnings": ["newError"],
+  "apply": false,
+  "note": "Negative: Size{3, 4} needs an aggregate; with a private member Size is not one.",
+  "standards": ["c++17"],
+  "clangd": 22
+}

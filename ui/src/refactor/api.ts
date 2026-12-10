@@ -1,6 +1,9 @@
 /** Typed wrappers for the refactoring IPC (core/opcode-app/src/refactor.rs, ADR-017). */
+
 import { invoke } from '@tauri-apps/api/core';
 import type { LspPosition, LspRange } from '../lsp/client.ts';
+import type { ClassDescription, ClassSpec } from './classes.ts';
+import type { ConstantSpec } from './constant.ts';
 
 export type Confidence = 'safe' | 'needsReview' | 'unsafe';
 export type Level = 'parse' | 'build' | 'test';
@@ -104,6 +107,53 @@ export interface EngineStatus {
   stderr?: string[];
 }
 
+/** A function's signature as signature/describe gives it (ADR-023). */
+export interface SignatureDescription {
+  name: string;
+  qualifiedName: string;
+  language: 'c' | 'c++';
+  returnType: string;
+  /** `constPointer`: the type with `const` added, when no definition writes
+   * through the pointer (ADR-025). */
+  parameters: { name: string; type: string; default: string; constPointer?: string | null }[];
+  variadic: boolean;
+  /** A member function that is not static: it can be const. */
+  member: boolean;
+  static: boolean;
+  const: boolean;
+  noexcept: boolean;
+  nodiscard: boolean;
+  virtual: boolean;
+  /** Itself and every function it overrides or that overrides it. */
+  functions: { name: string; path: string; line: number }[];
+  calls: number;
+}
+
+/** How a new parameter is passed at the existing calls. */
+export type CallValue = { kind: 'default' } | { kind: 'literal'; text: string } | { kind: 'todo' };
+
+/** The new signature for signature/plan. */
+export interface SignatureSpec {
+  parameters: { from?: number; name: string; type: string; default?: string; value?: CallValue }[];
+  returnType?: string;
+  const?: boolean;
+  noexcept?: boolean;
+  nodiscard?: boolean;
+  /** Make a member function static (ADR-024); only true is offered. */
+  static?: boolean;
+  /** Only pointer parameters gain const (ADR-025): names the plan. */
+  constPointers?: boolean;
+}
+
+/** Member ↔ free function (ADR-024): signature/plan in that mode. */
+export type ConvertSpec = { toFree: true; self?: string } | { toMember: true };
+
+/** Introduce parameter object: signature/plan with the chosen parameters
+ * (old indices) in a new struct `type`, passed as `name`. */
+export interface ParameterObjectSpec {
+  parameterObject: { type: string; name: string; members: number[] };
+}
+
 export const refactorApi = {
   plan: (request: PlanRequest, edit: unknown, buffers: Buffer[]) =>
     invoke<RefactorPlan>('refactor_plan', { request, edit, buffers }),
@@ -126,6 +176,48 @@ export const refactorApi = {
     invoke<RefactorPlan>('refactor_move_definition', { file, position, to, buffers }),
   moveToFile: (file: string, position: LspPosition, target: string, buffers: Buffer[]) =>
     invoke<RefactorPlan>('refactor_move_to_file', { file, position, target, buffers }),
+  /** The signature of the function at `position` (ADR-023); rejects with 'no-engine' or the reason. */
+  describeSignature: (file: string, position: LspPosition, name: string, buffers: Buffer[]) =>
+    invoke<SignatureDescription>('refactor_describe_signature', { file, position, name, buffers }),
+  changeSignature: (
+    file: string,
+    position: LspPosition,
+    name: string,
+    signature: SignatureSpec | ParameterObjectSpec | ConvertSpec,
+    buffers: Buffer[],
+  ) => invoke<RefactorPlan>('refactor_change_signature', { file, position, name, signature, buffers }),
+  /** Make the definitions of `file` no other file uses static (ADR-025). */
+  makeFileLocal: (file: string, buffers: Buffer[]) =>
+    invoke<RefactorPlan>('refactor_make_file_local', { file, buffers }),
+  /** Move the struct at `position` to its source; the header keeps a declaration (ADR-025). */
+  opaqueStruct: (file: string, position: LspPosition, name: string, create: boolean, buffers: Buffer[]) =>
+    invoke<RefactorPlan>('refactor_opaque_struct', { file, position, name, create, buffers }),
+  /** Convert the macro `name` to a constant of `form` or a function (ADR-025). */
+  convertMacro: (
+    file: string,
+    position: LspPosition,
+    name: string,
+    to: 'constant' | 'function',
+    form: string | null,
+    buffers: Buffer[],
+  ) => invoke<RefactorPlan>('refactor_convert_macro', { file, position, name, to, form, buffers }),
+  /** Replace the literal at `position` with a named constant (ADR-025). */
+  introduceConstant: (file: string, position: LspPosition, spec: ConstantSpec, buffers: Buffer[]) =>
+    invoke<RefactorPlan>('refactor_introduce_constant', { file, position, ...spec, buffers }),
+  /** The class at `position` and its members (ADR-024). */
+  describeClass: (file: string, position: LspPosition, name: string, buffers: Buffer[]) =>
+    invoke<ClassDescription>('refactor_describe_class', { file, position, name, buffers }),
+  /** A class refactoring (ADR-024); `search`: the class and the moved members' names. */
+  classPlan: (file: string, position: LspPosition, search: string[], spec: ClassSpec, buffers: Buffer[]) =>
+    invoke<RefactorPlan>('refactor_class_plan', { file, position, search, spec, buffers }),
+  /** Encapsulate the data member at `position` (ADR-024); `setter` empty: none. */
+  encapsulateField: (
+    file: string,
+    position: LspPosition,
+    name: string,
+    names: { getter: string; setter: string; field: string },
+    buffers: Buffer[],
+  ) => invoke<RefactorPlan>('refactor_encapsulate_field', { file, position, name, ...names, buffers }),
   moveToNamespace: (file: string, position: LspPosition, name: string, namespace: string, buffers: Buffer[]) =>
     invoke<RefactorPlan>('refactor_move_to_namespace', { file, position, name, namespace, buffers }),
   createMatching: (file: string, buffers: Buffer[]) =>

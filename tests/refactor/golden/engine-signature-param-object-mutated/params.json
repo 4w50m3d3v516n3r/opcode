@@ -1,0 +1,15 @@
+{
+  "refactoring": "engine.changeSignature",
+  "file": "main.cpp",
+  "cursor": "steps(1",
+  "signature": {
+    "parameterObject": {
+      "type": "Span",
+      "name": "span",
+      "members": [0, 1]
+    }
+  },
+  "standards": ["c++17"],
+  "note": "The body changes from: the struct is passed by value, not by const reference, so ++span.from compiles and the caller's values stay as they were.",
+  "clangd": 22
+}

@@ -1,15 +1,20 @@
 //! The refactoring corpus (ADR-020): pinned open-source C and C++ projects.
 //! Each is downloaded (checked against its SHA-256), configured with CMake
 //! and the MSYS2 toolchain, built and tested as a baseline; then randomly
-//! chosen identifiers of its own sources are renamed through the real engine
+//! chosen places of its own sources are refactored through the real engine
 //! and plan session, one after the other, each followed by a build and the
-//! project's tests. A rename the engine plans as Safe must keep the project
-//! building and passing; one that does not is a failure, written to
-//! `target/corpus/failures/` for reduction into a golden case, and undone.
+//! project's tests: a rename of an identifier, an extract function of one to
+//! three statements, or a change signature that adds an `int` parameter
+//! (with a default in C++, a literal at every call in C; R2). A refactoring
+//! the engine plans as Safe must keep the project building and passing; one
+//! that does not is a failure, written to `target/corpus/failures/` for
+//! reduction into a golden case, and undone.
 //!
 //! Runs only with `OPCODE_CORPUS=1` (a CI job, nightly). `OPCODE_CORPUS_PROJECT`
-//! picks one project, `OPCODE_CORPUS_RENAMES` the renames per project
-//! (default 5), `OPCODE_CORPUS_SEED` the seed (default: the day). Tools come
+//! picks one project, `OPCODE_CORPUS_RENAMES` the refactorings per project
+//! (default 5), `OPCODE_CORPUS_KINDS` which (default
+//! `rename,extract,signature`), `OPCODE_CORPUS_SEED` the seed (default: the
+//! day). Tools come
 //! from `OPCODE_MSYS2_BIN` (default `C:\msys64\ucrt64\bin`), the engine from
 //! `OPCODE_REFACTORD` (default: the testing build).
 
@@ -25,7 +30,7 @@ use opcode_refactor::rename::{EngineRename, RenameRequest, convert, engine_param
 use opcode_refactor::session::{PlanRequest, Session};
 use opcode_refactor::text::Position;
 use serde::Deserialize;
-use serde_json::json;
+use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 
 #[derive(Deserialize)]
@@ -414,15 +419,14 @@ fn position(text: &str, offset: usize) -> Position {
     }
 }
 
-async fn plan(
-    engine: &Engine,
-    session: &mut Session,
+/// The parameters of rename/plan for the identifier at `pos`.
+fn rename_params(
     dbs: &[CompileDb],
     file: &Path,
     pos: Position,
     new_name: &str,
     files: Vec<PathBuf>,
-) -> Result<RefactorPlan, String> {
+) -> Result<Value, String> {
     let none = BTreeMap::new();
     let req = RenameRequest {
         file: file.to_path_buf(),
@@ -433,17 +437,28 @@ async fn plan(
         comments: false,
         strings: false,
     };
-    let params = engine_params(&req, &Buffers(&none), &[], dbs, None)?;
+    engine_params(&req, &Buffers(&none), &[], dbs, None)
+}
+
+/// The engine's plan (`method`, answered like rename/plan) in the session.
+async fn plan(
+    engine: &Engine,
+    session: &mut Session,
+    method: &str,
+    kind: &str,
+    params: Value,
+) -> Result<RefactorPlan, String> {
+    let none = BTreeMap::new();
     let answer = engine
-        .request("rename/plan", params)
+        .request(method, params)
         .await
         .map_err(|e| format!("engine: {e}"))?;
     let r: EngineRename = serde_json::from_value(answer).map_err(|e| e.to_string())?;
     let c = convert(&r, &Buffers(&none))?;
     let plan = session.plan_workspace_edit(
         PlanRequest {
-            kind: "rename".into(),
-            title: format!("Rename {} to {}", r.symbol.name, r.symbol.new_name),
+            kind: kind.into(),
+            title: format!("{kind} {}", r.symbol.name),
             source: Source::Engine,
             params: json!({}),
             steps: vec![],
@@ -469,8 +484,80 @@ async fn plan(
 
 struct Tally {
     renamed: usize,
+    extracted: usize,
+    changed: usize,
     skipped: usize,
     failures: Vec<String>,
+}
+
+/// One to three statements in a row, at one indent inside a block: the
+/// selection of an extract function (the engine refuses the rest). Each is
+/// a line ending in `;` that does not leave the block or declare a type.
+fn statements(text: &str, rng: &mut Rng) -> Option<(usize, usize)> {
+    let mut lines = vec![]; // (start of its code, end after `;`, indent)
+    let mut pos = 0;
+    for line in text.split_inclusive('\n') {
+        let body = line.trim_end();
+        let code = body.trim_start();
+        let indent = body.len() - code.len();
+        let plain = indent > 0
+            && code.ends_with(';')
+            && !code.contains("//")
+            && !code.contains("/*")
+            && ![
+                "return",
+                "break",
+                "continue",
+                "goto",
+                "case",
+                "default",
+                "typedef",
+                "using",
+                "#",
+                "}",
+                "{",
+                "else",
+                "static",
+                "struct",
+                "enum",
+                "class",
+                "public",
+                "private",
+                "protected",
+            ]
+            .iter()
+            .any(|k| code.starts_with(k))
+            && code.matches('(').count() == code.matches(')').count()
+            && code.matches('{').count() == code.matches('}').count();
+        if plain {
+            let start = pos + indent;
+            lines.push((start, pos + body.len(), indent));
+        } else {
+            lines.push((0, 0, usize::MAX));
+        }
+        pos += line.len();
+    }
+    let candidates: Vec<usize> = (0..lines.len())
+        .filter(|&i| lines[i].2 != usize::MAX)
+        .collect();
+    if candidates.is_empty() {
+        return None;
+    }
+    let first = candidates[rng.below(candidates.len())];
+    let want = 1 + rng.below(3);
+    let mut last = first;
+    while last + 1 < lines.len() && last + 1 - first < want && lines[last + 1].2 == lines[first].2 {
+        last += 1;
+    }
+    Some((lines[first].0, lines[last].1))
+}
+
+/// An identifier followed by `(`: a function's name, maybe.
+fn calls(text: &str) -> Vec<(usize, String)> {
+    identifiers(text)
+        .into_iter()
+        .filter(|(o, w)| text[o + w.len()..].trim_start().starts_with('('))
+        .collect()
 }
 
 async fn run_project(
@@ -514,34 +601,116 @@ async fn run_project(
         | 1);
     let mut tally = Tally {
         renamed: 0,
+        extracted: 0,
+        changed: 0,
         skipped: 0,
         failures: vec![],
     };
     let failures_dir = out_dir().join("failures");
     let mut attempts = 0;
-    while tally.renamed + tally.failures.len() < renames && attempts < renames * 25 {
+    let kinds: Vec<String> = std::env::var("OPCODE_CORPUS_KINDS")
+        .unwrap_or_else(|_| "rename,extract,signature".into())
+        .split(',')
+        .map(|k| k.trim().to_string())
+        .filter(|k| !k.is_empty())
+        .collect();
+    let configs: Vec<&String> = dbs.iter().map(|d| &d.config).collect();
+    let mentioning = |name: &str| -> Vec<PathBuf> {
+        sources(&src)
+            .into_iter()
+            .filter(|(_, t)| t.contains(name))
+            .map(|(f, _)| f)
+            .collect()
+    };
+    while tally.renamed + tally.extracted + tally.changed + tally.failures.len() < renames
+        && attempts < renames * 25
+    {
         attempts += 1;
+        let kind = kinds[rng.below(kinds.len())].clone();
         let rel = &p.pick[rng.below(p.pick.len())];
         let file = src.join(rel);
         let text =
             std::fs::read_to_string(&file).map_err(|e| format!("{}: {e}", file.display()))?;
-        let ids = identifiers(&text);
-        if ids.is_empty() {
+        // What to do, where: (description, method, plan kind, params).
+        let job: Option<(String, Position, &str, &str, Value)> = match kind.as_str() {
+            "rename" => {
+                let ids = identifiers(&text);
+                if ids.is_empty() {
+                    continue;
+                }
+                let (offset, name) = ids[rng.below(ids.len())].clone();
+                let new_name = format!("{name}_rn{attempts}");
+                let pos = position(&text, offset);
+                rename_params(&dbs, &file, pos, &new_name, mentioning(&name))
+                    .ok()
+                    .map(|params| (format!("{name} → {new_name}"), pos, "rename/plan", "rename", params))
+            }
+            "extract" => statements(&text, &mut rng).map(|(b, e)| {
+                let name = format!("corpus_fn{attempts}");
+                let what = text[b..e].lines().next().unwrap_or("").trim().to_string();
+                (
+                    format!("`{what}`… → {name}"),
+                    position(&text, b),
+                    "extract/function",
+                    "extractFunction",
+                    json!({"file": file, "offset": b, "length": e - b, "newName": name, "configs": configs}),
+                )
+            }),
+            "signature" => {
+                let ids = calls(&text);
+                if ids.is_empty() {
+                    continue;
+                }
+                let (offset, name) = ids[rng.below(ids.len())].clone();
+                let files = mentioning(&name);
+                let at = json!({"file": file, "offset": offset, "configs": configs, "files": files});
+                match engine.request("signature/describe", at.clone()).await {
+                    Ok(d) if d["variadic"] != true => {
+                        let c = d["language"] == "c";
+                        let mut ps: Vec<Value> = d["parameters"]
+                            .as_array()
+                            .cloned()
+                            .unwrap_or_default()
+                            .iter()
+                            .enumerate()
+                            .map(|(i, q)| {
+                                let mut o = json!({"from": i, "name": q["name"], "type": q["type"]});
+                                if q["default"].as_str().is_some_and(|d| !d.is_empty()) {
+                                    o["default"] = q["default"].clone();
+                                }
+                                o
+                            })
+                            .collect();
+                        let added = format!("corpus_p{attempts}");
+                        ps.push(if c {
+                            json!({"name": added, "type": "int", "value": {"kind": "literal", "text": "0"}})
+                        } else {
+                            json!({"name": added, "type": "int", "default": "0", "value": {"kind": "default"}})
+                        });
+                        let mut params = at;
+                        params["parameters"] = json!(ps);
+                        Some((
+                            format!("{name}(…, int {added})"),
+                            position(&text, offset),
+                            "signature/plan",
+                            "signature",
+                            params,
+                        ))
+                    }
+                    _ => None,
+                }
+            }
+            other => return Err(format!("unknown OPCODE_CORPUS_KINDS entry '{other}'")),
+        };
+        let Some((what, pos, method, plan_kind, params)) = job else {
+            tally.skipped += 1;
             continue;
-        }
-        let (offset, name) = ids[rng.below(ids.len())].clone();
-        let new_name = format!("{name}_rn{attempts}");
-        let files: Vec<PathBuf> = sources(&src)
-            .into_iter()
-            .filter(|(_, t)| t.contains(&name))
-            .map(|(f, _)| f)
-            .collect();
-        let pos = position(&text, offset);
-        let planned = match plan(engine, &mut session, &dbs, &file, pos, &new_name, files).await {
+        };
+        let planned = match plan(engine, &mut session, method, plan_kind, params).await {
             Ok(pl) => pl,
             Err(e) => {
                 eprintln!(
-                    "corpus {}: {name} in {rel}: not renamed ({})",
+                    "corpus {}: {kind} {what} in {rel}: not planned ({})",
                     p.name,
                     e.lines().next().unwrap_or("")
                 );
@@ -559,33 +728,38 @@ async fn run_project(
         }
         session
             .apply(planned.id, &none)
-            .map_err(|e| format!("{}: applying {name} → {new_name}: {e:?}", p.name))?;
+            .map_err(|e| format!("{}: applying {kind} {what}: {e:?}", p.name))?;
         eprintln!(
-            "corpus {}: {name} → {new_name} ({rel}:{}), checking",
+            "corpus {}: {kind} {what} ({rel}:{}), checking",
             p.name,
             pos.line + 1
         );
         match check(bin, &build).await {
-            Ok(()) => tally.renamed += 1,
+            Ok(()) => match kind.as_str() {
+                "rename" => tally.renamed += 1,
+                "extract" => tally.extracted += 1,
+                _ => tally.changed += 1,
+            },
             Err((stage, output)) => {
                 std::fs::create_dir_all(&failures_dir).map_err(|e| e.to_string())?;
                 let record = json!({
                     "project": p.name, "url": p.url, "seed": seed, "attempt": attempts,
+                    "kind": kind, "what": what,
                     "file": rel, "line": pos.line + 1, "character": pos.character,
-                    "name": name, "newName": new_name, "stage": stage, "output": output,
+                    "stage": stage, "output": output,
                     "files": planned.files,
                 });
                 let path = failures_dir.join(format!("{}-{seed}-{attempts}.json", p.name));
                 std::fs::write(&path, serde_json::to_string_pretty(&record).unwrap())
                     .map_err(|e| e.to_string())?;
                 tally.failures.push(format!(
-                    "{name} → {new_name} at {rel}:{} breaks the {stage}: {}",
+                    "{kind} {what} at {rel}:{} breaks the {stage}: {}",
                     pos.line + 1,
                     path.display()
                 ));
                 session
                     .undo(&none)
-                    .map_err(|e| format!("{}: undoing {name}: {e:?}", p.name))?;
+                    .map_err(|e| format!("{}: undoing {kind} {what}: {e:?}", p.name))?;
                 // Back to a tree that builds.
                 check(bin, &build).await.map_err(|(stage, e)| {
                     format!("{}: after undoing, the {stage} still fails:\n{e}", p.name)
@@ -635,7 +809,7 @@ async fn corpus() {
                 .unwrap_or(1)
         });
     eprintln!(
-        "corpus: seed {seed} (OPCODE_CORPUS_SEED={seed} repeats this run), {renames} renames per project"
+        "corpus: seed {seed} (OPCODE_CORPUS_SEED={seed} repeats this run), {renames} refactorings per project"
     );
     let engine = Engine::new(EngineConfig::new(exe));
     let mut problems = vec![];
@@ -646,9 +820,11 @@ async fn corpus() {
         match run_project(&engine, &bin, p, seed, renames).await {
             Ok(t) => {
                 eprintln!(
-                    "corpus {}: {} renamed, {} skipped, {} failed",
+                    "corpus {}: {} renamed, {} extracted, {} signatures changed, {} skipped, {} failed",
                     p.name,
                     t.renamed,
+                    t.extracted,
+                    t.changed,
                     t.skipped,
                     t.failures.len()
                 );
@@ -683,6 +859,23 @@ mod tests {
                 character: 4
             }
         );
+    }
+
+    #[test]
+    fn statements_are_lines_of_one_block_and_calls_are_followed_by_parens() {
+        let text = "int f(int a) {\n  int b = a + 1;\n  b *= 2;\n  return b;\n}\n";
+        let mut rng = Rng(7);
+        for _ in 0..20 {
+            let (b, e) = statements(text, &mut rng).unwrap();
+            let sel = &text[b..e];
+            assert!(sel.starts_with("int b") || sel.starts_with("b *="), "{sel}");
+            assert!(sel.ends_with(';') && !sel.contains("return"), "{sel}");
+        }
+        let names: Vec<String> = calls("int first(int a) { return second (a) + third; }\n")
+            .into_iter()
+            .map(|(_, w)| w)
+            .collect();
+        assert_eq!(names, ["first", "second"]);
     }
 
     #[test]

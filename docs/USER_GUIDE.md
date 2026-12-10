@@ -225,11 +225,90 @@ them is found too:
 | **Extract Variable…**             | Ctrl+Alt+V    | The selected expression becomes a variable.                                                                                                                                                                                                                     |
 | **Extract Function…**             | Ctrl+R Ctrl+M | The selected statements or expression become a function. Variables they change become reference parameters (pointers in C); a `return` inside works.                                                                                                            |
 | **Inline**                        | Ctrl+R Ctrl+I | A local variable, a `typedef` or `using` alias, or a free function is replaced by its value, its type or its body at every use; **Inline Here Only** changes the use at the cursor.                                                                             |
+| **Change Signature…**             | Ctrl+R Ctrl+S | A dialog edits a function's parameters (name, type, default, the value the existing calls pass for a new one, order), its return type, `const`, `noexcept` and `[[nodiscard]]`. Every declaration, override and call follows; the preview always opens.         |
 | **Move Definition to Source**     |               | A function defined in a header gets its body in the matching source (created when missing); the header keeps the declaration.                                                                                                                                   |
 | **Move Definition to Header**     |               | The opposite: the body goes into the header's declaration (a free function becomes `inline`), with the `#include`s it needs.                                                                                                                                    |
 | **Move to File…**                 |               | A free function or a class moves to another header (created when missing), its definitions to that header's source. Files that use it include the new header; the old one includes it, or declares the class forward when it only needs a pointer or reference. |
 | **Move to Namespace…**            |               | The declarations of a function or class are wrapped in a namespace, and its uses are qualified.                                                                                                                                                                 |
 | **Create Matching Header/Source** |               | For a source: a header that declares its functions. For a header: a source that gets the bodies of its inline functions.                                                                                                                                        |
+
+**Introduce Parameter Object…** puts the parameters you tick into a new
+struct, declared before the function (or its class), with their defaults
+as member initializers; the function takes the struct where the first of
+them was, and every call builds it: `scale(ScaleArgs{2, 3})`.
+
+**Class Members > Make Static** makes a member function `static` when its
+body does not use `this` (the engine names the first use otherwise);
+**Make Const** makes it `const` in the whole hierarchy, and only when the
+compiler agrees: a body that changes a member is refused with the
+compiler's message. **Convert to Free Function** takes a member out of
+its class: the object becomes the first parameter `self`, and `o.f(a)`
+becomes `f(o, a)`; a body that uses private members is refused (no
+`friend` is added). **Convert to Member Function** does the opposite for a
+free function whose first parameter is a class of the project: `f(o, a)`
+becomes `o.f(a)`. **Encapsulate Field…** gives a data member a getter
+and a setter (the dialog names them; leave the setter empty for none) and
+makes it private; `o.x` becomes `o.x()`, `o.x = v` becomes `o.setX(v)` and
+`o.x += v` becomes `o.setX(o.x() + v)` everywhere outside the class. Its
+address, a non-const reference to it and aggregate initialization of the
+class are listed instead.
+
+**Replace Literal with Constant…** (Edit > Refactor) names the number,
+character or string at the cursor: the dialog takes the name, the form
+(`constexpr`, `static const` or `#define` in C++; `static const`,
+`#define`, `enum` or, in C23, `constexpr` in C) and whether only this
+literal, every equal one in the function or every equal one in the file
+changes. A string becomes an array, so `sizeof` does not change. A name
+already used in the file is refused; in C, a `static const` where a
+constant expression is needed (a `case` label) is flagged.
+
+**Macros and C Linkage > Macro to Constant…** turns an object-like macro
+into a constant where it is defined (the form is picked: `enum`,
+`static const` or `constexpr`); **Macro to Function** turns a
+function-like macro into an `inline` function (`static inline` in C) whose
+parameter types are those of the arguments at every call. Uses stay as
+written. A macro tested by `#if` or `#ifdef`, one that assigns an argument,
+uses `#` or `##`, or is called with arguments of different types is
+listed instead; an argument with side effects that the macro evaluated
+twice is flagged, since the function evaluates it once.
+
+**Macros and C Linkage > Make Definitions File-Local** adds `static` to
+every function and variable the source file defines that no header
+declares and no other file uses (a name used elsewhere stays, and the
+preview says where). **Struct to Opaque Handle…**, on a struct in a
+header, moves its definition to the source file of the same name; the
+header keeps `struct S;` (or `typedef struct S S;`) and, if picked,
+`s_create` and `s_destroy`. A file that reads a member or takes the
+struct's size blocks the change and is named.
+
+**Macros and C Linkage > Add Const to Pointer Parameters** makes each
+pointer parameter `T *` that the function never writes through (and does
+not hand on to something that may) a `const T *`, in every declaration;
+callers need no change.
+
+The rest of **Class Members** changes a class's shape; each opens a
+dialog that lists the members it can move, with the one at the cursor
+checked:
+
+- **Extract Interface…** declares the chosen public member functions pure
+  virtual in a new class; the class derives from it and its members get
+  `override`.
+- **Extract Superclass…** moves the chosen members to a new base class.
+- **Extract Class…** moves data members (and the functions that use only
+  them) to a new class the old one holds as a member; `o.x` becomes
+  `o.part.x`.
+- **Pull Members Up…** moves members to a base class, **Push Members
+  Down…** to every class that derives from this one; a virtual function
+  pushed down stays declared in the base.
+
+In each, a moved function that uses a member left behind, a constructor
+that initializes a moved field, and a use through the base of a member
+pushed down are listed and block the change.
+
+In the Change Signature dialog, Tab moves between fields, Alt+Up and
+Alt+Down move the current parameter, Alt+A adds one, Alt+R removes it,
+Enter opens the preview and Escape cancels. The line under the table shows
+the signature as it will read.
 
 A new source file is added to the CMake list that names the files next to
 it; if none does, the preview says so and you add it yourself. When the

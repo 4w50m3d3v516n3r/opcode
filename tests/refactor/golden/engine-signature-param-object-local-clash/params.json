@@ -1,0 +1,18 @@
+{
+  "refactoring": "engine.changeSignature",
+  "file": "main.cpp",
+  "cursor": "sum(1",
+  "signature": {
+    "parameterObject": {
+      "type": "Pair",
+      "name": "bounds",
+      "members": [0, 1]
+    }
+  },
+  "expectBlockers": ["clash", "compile"],
+  "apply": false,
+  "standards": ["c++17"],
+  "note": "Negative: the object's name is a local of the body, which would hide it: bounds.a would read the int.",
+  "clangd": 22,
+  "expectWarnings": ["newError"]
+}

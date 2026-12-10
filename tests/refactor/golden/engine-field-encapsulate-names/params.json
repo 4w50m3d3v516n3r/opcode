@@ -1,0 +1,14 @@
+{
+  "refactoring": "engine.encapsulateField",
+  "file": "main.cpp",
+  "cursor": "size = 0",
+  "signature": {
+    "getter": "size",
+    "setter": "setSize"
+  },
+  "expectError": "three different names",
+  "apply": false,
+  "note": "Negative: a getter named like the field it returns would clash with it.",
+  "standards": ["c++17"],
+  "clangd": 22
+}

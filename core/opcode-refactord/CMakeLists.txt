@@ -29,12 +29,18 @@ add_executable(opcode-refactord
   src/rpc.cpp
   src/engine.cpp
   src/ast.cpp
+  src/classes.cpp
+  src/constants.cpp
+  src/linkage.cpp
+  src/recheck.cpp
   src/extract.cpp
+  src/fields.cpp
   src/inline.cpp
   src/inline_function.cpp
   src/move.cpp
   src/move_file.cpp
   src/move_namespace.cpp
+  src/signature.cpp
   src/includes.cpp
   src/rename.cpp
 )

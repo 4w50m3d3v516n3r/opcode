@@ -1,0 +1,13 @@
+{
+  "refactoring": "engine.introduceConstant",
+  "file": "main.cpp",
+  "cursor": "8, ' '",
+  "signature": {
+    "name": "kWidth",
+    "form": "constexpr",
+    "scope": "file"
+  },
+  "note": "Regression: the standard headers hold unevaluated string literals (static_assert messages in requires expressions) with no type; looking at them crashed the engine. Only the main file is looked at now; both 8s are replaced.",
+  "standards": ["c++17"],
+  "clangd": 22
+}

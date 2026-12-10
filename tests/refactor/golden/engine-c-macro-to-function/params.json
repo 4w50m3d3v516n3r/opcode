@@ -1,0 +1,9 @@
+{
+  "refactoring": "engine.macroToFunction",
+  "file": "math.h",
+  "cursor": "CLAMP",
+  "signature": {},
+  "note": "Macro to function: CLAMP is called with ints only: static inline int CLAMP(int v, int lo, int hi) with the body as written; the call stays.",
+  "standards": ["c17"],
+  "clangd": 22
+}

@@ -1,0 +1,14 @@
+{
+  "refactoring": "engine.macroToConstant",
+  "file": "config.h",
+  "cursor": "BUFFER",
+  "signature": {
+    "form": "enum"
+  },
+  "expectBlockers": ["preprocessor", "compile"],
+  "expectWarnings": ["newError"],
+  "apply": false,
+  "note": "Negative: #if BUFFER > 128 needs the macro; an enum is not seen by the preprocessor.",
+  "standards": ["c17"],
+  "clangd": 22
+}

@@ -1,0 +1,19 @@
+{
+  "refactoring": "engine.changeSignature",
+  "file": "main.cpp",
+  "cursor": "toMillis(3",
+  "signature": {
+    "parameters": [
+      {
+        "from": 0,
+        "name": "seconds",
+        "type": "int"
+      }
+    ],
+    "static": true
+  },
+  "roundTrip": false,
+  "note": "Make static: the body uses no this. static goes after the attribute on the declaration in the class, const goes from both; calls through the object and from a member stay as written. No round trip: making a function non-static again is not offered.",
+  "standards": ["c++17"],
+  "clangd": 22
+}

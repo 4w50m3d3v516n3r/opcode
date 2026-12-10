@@ -4,6 +4,7 @@
  * context menu, Rename (F2), and Ctrl+Z on a refactored file. Every path ends
  * in the Refactoring Preview (ADR-015 §8).
  */
+
 import type * as Monaco from 'monaco-editor/editor/editor.api.js';
 import { run, type UiCommand } from '../core/commands.ts';
 import { notify } from '../core/notifications.ts';
@@ -15,22 +16,35 @@ import { layoutActions } from '../workbench/layoutStore.ts';
 import { showInputBox, showQuickPick } from '../workbench/palette.ts';
 import { relativePath, workspace } from '../workspace/workspace.ts';
 import { refactorApi } from './api.ts';
+import type { ClassMode } from './classes.ts';
+import { literalAt } from './constant.ts';
 import { startInlineRename } from './inlineRename.ts';
 import { suggestVariableName } from './names.ts';
 import {
   applyPreview,
   cancelPreview,
   canRename,
+  changeSignatureAt,
+  classRefactoringAt,
   codeActionsAt,
+  constPointersAt,
+  convertAt,
+  convertMacroAt,
   createMatchingFor,
   deleteAt,
+  encapsulateFieldAt,
   extractAt,
   inlineAt,
+  introduceConstantAt,
+  introduceParameterObjectAt,
   type LspCodeAction,
+  makeFileLocal,
   moveDefinitionAt,
   moveToFileAt,
   moveToNamespaceAt,
+  opaqueStructAt,
   PREVIEW_PANEL,
+  qualifyAt,
   renameAt,
   renameFileTo,
   runCodeAction,
@@ -227,6 +241,125 @@ async function moveToNamespace(): Promise<void> {
   }
 }
 
+/** Change the signature of the function at the cursor (ADR-023), put some
+ * of its parameters into a struct, or make it static or const (ADR-024). */
+async function changeSignature(
+  how: 'dialog' | 'object' | 'static' | 'const' | 'free' | 'member' | 'constPointers' = 'dialog',
+): Promise<void> {
+  const h = here();
+  if (!h) return;
+  const pos = h.ed.getPosition();
+  const model = h.ed.getModel();
+  if (!pos || !model) return;
+  const word = model.getWordAtPosition(pos)?.word;
+  if (!word) {
+    notify({ message: 'Place the cursor on the name of a function', severity: 'info', source: 'Refactoring' });
+    return;
+  }
+  try {
+    const at = { line: pos.lineNumber - 1, character: pos.column - 1 };
+    if (how === 'object') await introduceParameterObjectAt(h.doc, at, word);
+    else if (how === 'static' || how === 'const') await qualifyAt(h.doc, at, word, how);
+    else if (how === 'free' || how === 'member') await convertAt(h.doc, at, word, how);
+    else if (how === 'constPointers') await constPointersAt(h.doc, at, word);
+    else await changeSignatureAt(h.doc, at, word);
+  } catch (e) {
+    fail(e);
+  }
+}
+
+/** Encapsulate the data member at the cursor (ADR-024). */
+async function encapsulateField(): Promise<void> {
+  const h = here();
+  if (!h) return;
+  const pos = h.ed.getPosition();
+  const model = h.ed.getModel();
+  if (!pos || !model) return;
+  const word = model.getWordAtPosition(pos)?.word;
+  if (!word) {
+    notify({ message: 'Place the cursor on the name of a data member', severity: 'info', source: 'Refactoring' });
+    return;
+  }
+  try {
+    await encapsulateFieldAt(h.doc, { line: pos.lineNumber - 1, character: pos.column - 1 }, word);
+  } catch (e) {
+    fail(e);
+  }
+}
+
+/** Move the struct under the cursor out of its header (ADR-025). */
+async function opaqueStruct(): Promise<void> {
+  const h = here();
+  if (!h) return;
+  const pos = h.ed.getPosition();
+  const word = pos && h.ed.getModel()?.getWordAtPosition(pos)?.word;
+  if (!pos || !word) {
+    notify({ message: 'Place the cursor on a struct in a header', severity: 'info', source: 'Refactoring' });
+    return;
+  }
+  try {
+    await opaqueStructAt(h.doc, { line: pos.lineNumber - 1, character: pos.column - 1 }, word);
+  } catch (e) {
+    fail(e);
+  }
+}
+
+/** Convert the macro under the cursor (ADR-025). */
+async function convertMacro(to: 'constant' | 'function'): Promise<void> {
+  const h = here();
+  if (!h) return;
+  const pos = h.ed.getPosition();
+  const word = pos && h.ed.getModel()?.getWordAtPosition(pos)?.word;
+  if (!pos || !word) {
+    notify({ message: 'Place the cursor on the name of a macro', severity: 'info', source: 'Refactoring' });
+    return;
+  }
+  try {
+    await convertMacroAt(h.doc, { line: pos.lineNumber - 1, character: pos.column - 1 }, word, to);
+  } catch (e) {
+    fail(e);
+  }
+}
+
+/** Replace the literal at the cursor with a named constant (ADR-025). */
+async function introduceConstant(): Promise<void> {
+  const h = here();
+  if (!h) return;
+  const pos = h.ed.getPosition();
+  const line = pos && h.ed.getModel()?.getLineContent(pos.lineNumber);
+  const literal = pos && line !== undefined && line !== null ? literalAt(line, pos.column - 1) : null;
+  if (!pos || !literal) {
+    notify({
+      message: 'Place the cursor on a number, a character or a string',
+      severity: 'info',
+      source: 'Refactoring',
+    });
+    return;
+  }
+  try {
+    await introduceConstantAt(h.doc, { line: pos.lineNumber - 1, character: pos.column - 1 }, literal);
+  } catch (e) {
+    fail(e);
+  }
+}
+
+/** A class refactoring (ADR-024) of the class at the cursor. */
+async function classRefactoring(mode: ClassMode): Promise<void> {
+  const h = here();
+  if (!h) return;
+  const pos = h.ed.getPosition();
+  const word = pos && h.ed.getModel()?.getWordAtPosition(pos)?.word;
+  if (!pos || !word) {
+    notify({ message: 'Place the cursor on a class or one of its members', severity: 'info', source: 'Refactoring' });
+    return;
+  }
+  try {
+    await classRefactoringAt(h.doc, { line: pos.lineNumber - 1, character: pos.column - 1 }, word, mode);
+  } catch (e) {
+    fail(e);
+  }
+}
+
 /** Create the matching source or header of the active file. */
 async function createMatching(): Promise<void> {
   const h = here();
@@ -340,6 +473,50 @@ export const refactorCommands: UiCommand[] = [
     handler: () => extract(false),
   },
   {
+    id: 'refactor.constPointerParameters',
+    title: 'Add const to Pointer Parameters',
+    category: 'Refactor',
+    handler: () => changeSignature('constPointers'),
+  },
+  {
+    id: 'refactor.makeFileLocal',
+    title: 'Make Definitions File-Local',
+    category: 'Refactor',
+    handler: async () => {
+      const h = here();
+      if (!h) return;
+      try {
+        await makeFileLocal(h.doc);
+      } catch (e) {
+        fail(e);
+      }
+    },
+  },
+  {
+    id: 'refactor.opaqueStruct',
+    title: 'Struct to Opaque Handle…',
+    category: 'Refactor',
+    handler: () => opaqueStruct(),
+  },
+  {
+    id: 'refactor.macroToConstant',
+    title: 'Macro to Constant…',
+    category: 'Refactor',
+    handler: () => convertMacro('constant'),
+  },
+  {
+    id: 'refactor.macroToFunction',
+    title: 'Macro to Function',
+    category: 'Refactor',
+    handler: () => convertMacro('function'),
+  },
+  {
+    id: 'refactor.introduceConstant',
+    title: 'Replace Literal with Constant…',
+    category: 'Refactor',
+    handler: () => introduceConstant(),
+  },
+  {
     id: 'refactor.extractFunction',
     title: 'Extract Function…',
     category: 'Refactor',
@@ -364,6 +541,68 @@ export const refactorCommands: UiCommand[] = [
     title: 'Move to Namespace…',
     category: 'Refactor',
     handler: () => moveToNamespace(),
+  },
+  {
+    id: 'refactor.changeSignature',
+    title: 'Change Signature…',
+    category: 'Refactor',
+    handler: () => changeSignature(),
+  },
+  {
+    id: 'refactor.introduceParameterObject',
+    title: 'Introduce Parameter Object…',
+    category: 'Refactor',
+    handler: () => changeSignature('object'),
+  },
+  { id: 'refactor.makeStatic', title: 'Make Static', category: 'Refactor', handler: () => changeSignature('static') },
+  { id: 'refactor.makeConst', title: 'Make Const', category: 'Refactor', handler: () => changeSignature('const') },
+  {
+    id: 'refactor.toFreeFunction',
+    title: 'Convert to Free Function',
+    category: 'Refactor',
+    handler: () => changeSignature('free'),
+  },
+  {
+    id: 'refactor.encapsulateField',
+    title: 'Encapsulate Field…',
+    category: 'Refactor',
+    handler: () => encapsulateField(),
+  },
+  {
+    id: 'refactor.extractInterface',
+    title: 'Extract Interface…',
+    category: 'Refactor',
+    handler: () => classRefactoring('extractInterface'),
+  },
+  {
+    id: 'refactor.extractSuperclass',
+    title: 'Extract Superclass…',
+    category: 'Refactor',
+    handler: () => classRefactoring('extractSuperclass'),
+  },
+  {
+    id: 'refactor.extractClass',
+    title: 'Extract Class…',
+    category: 'Refactor',
+    handler: () => classRefactoring('extractClass'),
+  },
+  {
+    id: 'refactor.pullMembersUp',
+    title: 'Pull Members Up…',
+    category: 'Refactor',
+    handler: () => classRefactoring('pullUp'),
+  },
+  {
+    id: 'refactor.pushMembersDown',
+    title: 'Push Members Down…',
+    category: 'Refactor',
+    handler: () => classRefactoring('pushDown'),
+  },
+  {
+    id: 'refactor.toMemberFunction',
+    title: 'Convert to Member Function',
+    category: 'Refactor',
+    handler: () => changeSignature('member'),
   },
   {
     id: 'refactor.createMatching',

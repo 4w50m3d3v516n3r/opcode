@@ -1,0 +1,12 @@
+{
+  "refactoring": "engine.classes",
+  "file": "animal.h",
+  "cursor": "Animal {",
+  "signature": {
+    "mode": "pushDown",
+    "members": [1, 2, 3]
+  },
+  "note": "Push down: sound stays in Animal as a pure declaration (calls through Animal still work); Cat gets the body with override, Dog keeps its own. fetch and fetched_ leave Animal for both, used on Dog only.",
+  "standards": ["c++17"],
+  "clangd": 22
+}

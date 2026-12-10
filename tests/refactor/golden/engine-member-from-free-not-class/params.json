@@ -1,0 +1,13 @@
+{
+  "refactoring": "engine.changeSignature",
+  "file": "main.cpp",
+  "cursor": "twice(1",
+  "signature": {
+    "toMember": true
+  },
+  "expectError": "not a class",
+  "apply": false,
+  "note": "Negative: the first parameter is not a class.",
+  "standards": ["c++17"],
+  "clangd": 22
+}

@@ -70,6 +70,14 @@ struct Params {
     /// plan warns about exactly that, e.g. a stringified macro argument).
     /// The case fails if both trees behave alike.
     expect_behaviour_change: Option<String>,
+    /// `engine.changeSignature`: the new signature, as signature/plan takes
+    /// it (parameters, returnType, const, noexcept, nodiscard, or a mode:
+    /// parameterObject, static, toFree, toMember); `engine.encapsulateField`:
+    /// field/encapsulate's getter, setter and field; `engine.classes`:
+    /// class/plan's mode, members, name and base; `engine.introduceConstant`:
+    /// constant/introduce's name, form and scope; `engine.macroTo*`: the form;
+    /// `engine.fileLocal`: names; `engine.opaque`: source, create.
+    signature: Option<serde_json::Value>,
     /// Extra clangd arguments (e.g. `--hidden-features`).
     #[serde(default)]
     clangd_args: Vec<String>,

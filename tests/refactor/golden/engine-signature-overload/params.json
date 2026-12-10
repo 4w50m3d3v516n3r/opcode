@@ -1,0 +1,20 @@
+{
+  "refactoring": "engine.changeSignature",
+  "file": "main.cpp",
+  "cursor": "pick(long",
+  "signature": {
+    "parameters": [
+      {
+        "from": 0,
+        "name": "a",
+        "type": "long"
+      }
+    ]
+  },
+  "expectBlockers": ["clash", "compile", "removedUsed"],
+  "apply": false,
+  "note": "Negative: after removing b, pick(1) would call the other overload, pick(int): a clash blocker (b is also still used in the body).",
+  "standards": ["c++17"],
+  "clangd": 22,
+  "expectWarnings": ["newError"]
+}

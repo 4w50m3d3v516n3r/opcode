@@ -1,0 +1,11 @@
+{
+  "refactoring": "engine.macroToFunction",
+  "file": "math.h",
+  "cursor": "STR",
+  "signature": {},
+  "expectError": "uses # or ##",
+  "apply": false,
+  "note": "Negative: STR makes a string of its argument.",
+  "standards": ["c17"],
+  "clangd": 22
+}

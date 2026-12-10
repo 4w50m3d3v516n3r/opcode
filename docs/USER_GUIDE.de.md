@@ -250,6 +250,70 @@ gefunden:
   `using`-Alias oder eine freie Funktion wird an jeder Verwendung durch
   ihren Wert, ihren Typ oder ihren Rumpf ersetzt; **Inline Here Only**
   ändert nur die Verwendung am Cursor.
+- **Change Signature…** (Strg+R Strg+S): ein Dialog ändert die Parameter
+  einer Funktion (Name, Typ, Default, Reihenfolge und für einen neuen
+  Parameter den Wert, den die vorhandenen Aufrufe übergeben), ihren
+  Rückgabetyp, `const`, `noexcept` und `[[nodiscard]]`. Alle Deklarationen,
+  Überschreibungen und Aufrufe folgen; die Vorschau öffnet sich immer.
+  Tastatur: Tab wechselt das Feld, Alt+Auf/Ab verschiebt den Parameter,
+  Alt+A fügt einen hinzu, Alt+R entfernt ihn, Enter zeigt die Vorschau.
+- **Introduce Parameter Object…**: die angekreuzten Parameter kommen in
+  eine neue Struktur, die vor der Funktion (oder ihrer Klasse) deklariert
+  wird, ihre Defaults als Initialisierer der Member; die Funktion nimmt die
+  Struktur an der Stelle des ersten, und jeder Aufruf baut sie:
+  `scale(ScaleArgs{2, 3})`.
+- **Class Members > Make Static / Make Const**: eine Memberfunktion wird
+  `static`, wenn ihr Rumpf `this` nicht verwendet (sonst nennt die Engine
+  die erste Verwendung), oder `const` in der ganzen Hierarchie, und nur,
+  wenn der Compiler zustimmt: ändert der Rumpf einen Member, wird mit der
+  Meldung des Compilers abgelehnt.
+- **Class Members > Convert to Free Function / to Member Function**: eine
+  Memberfunktion verlässt ihre Klasse, das Objekt wird erster Parameter
+  `self` und `o.f(a)` wird `f(o, a)` (verwendet der Rumpf private Member,
+  wird abgelehnt; ein `friend` wird nicht ergänzt); umgekehrt zieht eine
+  freie Funktion in die Klasse ihres ersten Parameters, `f(o, a)` wird
+  `o.f(a)`.
+- **Class Members > Encapsulate Field…**: ein Datenmember bekommt Getter
+  und Setter (der Dialog benennt sie; ohne Namen kein Setter) und wird
+  privat; außerhalb der Klasse wird `o.x` zu `o.x()`, `o.x = v` zu
+  `o.setX(v)` und `o.x += v` zu `o.setX(o.x() + v)`. Seine Adresse, eine
+  nicht-konstante Referenz darauf und Aggregat-Initialisierung der Klasse
+  werden aufgelistet statt geändert.
+- **Replace Literal with Constant…**: benennt die Zahl, das Zeichen oder
+  den String unter dem Cursor. Der Dialog nimmt Namen, Form (`constexpr`,
+  `static const`, `#define`; in C auch `enum` und ab C23 `constexpr`) und
+  ob nur dieses Literal, jedes gleiche in der Funktion oder jedes gleiche
+  in der Datei ersetzt wird. Ein String wird ein Array, `sizeof` bleibt
+  gleich. Ein Name, den die Datei schon kennt, wird abgelehnt.
+- **Macros and C Linkage > Macro to Constant… / Macro to Function**: ein
+  Objekt-Makro wird eine Konstante (`enum`, `static const` oder
+  `constexpr`), ein Funktions-Makro eine `inline`-Funktion (in C `static
+  inline`) mit den Typen der Argumente aller Aufrufe. Ein Makro in `#if`
+  oder `#ifdef`, eines, das ein Argument zuweist, `#`/`##` nutzt oder mit
+  verschiedenen Typen aufgerufen wird, wird aufgelistet statt geändert.
+- **Macros and C Linkage > Make Definitions File-Local**: `static` für
+  jede Funktion und Variable der Quelldatei, die kein Header deklariert
+  und keine andere Datei nutzt. **Struct to Opaque Handle…** verschiebt
+  die Definition eines Structs aus dem Header in die gleichnamige
+  Quelldatei; der Header behält `struct S;` und auf Wunsch `s_create` und
+  `s_destroy`. Eine Datei, die ein Feld liest oder die Größe braucht,
+  verhindert die Änderung.
+- **Macros and C Linkage > Add Const to Pointer Parameters**: jeder
+  Zeigerparameter `T *`, über den die Funktion nie schreibt (und den sie
+  nicht an etwas weitergibt, das es könnte), wird `const T *`, in jeder
+  Deklaration.
+- **Class Members > Extract Interface… / Extract Superclass… / Extract
+  Class… / Pull Members Up… / Push Members Down…**: ändern die Gestalt
+  einer Klasse. Der Dialog listet die Member, die sich verschieben lassen
+  (der unter dem Cursor ist angekreuzt). Eine Schnittstelle deklariert die
+  gewählten öffentlichen Memberfunktionen rein virtuell, die Klasse erbt
+  von ihr und bekommt `override`; eine Oberklasse bekommt die gewählten
+  Member; eine extrahierte Klasse wird als Member gehalten (`o.x` wird
+  `o.part.x`); Hoch- und Herunterziehen verschiebt Member in die Basis
+  bzw. in jede abgeleitete Klasse. Eine verschobene Funktion, die einen
+  zurückbleibenden Member nutzt, ein Konstruktor, der ein verschobenes
+  Feld initialisiert, und eine Nutzung über die Basis werden aufgelistet
+  und verhindern die Änderung.
 - **Move Definition to Source**: eine im Header definierte Funktion bekommt
   ihren Rumpf in der passenden Quelldatei (die bei Bedarf angelegt wird);
   der Header behält die Deklaration.

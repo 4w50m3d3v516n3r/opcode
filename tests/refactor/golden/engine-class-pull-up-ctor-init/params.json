@@ -1,0 +1,15 @@
+{
+  "refactoring": "engine.classes",
+  "file": "main.cpp",
+  "cursor": "value;",
+  "signature": {
+    "mode": "pullUp",
+    "members": [1]
+  },
+  "expectBlockers": ["ctorInit", "compile"],
+  "expectWarnings": ["newError"],
+  "apply": false,
+  "note": "Negative: the constructor of Derived initializes value, which would be a member of the base.",
+  "standards": ["c++17"],
+  "clangd": 22
+}

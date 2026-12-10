@@ -1,0 +1,15 @@
+{
+  "refactoring": "engine.classes",
+  "file": "shape.h",
+  "cursor": "Circle {",
+  "signature": {
+    "mode": "extractInterface",
+    "members": [1, 4],
+    "name": "Shape"
+  },
+  "expectError": "not a public member function",
+  "apply": false,
+  "note": "Negative: a data member cannot go into an interface.",
+  "standards": ["c++17"],
+  "clangd": 22
+}

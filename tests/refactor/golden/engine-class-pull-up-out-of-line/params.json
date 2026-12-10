@@ -1,0 +1,12 @@
+{
+  "refactoring": "engine.classes",
+  "file": "vehicle.h",
+  "cursor": "Truck :",
+  "signature": {
+    "mode": "pullUp",
+    "members": [0, 4]
+  },
+  "note": "Pull up with the only base implied: load and load_ move; the out-of-line definition becomes Vehicle::load.",
+  "standards": ["c++17"],
+  "clangd": 22
+}

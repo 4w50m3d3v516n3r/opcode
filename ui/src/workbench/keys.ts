@@ -64,6 +64,7 @@ const DEFAULT_KEYBINDINGS: Keybinding[] = [
   { key: 'ctrl+r ctrl+m', command: 'refactor.extractFunction', source: 'default' },
   { key: 'ctrl+r ctrl+v', command: 'refactor.extractVariable', source: 'default' },
   { key: 'ctrl+r ctrl+i', command: 'refactor.inline', source: 'default' },
+  { key: 'ctrl+r ctrl+s', command: 'refactor.changeSignature', source: 'default' },
 ];
 
 /** Browser shortcuts that must never reach WebView2's default handling. */

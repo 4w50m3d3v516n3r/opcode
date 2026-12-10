@@ -1,0 +1,12 @@
+{
+  "refactoring": "engine.changeSignature",
+  "file": "main.cpp",
+  "cursor": "bump(p",
+  "signature": {
+    "toMember": true
+  },
+  "roundTrip": false,
+  "note": "A pointer parameter: the class ends in its private part, so the member comes after a public: label, with its default. c->value_ becomes this->value_, *c becomes *this and c becomes this; bump(&k) becomes k.bump() and bump(p, 3) becomes p->bump(3).",
+  "standards": ["c++17"],
+  "clangd": 22
+}

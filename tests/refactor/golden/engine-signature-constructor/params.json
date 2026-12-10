@@ -1,0 +1,13 @@
+{
+  "refactoring": "engine.changeSignature",
+  "file": "main.cpp",
+  "cursor": "P(int",
+  "signature": {
+    "parameters": []
+  },
+  "expectError": "constructors",
+  "apply": false,
+  "note": "Negative: constructors are refused with the reason.",
+  "standards": ["c++17"],
+  "clangd": 22
+}

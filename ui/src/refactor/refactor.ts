@@ -29,13 +29,21 @@ import { basename, EDITOR_PREFIX, openFile } from '../workspace/workspace.ts';
 import {
   type Applied,
   type Buffer,
+  type ConvertSpec,
   type Note,
+  type ParameterObjectSpec,
   type PlanRequest,
   type RefactorPlan,
   type RenameOptions,
   type RenameRequest,
   refactorApi,
+  type SignatureDescription,
+  type SignatureSpec,
 } from './api.ts';
+import { type ClassDescription, type ClassMode, MODE_TITLES, openClassDialog } from './classes.ts';
+import { formsFor, openConstantDialog } from './constant.ts';
+import { openFieldDialog } from './field.ts';
+import { draftOf, openParameterObjectDialog, openSignatureDialog, specOf } from './signature.ts';
 import { newFailures } from './verify.ts';
 
 export const PREVIEW_PANEL = 'refactor-preview';
@@ -787,6 +795,276 @@ export async function moveToNamespaceAt(
   } catch (e) {
     task.finish('failed', message(e));
     if (message(e) === 'no-engine') throw new Error('Moving a symbol to a namespace needs the refactoring engine.');
+    throw e;
+  }
+  lastRename = null;
+  await showPlan(plan, false);
+}
+
+/** Change the signature of the function at `position` (its name: `name`,
+ * ADR-023): describe it, let the user edit it in the dialog, then show the
+ * plan in the preview (never applied at once). */
+export async function changeSignatureAt(doc: Doc, position: LspPosition, name: string): Promise<void> {
+  await signatureAt(doc, position, name, 'Change signature', openSignatureDialog);
+}
+
+/** Introduce a parameter object for the function at `position` (ADR-023):
+ * the chosen parameters become a struct; always shown in the preview. */
+export async function introduceParameterObjectAt(doc: Doc, position: LspPosition, name: string): Promise<void> {
+  await signatureAt(doc, position, name, 'Introduce parameter object', openParameterObjectDialog);
+}
+
+/** Make the member function at `position` static or const (ADR-024): the
+ * signature stays, the qualifier changes in the whole hierarchy; the
+ * recheck proves it. Always shown in the preview. */
+export async function qualifyAt(
+  doc: Doc,
+  position: LspPosition,
+  name: string,
+  what: 'static' | 'const',
+): Promise<void> {
+  await signatureAt(doc, position, name, what === 'static' ? 'Make static' : 'Make const', async (d) => {
+    if (!d.member && !d.static) throw new Error(`'${d.qualifiedName}' is not a member function.`);
+    if (what === 'static' && d.static) throw new Error(`'${d.qualifiedName}' is static already.`);
+    if (what === 'const' && d.static) throw new Error(`'${d.qualifiedName}' is static: it cannot be const.`);
+    if (what === 'const' && d.const) throw new Error(`'${d.qualifiedName}' is const already.`);
+    const spec = specOf(d, { ...draftOf(d), isConst: what === 'const' ? true : d.const });
+    return what === 'static' ? { ...spec, const: undefined, static: true } : spec;
+  });
+}
+
+/** Add `const` to the pointer parameters of the function at `position` that
+ * no definition writes through (ADR-025); the recheck proves it. */
+export async function constPointersAt(doc: Doc, position: LspPosition, name: string): Promise<void> {
+  await signatureAt(doc, position, name, 'Add const to pointer parameters', async (d) => {
+    const which = d.parameters.flatMap((p, i) => (p.constPointer ? [i] : []));
+    if (which.length === 0)
+      throw new Error(
+        `No pointer parameter of '${d.qualifiedName}' can be const: each is written through, escapes, or is const already.`,
+      );
+    const spec = specOf(d, draftOf(d));
+    return {
+      ...spec,
+      constPointers: true,
+      parameters: spec.parameters.map((p) =>
+        p.from !== undefined && d.parameters[p.from]?.constPointer
+          ? { ...p, type: d.parameters[p.from]?.constPointer ?? p.type }
+          : p,
+      ),
+    };
+  });
+}
+
+/** Convert the function at `position` between member and free function
+ * (ADR-024): a member takes its object as a first parameter `self`; a
+ * free function moves into the class of its first parameter. */
+export async function convertAt(doc: Doc, position: LspPosition, name: string, to: 'free' | 'member'): Promise<void> {
+  await signatureAt(
+    doc,
+    position,
+    name,
+    to === 'free' ? 'Convert to free function' : 'Convert to member function',
+    async (d) => {
+      if (to === 'free' && !d.member && !d.static) throw new Error(`'${d.qualifiedName}' is not a member function.`);
+      if (to === 'member' && (d.member || d.static))
+        throw new Error(`'${d.qualifiedName}' is a member function already.`);
+      return to === 'free' ? { toFree: true } : { toMember: true };
+    },
+  );
+}
+
+/** Encapsulate the data member at `position` (its name: `name`, ADR-024):
+ * the dialog names the accessors; always shown in the preview. */
+export async function encapsulateFieldAt(doc: Doc, position: LspPosition, name: string): Promise<void> {
+  const names = await openFieldDialog(name);
+  if (!names) return;
+  const task = startTask({ title: 'Encapsulate field', message: `Finding the uses of ${name}…` });
+  let plan: RefactorPlan;
+  try {
+    origin = activeDoc()?.path ?? origin;
+    plan = await refactorApi.encapsulateField(doc.path, position, name, names, buffersFor());
+    task.finish('done');
+  } catch (e) {
+    task.finish('failed', message(e));
+    if (message(e) === 'no-engine') throw new Error('Encapsulating a field needs the refactoring engine.');
+    throw e;
+  }
+  lastRename = null;
+  await showPlan(plan, false);
+}
+
+/** Make the definitions of `doc` that no other file uses `static`
+ * (ADR-025); always previewed. */
+export async function makeFileLocal(doc: Doc): Promise<void> {
+  const task = startTask({ title: 'Make file-local', message: 'Searching for uses in other files…' });
+  let plan: RefactorPlan;
+  try {
+    origin = activeDoc()?.path ?? origin;
+    plan = await refactorApi.makeFileLocal(doc.path, buffersFor());
+    task.finish('done');
+  } catch (e) {
+    task.finish('failed', message(e));
+    if (message(e) === 'no-engine') throw new Error('Making definitions file-local needs the refactoring engine.');
+    throw e;
+  }
+  lastRename = null;
+  await showPlan(plan, false);
+}
+
+/** Move the struct `name` at `position` out of its header (ADR-025), with
+ * create and destroy functions if picked; always previewed. */
+export async function opaqueStructAt(doc: Doc, position: LspPosition, name: string): Promise<void> {
+  const picked = await showQuickPick(
+    [
+      { id: 'plain', value: false, label: 'Move the definition', description: 'The header keeps a declaration' },
+      {
+        id: 'create',
+        value: true,
+        label: 'Move it, and add create and destroy functions',
+        description: 'calloc and free, declared in the header',
+      },
+    ],
+    { placeholder: `Make ${name} an opaque handle` },
+  );
+  if (!picked) return;
+  const task = startTask({ title: 'Opaque handle', message: `Checking the uses of ${name}…` });
+  let plan: RefactorPlan;
+  try {
+    origin = activeDoc()?.path ?? origin;
+    plan = await refactorApi.opaqueStruct(doc.path, position, name, picked.value, buffersFor());
+    task.finish('done');
+  } catch (e) {
+    task.finish('failed', message(e));
+    if (message(e) === 'no-engine') throw new Error('Making a struct opaque needs the refactoring engine.');
+    throw e;
+  }
+  lastRename = null;
+  await showPlan(plan, false);
+}
+
+/** Convert the macro `name` at `position` (ADR-025) to a constant (the form
+ * picked from the language's) or an inline function; always previewed. */
+export async function convertMacroAt(
+  doc: Doc,
+  position: LspPosition,
+  name: string,
+  to: 'constant' | 'function',
+): Promise<void> {
+  let form: string | null = null;
+  if (to === 'constant') {
+    const forms = formsFor(doc.path).filter((f) => f !== 'define');
+    const picked = await showQuickPick(
+      forms.map((f) => ({ id: f, value: f, label: f })),
+      { placeholder: `Convert ${name} to a constant: the form` },
+    );
+    if (!picked) return;
+    form = picked.id;
+  }
+  const title = to === 'constant' ? 'Macro to constant' : 'Macro to function';
+  const task = startTask({ title, message: `Finding the uses of ${name}…` });
+  let plan: RefactorPlan;
+  try {
+    origin = activeDoc()?.path ?? origin;
+    plan = await refactorApi.convertMacro(doc.path, position, name, to, form, buffersFor());
+    task.finish('done');
+  } catch (e) {
+    task.finish('failed', message(e));
+    if (message(e) === 'no-engine') throw new Error(`${title} needs the refactoring engine.`);
+    throw e;
+  }
+  lastRename = null;
+  await showPlan(plan, false);
+}
+
+/** Replace the literal at `position` (written `literal`) with a named
+ * constant (ADR-025); always shown in the preview. */
+export async function introduceConstantAt(doc: Doc, position: LspPosition, literal: string): Promise<void> {
+  const spec = await openConstantDialog(doc.path, literal);
+  if (!spec) return;
+  const task = startTask({ title: 'Replace literal with constant', message: `Finding ${literal}…` });
+  let plan: RefactorPlan;
+  try {
+    origin = activeDoc()?.path ?? origin;
+    plan = await refactorApi.introduceConstant(doc.path, position, spec, buffersFor());
+    task.finish('done');
+  } catch (e) {
+    task.finish('failed', message(e));
+    if (message(e) === 'no-engine') throw new Error('Replacing a literal needs the refactoring engine.');
+    throw e;
+  }
+  lastRename = null;
+  await showPlan(plan, false);
+}
+
+/** A class refactoring (ADR-024) of the class at `position` (`name`: the
+ * word there, the class's or a member's): the dialog chooses the members;
+ * always shown in the preview. */
+export async function classRefactoringAt(
+  doc: Doc,
+  position: LspPosition,
+  name: string,
+  mode: ClassMode,
+): Promise<void> {
+  const title = MODE_TITLES[mode];
+  const reading = startTask({ title, message: `Reading the class at ${name}…` });
+  let description: ClassDescription;
+  try {
+    description = await refactorApi.describeClass(doc.path, position, name, buffersFor());
+    reading.finish('done');
+  } catch (e) {
+    reading.finish('failed', message(e));
+    if (message(e) === 'no-engine') throw new Error(`${title} needs the refactoring engine.`);
+    throw e;
+  }
+  const spec = await openClassDialog(description, mode);
+  if (!spec) return;
+  const search = [description.name, ...spec.members.map((i) => description.members[i]?.name ?? '')].filter(
+    (n, i, all) => n && all.indexOf(n) === i,
+  );
+  const task = startTask({ title, message: `Changing ${description.name}…` });
+  let plan: RefactorPlan;
+  try {
+    origin = activeDoc()?.path ?? origin;
+    plan = await refactorApi.classPlan(doc.path, position, search, spec, buffersFor());
+    task.finish('done');
+  } catch (e) {
+    task.finish('failed', message(e));
+    throw e;
+  }
+  lastRename = null;
+  await showPlan(plan, false);
+}
+
+async function signatureAt(
+  doc: Doc,
+  position: LspPosition,
+  name: string,
+  title: string,
+  dialog: (d: SignatureDescription) => Promise<SignatureSpec | ParameterObjectSpec | ConvertSpec | undefined>,
+): Promise<void> {
+  const reading = startTask({ title, message: `Reading the signature of ${name}…` });
+  let description: SignatureDescription;
+  try {
+    description = await refactorApi.describeSignature(doc.path, position, name, buffersFor());
+    reading.finish('done');
+  } catch (e) {
+    reading.finish('failed', message(e));
+    if (message(e) === 'no-engine') throw new Error(`${title} needs the refactoring engine.`);
+    throw e;
+  }
+  const spec = await dialog(description);
+  if (!spec) return;
+  const task = startTask({
+    title,
+    message: `Changing ${description.calls} call${description.calls === 1 ? '' : 's'}…`,
+  });
+  let plan: RefactorPlan;
+  try {
+    origin = activeDoc()?.path ?? origin;
+    plan = await refactorApi.changeSignature(doc.path, position, name, spec, buffersFor());
+    task.finish('done');
+  } catch (e) {
+    task.finish('failed', message(e));
     throw e;
   }
   lastRename = null;

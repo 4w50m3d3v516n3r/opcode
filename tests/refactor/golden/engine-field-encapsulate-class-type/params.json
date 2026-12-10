@@ -1,0 +1,12 @@
+{
+  "refactoring": "engine.encapsulateField",
+  "file": "person.h",
+  "cursor": "name;",
+  "signature": {
+    "getter": "getName",
+    "setter": "setName"
+  },
+  "note": "A class type: the getter returns const std::string &, the setter takes it by const reference; the field keeps its name. The struct ends in its public part, so the field goes after a private: label; p.name.size() becomes p.getName().size().",
+  "standards": ["c++17"],
+  "clangd": 22
+}

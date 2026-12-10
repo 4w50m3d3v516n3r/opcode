@@ -1,0 +1,11 @@
+{
+  "refactoring": "engine.macroToFunction",
+  "file": "math.h",
+  "cursor": "SQUARE",
+  "signature": {},
+  "expectBlockers": ["types"],
+  "apply": false,
+  "note": "Negative: SQUARE is used with a double and an int; one function has one type (it would be generic only by hand).",
+  "standards": ["c17"],
+  "clangd": 22
+}

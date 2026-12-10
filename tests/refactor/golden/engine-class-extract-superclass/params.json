@@ -1,0 +1,13 @@
+{
+  "refactoring": "engine.classes",
+  "file": "logger.h",
+  "cursor": "FileLogger {",
+  "signature": {
+    "mode": "extractSuperclass",
+    "members": [0, 1, 3],
+    "name": "Logger"
+  },
+  "note": "Extract superclass: setLevel, enabled and level_ move to Logger before FileLogger, which derives from it publicly; the private level_ becomes protected. write stays and still calls enabled.",
+  "standards": ["c++17"],
+  "clangd": 22
+}

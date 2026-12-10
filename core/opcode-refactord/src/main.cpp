@@ -2,12 +2,17 @@
 // messages (and cancellations) while a worker answers requests in order, so a
 // long parse can be cancelled and the core never waits on a full pipe.
 #include "engine.h"
+#include "classes.h"
+#include "constants.h"
+#include "linkage.h"
 #include "extract.h"
+#include "fields.h"
 #include "inline.h"
-#include "move.h"
 #include "includes.h"
+#include "move.h"
 #include "rename.h"
 #include "rpc.h"
+#include "signature.h"
 
 #include <llvm/Support/FileSystem.h>
 #include <llvm/Support/Path.h>
@@ -121,7 +126,7 @@ private:
       return ch_.reply(r.id, json::Object{
                                  {"name", "opcode-refactord"},
                                  {"llvmVersion", OPCODE_LLVM_VERSION},
-                                 {"capabilities", json::Object{{"check", true}, {"rename", true}, {"includes", true}, {"delete", true}, {"extractVariable", true}, {"extractFunction", true}, {"inline", true}, {"moveDefinition", true}, {"createMatching", true}, {"moveToFile", true}, {"moveToNamespace", true}}},
+                                 {"capabilities", json::Object{{"check", true}, {"rename", true}, {"includes", true}, {"delete", true}, {"extractVariable", true}, {"extractFunction", true}, {"inline", true}, {"moveDefinition", true}, {"createMatching", true}, {"moveToFile", true}, {"moveToNamespace", true}, {"changeSignature", true}, {"encapsulateField", true}, {"classes", true}, {"constants", true}, {"macros", true}, {"linkage", true}, {"opaque", true}}},
                              });
     if (r.method == "shutdown") {
       shutdown_ = true;
@@ -143,6 +148,48 @@ private:
     }
     if (r.method == "includes/rename") {
       auto result = opcode::planIncludesRename(engine_, r.params, current_cancelled_);
+      if (!result)
+        return ch_.error(r.id, current_cancelled_ ? opcode::kRequestCancelled : opcode::kInvalidParams,
+                         llvm::toString(result.takeError()));
+      return ch_.reply(r.id, std::move(*result));
+    }
+    if (r.method == "signature/describe" || r.method == "signature/plan") {
+      auto result = r.method == "signature/describe"
+                        ? opcode::describeSignature(engine_, r.params, current_cancelled_)
+                        : opcode::planSignature(engine_, r.params, current_cancelled_);
+      if (!result)
+        return ch_.error(r.id, current_cancelled_ ? opcode::kRequestCancelled : opcode::kInvalidParams,
+                         llvm::toString(result.takeError()));
+      return ch_.reply(r.id, std::move(*result));
+    }
+    if (r.method == "class/describe" || r.method == "class/plan") {
+      auto result = r.method == "class/describe" ? opcode::describeClass(engine_, r.params, current_cancelled_)
+                                                 : opcode::planClass(engine_, r.params, current_cancelled_);
+      if (!result)
+        return ch_.error(r.id, current_cancelled_ ? opcode::kRequestCancelled : opcode::kInvalidParams,
+                         llvm::toString(result.takeError()));
+      return ch_.reply(r.id, std::move(*result));
+    }
+    if (r.method == "constant/introduce" || r.method == "macro/toConstant" || r.method == "macro/toFunction") {
+      auto result = r.method == "constant/introduce" ? opcode::introduceConstant(engine_, r.params, current_cancelled_)
+                    : r.method == "macro/toConstant"  ? opcode::macroToConstant(engine_, r.params, current_cancelled_)
+                                                      : opcode::macroToFunction(engine_, r.params, current_cancelled_);
+      if (!result)
+        return ch_.error(r.id, current_cancelled_ ? opcode::kRequestCancelled : opcode::kInvalidParams,
+                         llvm::toString(result.takeError()));
+      return ch_.reply(r.id, std::move(*result));
+    }
+    if (r.method == "linkage/describe" || r.method == "linkage/plan" || r.method == "struct/opaque") {
+      auto result = r.method == "linkage/describe" ? opcode::describeLinkage(engine_, r.params, current_cancelled_)
+                    : r.method == "linkage/plan"   ? opcode::planLinkage(engine_, r.params, current_cancelled_)
+                                                   : opcode::planOpaque(engine_, r.params, current_cancelled_);
+      if (!result)
+        return ch_.error(r.id, current_cancelled_ ? opcode::kRequestCancelled : opcode::kInvalidParams,
+                         llvm::toString(result.takeError()));
+      return ch_.reply(r.id, std::move(*result));
+    }
+    if (r.method == "field/encapsulate") {
+      auto result = opcode::planEncapsulateField(engine_, r.params, current_cancelled_);
       if (!result)
         return ch_.error(r.id, current_cancelled_ ? opcode::kRequestCancelled : opcode::kInvalidParams,
                          llvm::toString(result.takeError()));
