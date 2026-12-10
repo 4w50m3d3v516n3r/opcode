@@ -29,7 +29,15 @@ $url = "https://msedgedriver.microsoft.com/$version/edgedriver_win64.zip"
 Write-Host "Downloading $url"
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
 Invoke-WebRequest -Uri $url -OutFile $zip -UseBasicParsing
-Expand-Archive -Path $zip -DestinationPath $Dest -Force
+# Not Expand-Archive: started from PowerShell 7 (as in CI), Windows
+# PowerShell inherits PSModulePath and loads 7's Archive module, which calls
+# a .NET overload 5.1 does not have.
+Add-Type -AssemblyName System.IO.Compression.FileSystem
+$unzip = Join-Path $Dest 'unzip'
+if (Test-Path $unzip) { Remove-Item -Recurse -Force $unzip }
+[IO.Compression.ZipFile]::ExtractToDirectory($zip, $unzip)
+Copy-Item (Join-Path $unzip '*') $Dest -Recurse -Force
+Remove-Item -Recurse -Force $unzip
 Remove-Item $zip
 Set-Content -Path $stamp -Value $version -Encoding ascii
 Write-Host "msedgedriver $version -> $exe"
