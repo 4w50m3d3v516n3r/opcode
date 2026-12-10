@@ -151,23 +151,30 @@ describe('M3 build & run', { skip: !HAVE && 'no MSYS2 UCRT64 toolchain with CMak
         { timeout: 10000, message: `the editor did not reload main.c (${yes ? 'with' : 'without'} the error)` },
       );
     writeFileSync(main, good.replace('return EXIT_SUCCESS;', 'undefined_function(42);\n    return EXIT_SUCCESS'));
-    await editorHas(true);
-    assert.equal(await build(d), 'failed');
-    const problems = await d.execute(() =>
-      [...document.querySelectorAll('.problem')].map((e) => e.textContent ?? '').join('\n'),
-    );
-    await d.run('workbench.showProblems');
-    await waitUntil(async () => (await text(d, '.problems-panel')).includes('undefined_function'), {
-      message: `Problems did not list the error (${problems})`,
-    });
-    // The matched log line links to the file and line.
-    await d.run('build.showLog');
-    const link = await d.waitFor('.bl-link.bl-error');
-    await link.click();
-    await waitUntil(async () => (await text(d, '.sb-item')).includes('Ln 8'), {
-      message: 'the editor did not jump to the error line',
-    });
-    writeFileSync(main, good);
+    try {
+      await editorHas(true);
+      assert.equal(await build(d), 'failed');
+      const problems = await d.execute(() =>
+        [...document.querySelectorAll('.problem')].map((e) => e.textContent ?? '').join('\n'),
+      );
+      await d.run('workbench.showProblems');
+      await waitUntil(async () => (await text(d, '.problems-panel')).includes('undefined_function'), {
+        message: `Problems did not list the error (${problems})`,
+      });
+      // The matched log line links to the file and line.
+      await d.run('build.showLog');
+      // Notifications (e.g. "clangd is not available" where it is missing, as
+      // on CI) can cover the log's lines.
+      await d.run('notifications.clearAll');
+      const link = await d.waitFor('.bl-link.bl-error');
+      await link.click();
+      await waitUntil(async () => (await text(d, '.sb-item')).includes('Ln 8'), {
+        message: 'the editor did not jump to the error line',
+      });
+    } finally {
+      // Restored even when a step above fails: the next tests build main.c.
+      writeFileSync(main, good);
+    }
     await editorHas(false);
     assert.equal(await build(d), 'ok');
   });
@@ -180,7 +187,7 @@ describe('M3 build & run', { skip: !HAVE && 'no MSYS2 UCRT64 toolchain with CMak
       message: 'Intel assembly did not appear',
     });
     const r = await ipc(d, 'build_view', { args: { file: main, kind: 'asmAtt' } });
-    assert.ok(r.ok && r.text.includes('%rbp'), 'AT&T output');
+    assert.ok(r.ok && r.text.includes('%rbp'), `AT&T output: ${JSON.stringify(r).slice(0, 2000)}`);
     assert.ok(r.map.lines.length > 0, 'source lines mapped');
     const out = join(projects, name, 'src', 'main_intel.s');
     const saved = await d.run('build.saveAssemblyAsGas', { path: out });

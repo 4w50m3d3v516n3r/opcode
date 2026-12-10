@@ -2,6 +2,7 @@ import { createSignal, For, type JSX, onCleanup, onMount, Show } from 'solid-js'
 import { createStore, produce } from 'solid-js/store';
 import { ipc, type SearchFile, type SearchSummary } from '../core/ipc.ts';
 import { Icon } from '../ui/Icon.tsx';
+import { SearchEvents } from './searchEvents.ts';
 import { openFile, workspace } from './workspace.ts';
 
 /** UTF-8 byte offset within `text` → UTF-16 column (1-based) for the editor. */
@@ -40,27 +41,30 @@ export function SearchPanel(): JSX.Element {
   const [summary, setSummary] = createSignal<SearchSummary | null>(null);
   const [error, setError] = createSignal<string | null>(null);
   const [running, setRunning] = createSignal(false);
-  let current = 0;
+  // Results can arrive before search_start returns the id (quick searches).
+  const events = new SearchEvents<SearchFile, SearchSummary>({
+    result: (file) =>
+      setResults(
+        'files',
+        produce((f) => f.push(file)),
+      ),
+    done: (s, err) => {
+      setRunning(false);
+      setSummary(s ?? null);
+      setError(err ?? null);
+      setResults('files', (f) => [...f].sort((a, b) => a.rel.localeCompare(b.rel)));
+    },
+  });
   let timer: ReturnType<typeof setTimeout> | undefined;
+  /** Counts started searches: a search_start that returns late is stale. */
+  let generation = 0;
   let input!: HTMLInputElement;
 
   onMount(async () => {
     input?.focus();
     const offs = await Promise.all([
-      ipc.onSearchResult((id, file) => {
-        if (id !== current) return;
-        setResults(
-          'files',
-          produce((f) => f.push(file)),
-        );
-      }),
-      ipc.onSearchDone((id, s, err) => {
-        if (id !== current) return;
-        setRunning(false);
-        setSummary(s ?? null);
-        setError(err ?? null);
-        setResults('files', (f) => [...f].sort((a, b) => a.rel.localeCompare(b.rel)));
-      }),
+      ipc.onSearchResult((id, file) => events.result(id, file)),
+      ipc.onSearchDone((id, s, err) => events.done(id, s, err)),
     ]);
     onCleanup(() => {
       for (const off of offs) off();
@@ -70,17 +74,16 @@ export function SearchPanel(): JSX.Element {
   const start = () => {
     clearTimeout(timer);
     timer = setTimeout(async () => {
-      if (current) void ipc.searchCancel(current);
+      if (events.id) void ipc.searchCancel(events.id);
+      events.reset();
+      const gen = ++generation;
       setResults({ files: [], collapsed: {} });
       setSummary(null);
       setError(null);
-      if (!query() || !workspace()) {
-        current = 0;
-        return;
-      }
+      if (!query() || !workspace()) return;
       setRunning(true);
       try {
-        current = await ipc.searchStart({
+        const id = await ipc.searchStart({
           pattern: query(),
           regex: regex(),
           caseSensitive: matchCase(),
@@ -88,7 +91,13 @@ export function SearchPanel(): JSX.Element {
           include: include(),
           exclude: exclude(),
         });
+        if (gen !== generation) {
+          void ipc.searchCancel(id); // a newer search has started meanwhile
+          return;
+        }
+        events.follow(id);
       } catch (e) {
+        if (gen !== generation) return;
         setRunning(false);
         setError(String(e));
       }

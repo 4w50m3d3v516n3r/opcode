@@ -300,8 +300,18 @@ describe('M4 debugging', { skip: !HAVE && 'no MSYS2 UCRT64 toolchain with GDB' }
       await new Promise((r) => setTimeout(r, 800));
       const toasts = await text(d, '.toast, .notification, [role="alert"]');
       assert.doesNotMatch(toasts, /Cannot open/, 'no error for a missing runtime source');
-      await d.run('debug.showConsole');
-      assert.match(await text(d, '[data-debug-console]'), /Source not available: .*crt/i);
+      // Whether the runtime's frame names a source file depends on how the
+      // MinGW runtime was built: one that names a missing file gets a note in
+      // the Debug Console, one without line info shows only an address (as
+      // on CI). Either way the Disassembly shows the place.
+      const loc = await text(d, `[data-frame="${top}"] .dbg-frame-loc`);
+      if (/:\d+$/.test(loc)) {
+        await d.run('debug.showConsole');
+        assert.match(await text(d, '[data-debug-console]'), /Source not available: .*crt/i);
+      } else {
+        assert.match(loc, /^0x[0-9a-f]+$/i, `frame location ${loc}`);
+        assert.match(await text(d, '[data-disassembly] .cv-title'), new RegExp(top));
+      }
     }
     await d.fire('debug.continue');
     await waitStatus(d, 'terminated', 30_000);
@@ -321,6 +331,11 @@ describe('M4 debugging', { skip: !HAVE && 'no MSYS2 UCRT64 toolchain with GDB' }
   });
 
   it('a C++ exception thrown through NASM stops with the NASM frame in the call stack', async () => {
+    // A session left over from a failed test would take debug.start as Continue.
+    if (!['terminated', 'idle', ''].includes((await status(d)) ?? '')) {
+      await d.run('debug.stop');
+      await waitStatus(d, 'terminated', 15_000);
+    }
     await d.run('debug.toggleBreakpoint', { path: src('main.cpp'), line: 18 });
     await d.run('debug.toggleBreakpoint', { path: src('main.cpp'), line: 500 });
     await d.run('debug.showBreakpoints');
