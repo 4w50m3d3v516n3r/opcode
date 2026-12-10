@@ -9,12 +9,25 @@ param([string]$Dest)
 $ErrorActionPreference = 'Stop'
 if (-not $Dest) { $Dest = Join-Path $PSScriptRoot '.drivers' }
 
-$keys = @(
-  'HKLM:\SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}',
-  'HKCU:\SOFTWARE\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}'
+# The version apps actually start: the newest installed runtime folder with
+# msedgewebview2.exe in it. The registry's pv can name an update that is
+# staged but not in use yet (seen on CI runners), so it is only a fallback.
+$roots = @(
+  (Join-Path ${env:ProgramFiles(x86)} 'Microsoft\EdgeWebView\Application'),
+  (Join-Path $env:LOCALAPPDATA 'Microsoft\EdgeWebView\Application')
 )
-$version = $keys | ForEach-Object { (Get-ItemProperty $_ -ErrorAction SilentlyContinue).pv } | Where-Object { $_ } | Select-Object -First 1
-if (-not $version) { throw 'WebView2 runtime not found in the registry.' }
+$version = $roots | Where-Object { Test-Path $_ } |
+  ForEach-Object { Get-ChildItem $_ -Directory } |
+  Where-Object { $_.Name -match '^\d+(\.\d+){3}$' -and (Test-Path (Join-Path $_.FullName 'msedgewebview2.exe')) } |
+  Sort-Object { [version]$_.Name } -Descending | Select-Object -First 1 -ExpandProperty Name
+if (-not $version) {
+  $keys = @(
+    'HKLM:\SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}',
+    'HKCU:\SOFTWARE\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}'
+  )
+  $version = $keys | ForEach-Object { (Get-ItemProperty $_ -ErrorAction SilentlyContinue).pv } | Where-Object { $_ } | Select-Object -First 1
+}
+if (-not $version) { throw 'WebView2 runtime not found.' }
 
 $exe = Join-Path $Dest 'msedgedriver.exe'
 $stamp = Join-Path $Dest 'version.txt'
