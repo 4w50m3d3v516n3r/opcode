@@ -315,6 +315,7 @@ fn main() {
             refactor::refactor_encapsulate_field,
             refactor::refactor_describe_class,
             refactor::refactor_class_plan,
+            refactor::refactor_introduce_constant,
             refactor::refactor_rename_file,
             refactor::refactor_git_uncommitted,
             refactor::refactor_git_checkpoint,

@@ -3,6 +3,7 @@
 import { invoke } from '@tauri-apps/api/core';
 import type { LspPosition, LspRange } from '../lsp/client.ts';
 import type { ClassDescription, ClassSpec } from './classes.ts';
+import type { ConstantSpec } from './constant.ts';
 
 export type Confidence = 'safe' | 'needsReview' | 'unsafe';
 export type Level = 'parse' | 'build' | 'test';
@@ -181,6 +182,9 @@ export const refactorApi = {
     signature: SignatureSpec | ParameterObjectSpec | ConvertSpec,
     buffers: Buffer[],
   ) => invoke<RefactorPlan>('refactor_change_signature', { file, position, name, signature, buffers }),
+  /** Replace the literal at `position` with a named constant (ADR-025). */
+  introduceConstant: (file: string, position: LspPosition, spec: ConstantSpec, buffers: Buffer[]) =>
+    invoke<RefactorPlan>('refactor_introduce_constant', { file, position, ...spec, buffers }),
   /** The class at `position` and its members (ADR-024). */
   describeClass: (file: string, position: LspPosition, name: string, buffers: Buffer[]) =>
     invoke<ClassDescription>('refactor_describe_class', { file, position, name, buffers }),

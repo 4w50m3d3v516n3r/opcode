@@ -1,0 +1,13 @@
+{
+  "refactoring": "engine.introduceConstant",
+  "file": "main.cpp",
+  "cursor": "config.ini\", \"r\"",
+  "signature": {
+    "name": "kConfigFile",
+    "form": "constexpr",
+    "scope": "function"
+  },
+  "note": "A string in the function only: a constexpr char array, so sizeof stays 11; the one in main stays.",
+  "standards": ["c++17"],
+  "clangd": 22
+}

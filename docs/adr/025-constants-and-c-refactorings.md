@@ -81,6 +81,18 @@ always previewed.
    size or declares one by value fails the recheck: a `compile` blocker
    with the place.
 
+**Introduce constant, as built:** `constant/introduce` in `constants.cpp`.
+Equal means the same literal kind, type and value (`86400` and `86400L`
+differ; strings by their bytes). When the replaced literals lie in
+different namespaces the declaration goes at file level before the
+outermost declaration around the first one, so every use sees it (the
+recheck caught a namespace-level one). `static const` in a C constant
+expression (a `case` label, an array size, an enumerator, a bit-field
+width) is accepted by clang and GCC as an extension, so the recheck cannot
+refuse it: it is a `notConstant` warning naming `enum` and `#define`. Only
+the file at the cursor changes; it is the only candidate. The menu item
+is Edit > Refactor > Replace Literal with Constant.
+
 ## Consequences
 
 - Two engine files: `constants.cpp` (items 1–3: literals and macros share

@@ -213,6 +213,7 @@ async fn plan_ast(
     } else if p.refactoring == "engine.changeSignature"
         || p.refactoring == "engine.encapsulateField"
         || p.refactoring == "engine.classes"
+        || p.refactoring == "engine.introduceConstant"
     {
         let cursor = p.cursor.as_deref().ok_or("cursor is required")?;
         let (offset, _) = text
@@ -234,6 +235,8 @@ async fn plan_ast(
             ("field/encapsulate", "encapsulateField", params)
         } else if p.refactoring == "engine.classes" {
             ("class/plan", "class", params)
+        } else if p.refactoring == "engine.introduceConstant" {
+            ("constant/introduce", "constant", params)
         } else {
             ("signature/plan", "signature", params)
         }
@@ -473,7 +476,8 @@ pub async fn run_case(dir: &Path, bin: &Path, work: &Path, p: &Params) -> Result
         || p.refactoring == "engine.moveToNamespace"
         || p.refactoring == "engine.changeSignature"
         || p.refactoring == "engine.encapsulateField"
-        || p.refactoring == "engine.classes";
+        || p.refactoring == "engine.classes"
+        || p.refactoring == "engine.introduceConstant";
     let (position, new_name) = if renames_file || extracts {
         (
             Position {

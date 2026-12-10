@@ -17,6 +17,7 @@ import { showInputBox, showQuickPick } from '../workbench/palette.ts';
 import { relativePath, workspace } from '../workspace/workspace.ts';
 import { refactorApi } from './api.ts';
 import type { ClassMode } from './classes.ts';
+import { literalAt } from './constant.ts';
 import { startInlineRename } from './inlineRename.ts';
 import { suggestVariableName } from './names.ts';
 import {
@@ -32,6 +33,7 @@ import {
   encapsulateFieldAt,
   extractAt,
   inlineAt,
+  introduceConstantAt,
   introduceParameterObjectAt,
   type LspCodeAction,
   moveDefinitionAt,
@@ -280,6 +282,28 @@ async function encapsulateField(): Promise<void> {
   }
 }
 
+/** Replace the literal at the cursor with a named constant (ADR-025). */
+async function introduceConstant(): Promise<void> {
+  const h = here();
+  if (!h) return;
+  const pos = h.ed.getPosition();
+  const line = pos && h.ed.getModel()?.getLineContent(pos.lineNumber);
+  const literal = pos && line !== undefined && line !== null ? literalAt(line, pos.column - 1) : null;
+  if (!pos || !literal) {
+    notify({
+      message: 'Place the cursor on a number, a character or a string',
+      severity: 'info',
+      source: 'Refactoring',
+    });
+    return;
+  }
+  try {
+    await introduceConstantAt(h.doc, { line: pos.lineNumber - 1, character: pos.column - 1 }, literal);
+  } catch (e) {
+    fail(e);
+  }
+}
+
 /** A class refactoring (ADR-024) of the class at the cursor. */
 async function classRefactoring(mode: ClassMode): Promise<void> {
   const h = here();
@@ -408,6 +432,12 @@ export const refactorCommands: UiCommand[] = [
     title: 'Extract Variable…',
     category: 'Refactor',
     handler: () => extract(false),
+  },
+  {
+    id: 'refactor.introduceConstant',
+    title: 'Replace Literal with Constant…',
+    category: 'Refactor',
+    handler: () => introduceConstant(),
   },
   {
     id: 'refactor.extractFunction',

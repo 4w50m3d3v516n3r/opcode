@@ -41,6 +41,7 @@ import {
   type SignatureSpec,
 } from './api.ts';
 import { type ClassDescription, type ClassMode, MODE_TITLES, openClassDialog } from './classes.ts';
+import { openConstantDialog } from './constant.ts';
 import { openFieldDialog } from './field.ts';
 import { draftOf, openParameterObjectDialog, openSignatureDialog, specOf } from './signature.ts';
 import { newFailures } from './verify.ts';
@@ -864,6 +865,26 @@ export async function encapsulateFieldAt(doc: Doc, position: LspPosition, name: 
   } catch (e) {
     task.finish('failed', message(e));
     if (message(e) === 'no-engine') throw new Error('Encapsulating a field needs the refactoring engine.');
+    throw e;
+  }
+  lastRename = null;
+  await showPlan(plan, false);
+}
+
+/** Replace the literal at `position` (written `literal`) with a named
+ * constant (ADR-025); always shown in the preview. */
+export async function introduceConstantAt(doc: Doc, position: LspPosition, literal: string): Promise<void> {
+  const spec = await openConstantDialog(doc.path, literal);
+  if (!spec) return;
+  const task = startTask({ title: 'Replace literal with constant', message: `Finding ${literal}…` });
+  let plan: RefactorPlan;
+  try {
+    origin = activeDoc()?.path ?? origin;
+    plan = await refactorApi.introduceConstant(doc.path, position, spec, buffersFor());
+    task.finish('done');
+  } catch (e) {
+    task.finish('failed', message(e));
+    if (message(e) === 'no-engine') throw new Error('Replacing a literal needs the refactoring engine.');
     throw e;
   }
   lastRename = null;

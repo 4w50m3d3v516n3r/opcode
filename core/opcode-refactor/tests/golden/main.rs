@@ -74,7 +74,8 @@ struct Params {
     /// it (parameters, returnType, const, noexcept, nodiscard, or a mode:
     /// parameterObject, static, toFree, toMember); `engine.encapsulateField`:
     /// field/encapsulate's getter, setter and field; `engine.classes`:
-    /// class/plan's mode, members, name and base.
+    /// class/plan's mode, members, name and base; `engine.introduceConstant`:
+    /// constant/introduce's name, form and scope.
     signature: Option<serde_json::Value>,
     /// Extra clangd arguments (e.g. `--hidden-features`).
     #[serde(default)]

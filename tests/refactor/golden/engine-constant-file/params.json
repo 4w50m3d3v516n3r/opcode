@@ -1,0 +1,13 @@
+{
+  "refactoring": "engine.introduceConstant",
+  "file": "main.cpp",
+  "cursor": "86400;",
+  "signature": {
+    "name": "kSecondsPerDay",
+    "form": "constexpr",
+    "scope": "file"
+  },
+  "note": "Introduce constant, every equal literal in the file: the uses are in clock and in main, so the constexpr int goes at file level before the namespace; the three int literals 86400 are replaced, in main too. 86400L (a long) and the one in the macro stay.",
+  "standards": ["c++17"],
+  "clangd": 22
+}

@@ -41,6 +41,9 @@
 - **Class Members > Convert to Free Function** and **Convert to Member
   Function**: the object becomes the first parameter, or the first
   parameter becomes the object, at the definition and every call.
+- **Edit > Refactor > Replace Literal with Constant…**: `constexpr`,
+  `static const`, `#define` or `enum` by language; this literal, every
+  equal one in the function, or in the file.
 - **Class Members > Extract Interface / Superclass / Class, Pull Members
   Up, Push Members Down**: a dialog chooses the members; what would break
   (a member left behind, a constructor initializing a moved field, a use

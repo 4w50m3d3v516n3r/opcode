@@ -30,6 +30,8 @@ add_executable(opcode-refactord
   src/engine.cpp
   src/ast.cpp
   src/classes.cpp
+  src/constants.cpp
+  src/recheck.cpp
   src/extract.cpp
   src/fields.cpp
   src/inline.cpp

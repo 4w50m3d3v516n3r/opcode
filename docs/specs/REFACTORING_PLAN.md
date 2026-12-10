@@ -160,7 +160,7 @@ budgets of spec §6 measured on a large project.
    cases, E2E for extract interface).
 6. **Magic number or string → named constant** (ADR-025): `constexpr`,
    `static const` or `#define`, by language and the user's choice; every
-   equal literal in the scope on request.
+   equal literal in the scope on request (done: 9 golden cases, E2E).
 7. **C refactorings** (ADR-025): a function-like macro → `static inline`
    function (only when the macro is expression-safe, else the reason);
    object-like macros → `enum`, `static const` or `constexpr` (C23); `const`

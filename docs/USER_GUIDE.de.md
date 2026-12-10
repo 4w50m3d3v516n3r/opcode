@@ -279,6 +279,12 @@ gefunden:
   `o.setX(v)` und `o.x += v` zu `o.setX(o.x() + v)`. Seine Adresse, eine
   nicht-konstante Referenz darauf und Aggregat-Initialisierung der Klasse
   werden aufgelistet statt geändert.
+- **Replace Literal with Constant…**: benennt die Zahl, das Zeichen oder
+  den String unter dem Cursor. Der Dialog nimmt Namen, Form (`constexpr`,
+  `static const`, `#define`; in C auch `enum` und ab C23 `constexpr`) und
+  ob nur dieses Literal, jedes gleiche in der Funktion oder jedes gleiche
+  in der Datei ersetzt wird. Ein String wird ein Array, `sizeof` bleibt
+  gleich. Ein Name, den die Datei schon kennt, wird abgelehnt.
 - **Class Members > Extract Interface… / Extract Superclass… / Extract
   Class… / Pull Members Up… / Push Members Down…**: ändern die Gestalt
   einer Klasse. Der Dialog listet die Member, die sich verschieben lassen

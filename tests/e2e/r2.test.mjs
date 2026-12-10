@@ -350,4 +350,30 @@ describe('R2 change signature', {
       message: 'undo did not restore units.h',
     });
   });
+
+  it('Replace Literal with Constant: named in the dialog, this literal only, applied and undone', async () => {
+    await open('src/main.cpp', '10);');
+    await d.fire('refactor.introduceConstant');
+    await d.waitFor('.sig-dialog', { timeout: 30000 });
+    await d.typeKeys('kFactor'); // the default name is selected
+    await d.execute(() => {
+      const radio = [...document.querySelectorAll('.sig-members input[type="radio"]')][0];
+      radio.click();
+    });
+    await keys(d, Keys.Enter);
+    await d.waitFor('.rf-preview .rf-name', { timeout: 60000 });
+    assert.match(
+      await d.execute(() => document.querySelector('.rf-name')?.textContent),
+      /Introduce constant 'kFactor'/,
+    );
+    await (await d.waitFor('[data-action="apply"]:not([disabled])', { timeout: 30000 })).click();
+    await waitUntil(async () => (await shown('src/main.cpp')).includes('scale(a, kFactor);'), {
+      message: 'the literal was not replaced',
+    });
+    assert.ok((await shown('src/main.cpp')).includes('constexpr int kFactor = 10;'), 'the constant is declared');
+    await d.run('refactor.undo');
+    await waitUntil(async () => (await shown('src/main.cpp')).includes('scale(a, 10);'), {
+      message: 'undo did not restore main.cpp',
+    });
+  });
 });

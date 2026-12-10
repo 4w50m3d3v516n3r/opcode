@@ -1027,6 +1027,51 @@ pub async fn refactor_encapsulate_field(
     )
 }
 
+/// Replace the literal at `position` with the constant `name` (ADR-025):
+/// `form` (constexpr, static const, define, enum) and `scope` (this,
+/// function, file). Always a preview.
+#[tauri::command]
+#[allow(clippy::too_many_arguments)] // Tauri passes state as arguments.
+pub async fn refactor_introduce_constant(
+    state: State<'_, AppState>,
+    ws: State<'_, Workspace>,
+    tc: State<'_, Toolchains>,
+    r: State<'_, Refactor>,
+    file: PathBuf,
+    position: opcode_refactor::text::Position,
+    name: String,
+    form: String,
+    scope: String,
+    buffers: Vec<Buffer>,
+) -> Result<RefactorPlan, String> {
+    let request = json!({"name": name, "form": form, "scope": scope});
+    // Only the file changes: no other candidate to search for.
+    let (answer, warnings, map) = signature_request(
+        &state,
+        &ws,
+        &tc,
+        &r,
+        &file,
+        position,
+        &[],
+        ("constant/introduce", Some(request.clone())),
+        buffers,
+    )
+    .await?;
+    let title = answer["symbol"]["title"]
+        .as_str()
+        .unwrap_or("Introduce constant")
+        .to_string();
+    engine_plan(
+        &r,
+        answer,
+        warnings,
+        &map,
+        ("constant", title),
+        json!({ "constant": request }),
+    )
+}
+
 /// The class at `position`, named `name`, and its members (ADR-024): what
 /// the class refactorings' dialog offers.
 #[tauri::command]

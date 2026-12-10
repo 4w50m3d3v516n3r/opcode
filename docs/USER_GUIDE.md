@@ -253,6 +253,15 @@ makes it private; `o.x` becomes `o.x()`, `o.x = v` becomes `o.setX(v)` and
 address, a non-const reference to it and aggregate initialization of the
 class are listed instead.
 
+**Replace Literal with Constant…** (Edit > Refactor) names the number,
+character or string at the cursor: the dialog takes the name, the form
+(`constexpr`, `static const` or `#define` in C++; `static const`,
+`#define`, `enum` or, in C23, `constexpr` in C) and whether only this
+literal, every equal one in the function or every equal one in the file
+changes. A string becomes an array, so `sizeof` does not change. A name
+already used in the file is refused; in C, a `static const` where a
+constant expression is needed (a `case` label) is flagged.
+
 The rest of **Class Members** changes a class's shape; each opens a
 dialog that lists the members it can move, with the one at the cursor
 checked:
