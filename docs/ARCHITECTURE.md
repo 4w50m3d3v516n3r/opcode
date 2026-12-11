@@ -190,8 +190,9 @@ the core (validation) and by editors (completion).
 - Startup benchmark mode: `Opcode.exe --bench-startup` records the process
   start, the UI calls `app_ready` after the first frame with interactive
   content, and the app prints a JSON timing line and exits.
-  `scripts/Measure-Startup.ps1` runs it N times and fails above budget. CI runs
-  it.
+  `scripts/Measure-Startup.ps1` runs it N times and fails above budget. Like
+  the other budgets it runs on developer machines (docs/PERF.md), not on CI's
+  shared runners.
 - No layout thrash in the shell: the dock layout uses CSS grid with sizes
   from signals; splitter drags update one CSS variable per frame.
 
