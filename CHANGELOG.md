@@ -1,5 +1,21 @@
 # Changelog
 
+## Unreleased
+
+**Added**
+
+- `format.braceStyle` (Settings > C/C++): Format Document can put opening
+  braces on their own line: for functions, classes and namespaces (`linux`,
+  K&R), for functions with `else` and `catch` on a new line (`stroustrup`),
+  or everywhere (`allman`). The default, `attach`, keeps them on the same
+  line. A project's `.clang-format` still decides where it exists.
+
+**Changed**
+
+- Format Document in C and C++ runs clang-format itself instead of asking
+  clangd. Without a `.clang-format`, it keeps the file's indentation
+  instead of LLVM's two spaces.
+
 ## 0.3.0
 
 **Added**

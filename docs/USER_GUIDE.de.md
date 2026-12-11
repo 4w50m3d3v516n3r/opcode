@@ -208,11 +208,26 @@ CMake-Werkzeug bauen. Opcode speichert seine eigenen Projektangaben in
 
 ### C und C++
 
-Vervollständigung, Diagnosen, Gehe zu Definition, Verweise suchen,
-Umbenennen und Formatieren liefert **clangd**. Opcode konfiguriert clangd aus
-dem Build (`compile_commands.json`), sodass es dieselben Include-Pfade und
-Defines sieht wie der Compiler. Vor dem ersten Build muss clangd raten, und
-manche Includes werden womöglich als fehlend markiert.
+Vervollständigung, Diagnosen, Gehe zu Definition, Verweise suchen und
+Umbenennen liefert **clangd**. Opcode konfiguriert clangd aus dem Build
+(`compile_commands.json`), sodass es dieselben Include-Pfade und Defines
+sieht wie der Compiler. Vor dem ersten Build muss clangd raten, und manche
+Includes werden womöglich als fehlend markiert.
+
+**Format Document** (Shift+Alt+F) verwendet clang-format, das mit clangd
+installiert wird. Eine eigene `.clang-format`-Datei des Projekts hat immer
+Vorrang. Ohne sie bestimmt die Einstellung `format.braceStyle`, wo
+öffnende geschweifte Klammern stehen:
+
+| Wert                | Klammern                                                                                             |
+| ------------------- | ---------------------------------------------------------------------------------------------------- |
+| `attach` (Standard) | in derselben Zeile: `int main(void) {`                                                               |
+| `linux`             | in eigener Zeile bei Funktionen, Klassen und Namespaces (K&R); bei `if`, `for`, `while` in derselben |
+| `stroustrup`        | in eigener Zeile bei Funktionen; `else` und `catch` beginnen eine neue Zeile                         |
+| `allman`            | jede Klammer in eigener Zeile                                                                        |
+
+Alles andere folgt dem LLVM-Stil, mit der Einrückung der Datei
+(`editor.tabSize` bei einer neuen Datei).
 
 ### Refaktorisieren
 
@@ -288,7 +303,7 @@ gefunden:
 - **Macros and C Linkage > Macro to Constant… / Macro to Function**: ein
   Objekt-Makro wird eine Konstante (`enum`, `static const` oder
   `constexpr`), ein Funktions-Makro eine `inline`-Funktion (in C `static
-  inline`) mit den Typen der Argumente aller Aufrufe. Ein Makro in `#if`
+inline`) mit den Typen der Argumente aller Aufrufe. Ein Makro in `#if`
   oder `#ifdef`, eines, das ein Argument zuweist, `#`/`##` nutzt oder mit
   verschiedenen Typen aufgerufen wird, wird aufgelistet statt geändert.
 - **Macros and C Linkage > Make Definitions File-Local**: `static` für
