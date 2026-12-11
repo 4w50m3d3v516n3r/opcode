@@ -6,7 +6,7 @@ Every budget of spec section 1, measured on the development machine
 
 | Budget                                             | Measured                                                                         | How                                                         |
 | -------------------------------------------------- | -------------------------------------------------------------------------------- | ----------------------------------------------------------- |
-| Cold start to interactive editor < 800 ms          | median 547 ms, p95 736 ms (15 runs)                                              | `scripts/Measure-Startup.ps1` (CI, budget enforced)         |
+| Cold start to interactive editor < 800 ms          | median 547 ms, p95 736 ms (15 runs)                                              | `scripts/Measure-Startup.ps1` (budget enforced)             |
 | Keystroke → paint < 16 ms p99                      | editor work p50 1.6 ms, p99 5.5 ms; 298/299 keystrokes painted in the next frame | `m1.test.mjs` (ADR-008)                                     |
 | Open 100k-line file < 300 ms, 60+ fps scrolling    | 114 ms; scroll frame median 16.6 ms, p95 18.1 ms                                 | `m1.test.mjs`                                               |
 | Idle RAM < 300 MB (one small project)              | 139 MB private working set (Opcode + 6 WebView2 processes)                       | `perf.test.mjs`                                             |

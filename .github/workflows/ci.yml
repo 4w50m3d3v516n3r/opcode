@@ -132,8 +132,11 @@ jobs:
           & "$env:OPCODE_MSYS2_BIN\clangd.exe" --version
           cargo test -p opcode-refactor --test golden -- --nocapture
 
-  build-e2e-perf:
-    name: Build, E2E & startup benchmark
+  build-e2e:
+    # The E2E suites (tests/e2e). Performance budgets, startup included, are
+    # measured on developer machines (docs/PERF.md): shared runners vary from
+    # run to run.
+    name: Build & E2E
     runs-on: windows-latest
     needs: lint-and-unit
     steps:
@@ -200,10 +203,7 @@ jobs:
           $mine | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
           Get-Content "$logs\smoke-app.log", "$logs\smoke-out.txt", "$logs\smoke-err.txt" -ErrorAction SilentlyContinue
           if (-not $up) { exit 1 }
-      # Not blocking until the E2E suites run on the hosted runner: the app
-      # starts there, but msedgedriver never connects to its WebView2.
       - name: E2E (tauri-driver + msedgedriver)
-        continue-on-error: true
         env:
           OPCODE_E2E_LOGS: ${{ runner.temp }}/e2e-logs
         shell: pwsh
@@ -220,13 +220,3 @@ jobs:
         with:
           name: e2e-logs
           path: ${{ runner.temp }}/e2e-logs
-      # Not blocking either: it has never run on the hosted runner.
-      - name: Startup benchmark (budget 800 ms)
-        continue-on-error: true
-        run: ./scripts/Measure-Startup.ps1 -Runs 10 -BudgetMs 800 -ReportPath startup.json
-        shell: pwsh
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: perf-report
-          path: startup.json
