@@ -2922,7 +2922,7 @@ checksum = "9f7c3e4beb33f85d45ae3e3a1792185706c8e16d043238c593331cc7cd313b50"
 
 [[package]]
 name = "opcode-app"
-version = "0.2.2"
+version = "0.3.0"
 dependencies = [
  "notify",
  "opcode-build",
@@ -2948,7 +2948,7 @@ dependencies = [
 
 [[package]]
 name = "opcode-build"
-version = "0.2.2"
+version = "0.3.0"
 dependencies = [
  "opcode-toolchain",
  "regex",
@@ -2959,7 +2959,7 @@ dependencies = [
 
 [[package]]
 name = "opcode-core"
-version = "0.2.2"
+version = "0.3.0"
 dependencies = [
  "ed25519-dalek",
  "encoding_rs",
@@ -2979,7 +2979,7 @@ dependencies = [
 
 [[package]]
 name = "opcode-dap"
-version = "0.2.2"
+version = "0.3.0"
 dependencies = [
  "opcode-build",
  "opcode-lsp-host",
@@ -2990,7 +2990,7 @@ dependencies = [
 
 [[package]]
 name = "opcode-lsp-host"
-version = "0.2.2"
+version = "0.3.0"
 dependencies = [
  "serde_json",
  "tokio",
@@ -2998,11 +2998,11 @@ dependencies = [
 
 [[package]]
 name = "opcode-nasm-dwarf"
-version = "0.2.2"
+version = "0.3.0"
 
 [[package]]
 name = "opcode-pkg"
-version = "0.2.2"
+version = "0.3.0"
 dependencies = [
  "regex",
  "serde",
@@ -3013,7 +3013,7 @@ dependencies = [
 
 [[package]]
 name = "opcode-refactor"
-version = "0.2.2"
+version = "0.3.0"
 dependencies = [
  "opcode-lsp-host",
  "serde",
@@ -3025,7 +3025,7 @@ dependencies = [
 
 [[package]]
 name = "opcode-toolchain"
-version = "0.2.2"
+version = "0.3.0"
 dependencies = [
  "opcode-lsp-host",
  "regex",
