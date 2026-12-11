@@ -11,6 +11,11 @@ concurrency:
 
 env:
   CARGO_TERM_COLOR: always
+  # MSYS2's repository is rolling; opcode-refactord, the golden cases and the
+  # refactoring E2E suites are pinned to LLVM 22
+  # (core/opcode-refactord/llvm-version.txt), so LLVM, clang and clangd come
+  # from MSYS2's archive at the version used locally.
+  LLVM_MSYS2_VERSION: 22.1.4-4
 
 jobs:
   lint-and-unit:
@@ -100,13 +105,10 @@ jobs:
             mingw-w64-ucrt-x86_64-gcc
             mingw-w64-ucrt-x86_64-cmake
             mingw-w64-ucrt-x86_64-ninja
-      # MSYS2's repository is rolling; opcode-refactord and the golden cases
-      # are pinned to LLVM 22 (core/opcode-refactord/llvm-version.txt), so
-      # LLVM and clang come from MSYS2's archive at the version used locally.
       - name: LLVM and clang 22 (pinned)
         shell: msys2 {0}
         run: |
-          v=22.1.4-4
+          v=$LLVM_MSYS2_VERSION
           pacman -U --noconfirm $(for p in llvm-libs llvm-tools llvm clang-libs clang clang-tools-extra; do
             echo "https://repo.msys2.org/mingw/ucrt64/mingw-w64-ucrt-x86_64-$p-$v-any.pkg.tar.zst"
           done)
@@ -133,9 +135,9 @@ jobs:
           cargo test -p opcode-refactor --test golden -- --nocapture
 
   build-e2e:
-    # The E2E suites (tests/e2e). Performance budgets, startup included, are
-    # measured on developer machines (docs/PERF.md): shared runners vary from
-    # run to run.
+    # The E2E suites (tests/e2e), M0-M7 and the refactoring suites R0-R2.
+    # Performance budgets, startup included, are measured on developer
+    # machines (docs/PERF.md): shared runners vary from run to run.
     name: Build & E2E
     runs-on: windows-latest
     needs: lint-and-unit
@@ -161,8 +163,21 @@ jobs:
             mingw-w64-ucrt-x86_64-cmake
             mingw-w64-ucrt-x86_64-ninja
             mingw-w64-ucrt-x86_64-nasm
+      # clangd (M1, R0-R2) and opcode-refactord (R0-R2), pinned as in the
+      # golden job above.
+      - name: LLVM, clang and clangd 22 (pinned)
+        shell: msys2 {0}
+        run: |
+          v=$LLVM_MSYS2_VERSION
+          pacman -U --noconfirm $(for p in llvm-libs llvm-tools llvm clang-libs clang clang-tools-extra; do
+            echo "https://repo.msys2.org/mingw/ucrt64/mingw-w64-ucrt-x86_64-$p-$v-any.pkg.tar.zst"
+          done)
+          clangd --version | head -1
       - name: Build release binary
         run: npm run build:nobundle
+      # The variant with the test hooks, where the R suites look for it.
+      - name: Build opcode-refactord (testing)
+        run: node scripts/build-refactord.mjs --testing
       - name: Install tauri-driver
         run: cargo install tauri-driver --version 2.1.0 --locked
       # Before WebDriver: the release app starts and stays up on the runner, and
