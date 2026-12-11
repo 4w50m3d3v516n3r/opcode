@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.3.0
 
 **Added**
 
@@ -73,6 +73,24 @@
 - A language server that sent an unreadable message stayed running with its
   requests left waiting forever. It is now stopped, so it restarts like
   after a crash.
+- A program that printed and exited quickly could leave its terminal blank:
+  output that arrived before the terminal was set up was dropped. It is now
+  shown, followed by the exit code.
+- A quick workspace search could say "2 results in 2 files" and list none:
+  results that arrived before the search had started on the UI's side were
+  dropped. They are now listed. A search started while an earlier one was
+  still starting no longer shows the earlier one's results.
+- With Just My Code, Step Into could go into the C++ standard library
+  (`std::vector::size`) when the compiler recorded its headers under a path
+  other than the MSYS2 folder. Functions in `std::`, `__gnu_cxx::` and
+  `__cxxabiv1::` are now skipped by name as well.
+- Build Current File Only and the assembly and preprocessed views said a
+  file was not compiled by the project when the project was opened through
+  an 8.3 short path (`C:\Users\RUNNER~1\…`): the compile database lists it
+  under its long name.
+- The MSYS2 installer's dry run failed when GitHub refused the release
+  lookup (rate limits on shared addresses). A dry run now notes it and goes
+  on; a real install still stops.
 
 **Changed**
 
