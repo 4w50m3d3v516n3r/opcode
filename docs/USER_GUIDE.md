@@ -195,11 +195,25 @@ keeps its own project information in `opcode.project.json`.
 
 ### C and C++
 
-Completion, diagnostics, go to definition, find references, rename and
-formatting come from **clangd**. Opcode configures it from the build
+Completion, diagnostics, go to definition, find references and rename come
+from **clangd**. Opcode configures it from the build
 (`compile_commands.json`), so it sees the same include paths and defines as
 the compiler. Until the first build, clangd guesses, and some includes may
 be marked as missing.
+
+**Format Document** (Shift+Alt+F) uses clang-format, which is installed
+with clangd. A project's own `.clang-format` file always decides. Without
+one, the setting `format.braceStyle` chooses where opening braces go:
+
+| Value              | Braces                                                                                           |
+| ------------------ | ------------------------------------------------------------------------------------------------ |
+| `attach` (default) | on the same line: `int main(void) {`                                                             |
+| `linux`            | on their own line for functions, classes and namespaces (K&R); attached for `if`, `for`, `while` |
+| `stroustrup`       | on their own line for functions; `else` and `catch` start a new line                             |
+| `allman`           | every brace on its own line                                                                      |
+
+The rest is LLVM's style, with the file's own indentation (`editor.tabSize`
+for a new file).
 
 ### Refactoring
 

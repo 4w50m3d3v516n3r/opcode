@@ -4,6 +4,7 @@ mod applog;
 mod build;
 mod claude;
 mod debug;
+mod format;
 mod ipc;
 mod lsp;
 mod mcp;
@@ -325,6 +326,7 @@ fn main() {
             build::templates_list,
             build::templates_missing_packages,
             build::templates_create,
+            format::format_document,
             refactor::refactor_plan,
             refactor::refactor_select,
             refactor::refactor_check,

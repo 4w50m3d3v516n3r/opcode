@@ -1,5 +1,8 @@
 /** Monaco providers backed by the running language servers for a language. */
 import type * as Monaco from 'monaco-editor/editor/editor.api.js';
+import { ipc } from '../core/ipc.ts';
+import { notify } from '../core/notifications.ts';
+import { settings } from '../core/settings.ts';
 import { docForModel, getDoc, openDocument } from '../editor/documents.ts';
 import type { MonacoApi } from '../editor/monaco.ts';
 import { openFile } from '../workspace/workspace.ts';
@@ -281,6 +284,26 @@ export function registerLspProviders(m: MonacoApi, languages: string[]): void {
     m.languages.registerDocumentFormattingEditProvider(lang, {
       provideDocumentFormattingEdits: async (model, options, token) => {
         const doc = docForModel(model);
+        // C and C++: clang-format with the project's style or the chosen
+        // brace style (format.braceStyle); clangd only without clang-format.
+        if (doc && (lang === 'c' || lang === 'cpp')) {
+          const text = model.getValue();
+          try {
+            const formatted = await ipc.formatDocument({
+              path: doc.path,
+              text,
+              tabSize: options.tabSize,
+              insertSpaces: options.insertSpaces,
+              braceStyle: settings.get<string>('format.braceStyle') ?? 'attach',
+            });
+            if (token.isCancellationRequested || model.getValue() !== text) return [];
+            // Monaco reduces the whole-text edit to the lines that changed.
+            if (formatted !== null) return [{ range: model.getFullModelRange(), text: formatted }];
+          } catch (e) {
+            notify({ message: 'Format Document failed', detail: String(e), severity: 'warning', source: 'C/C++' });
+            return [];
+          }
+        }
         const edits = await first(model, 'documentFormattingProvider', (c) =>
           c.requestCancellable<LspTextEdit[]>(
             'textDocument/formatting',

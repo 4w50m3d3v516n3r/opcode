@@ -1,12 +1,13 @@
 // M1 acceptance: editor + languages, clangd, NASM/GAS + asm-docs, Explorer,
 // search, terminal; failure paths; latency and large-file budgets.
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { after, before, describe, it } from 'node:test';
 import { Keys, launch, PERF_SKIP, toastTexts, waitUntil, writeSettings } from './harness.mjs';
 
 const CLANGD = existsSync('C:/msys64/ucrt64/bin/clangd.exe');
+const CLANG_FORMAT = existsSync('C:/msys64/ucrt64/bin/clang-format.exe');
 
 const MATH_ASM = `; Win64 leaf function: rcx + rdx
 default rel
@@ -226,6 +227,50 @@ describe('M1 editor & languages', () => {
       await d.execute(() => document.querySelector('.problems-panel')?.textContent ?? ''),
       /file not found/,
     );
+  });
+
+  it('Format Document puts braces where format.braceStyle says; a project .clang-format wins', {
+    skip: !CLANG_FORMAT && 'clang-format not installed',
+  }, async () => {
+    const file = join(ws, 'src', 'fmt.c');
+    const setStyle = (value) =>
+      d.executeAsync(
+        (v) => window.__TAURI_INTERNALS__.invoke('settings_set', { key: 'format.braceStyle', value: v }),
+        value,
+      );
+    const formatted = async (want, message) => {
+      await d.run('editor.action', { id: 'editor.action.formatDocument' });
+      await d.run('file.save');
+      try {
+        await waitUntil(async () => readFileSync(file, 'utf8') === want, { timeout: 15000, message });
+      } catch (e) {
+        throw new Error(`${e.message}; the file is:\n${readFileSync(file, 'utf8')}`);
+      }
+    };
+    writeFileSync(file, 'int twice(int x) {\n    if (x > 0) { return 2 * x; }\n    return 0;\n}\n');
+    try {
+      await setStyle('allman');
+      await open('src\\fmt.c');
+      await formatted(
+        'int twice(int x)\n{\n    if (x > 0)\n    {\n        return 2 * x;\n    }\n    return 0;\n}\n',
+        "allman: every brace on its own line, the file's 4 spaces kept",
+      );
+      await setStyle('linux');
+      await formatted(
+        'int twice(int x)\n{\n    if (x > 0) {\n        return 2 * x;\n    }\n    return 0;\n}\n',
+        "linux: the function's brace on its own line, the if's attached",
+      );
+      // The project's own style wins over the setting.
+      writeFileSync(join(ws, '.clang-format'), 'BasedOnStyle: LLVM\n');
+      await formatted(
+        'int twice(int x) {\n  if (x > 0) {\n    return 2 * x;\n  }\n  return 0;\n}\n',
+        'the project .clang-format (LLVM) was not used',
+      );
+    } finally {
+      rmSync(join(ws, '.clang-format'), { force: true });
+      await setStyle(null);
+      await d.run('workbench.closeAllEditors').catch(() => {});
+    }
   });
 
   it('searches the workspace, honouring .gitignore', async () => {

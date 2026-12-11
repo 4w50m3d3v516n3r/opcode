@@ -127,6 +127,9 @@ export const ipc = {
   fsWalk: (limit?: number) => invoke<string[]>('fs_walk', { limit: limit ?? null }),
   searchStart: (query: SearchQuery, max?: number) => invoke<number>('search_start', { query, max: max ?? null }),
   searchCancel: (id: number) => invoke<void>('search_cancel', { id }),
+  /** C/C++ Format Document through clang-format; null without clang-format. */
+  formatDocument: (args: { path: string; text: string; tabSize: number; insertSpaces: boolean; braceStyle: string }) =>
+    invoke<string | null>('format_document', { args }),
   terminalSpawn: (opts: TerminalSpawnOptions) =>
     invoke<number>('terminal_spawn', {
       opts: { ...opts, shell: opts.shell ?? null, args: opts.args ?? null, cwd: opts.cwd ?? null },
