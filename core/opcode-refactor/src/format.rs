@@ -1,5 +1,7 @@
-//! clang-format on the changed lines only, and only where the project asks
-//! for it with a `.clang-format`/`_clang-format` file (ADR-017 §5).
+//! clang-format: on a refactoring's changed lines only, and only where the
+//! project asks for it with a `.clang-format`/`_clang-format` file (ADR-017
+//! §5); on a whole document for Format Document, in the project's style or,
+//! without one, in the style the user chose (`format.braceStyle`).
 
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
@@ -24,6 +26,45 @@ pub fn style_file(path: &Path, root: &Path) -> Option<PathBuf> {
     None
 }
 
+/// Whether a `.clang-format`/`_clang-format` file applies to `path`: any
+/// folder above it, as clang-format and clangd themselves search.
+pub fn has_style_file(path: &Path) -> bool {
+    path.ancestors()
+        .skip(1)
+        .any(|d| d.join(".clang-format").is_file() || d.join("_clang-format").is_file())
+}
+
+/// The values of `format.braceStyle` and clang-format's `BreakBeforeBraces`
+/// for them.
+pub const BRACE_STYLES: [(&str, &str); 4] = [
+    ("attach", "Attach"),
+    ("linux", "Linux"),
+    ("stroustrup", "Stroustrup"),
+    ("allman", "Allman"),
+];
+
+/// The style for a file without a `.clang-format`: LLVM's, with the editor's
+/// indentation and the chosen brace placement. `attach` keeps LLVM's braces
+/// (and its one-line short functions); the others put a function's brace on
+/// its own line, so a short function is never kept on one line either.
+pub fn fallback_style(brace: &str, indent: u32, tabs: bool) -> String {
+    let indent = indent.clamp(1, 16);
+    let braces = BRACE_STYLES
+        .iter()
+        .find(|(k, _)| *k == brace)
+        .map_or("Attach", |(_, v)| v);
+    let mut style = format!(
+        "{{BasedOnStyle: LLVM, IndentWidth: {indent}, TabWidth: {indent}, \
+         AccessModifierOffset: -{indent}, UseTab: {}, BreakBeforeBraces: {braces}",
+        if tabs { "ForIndentation" } else { "Never" }
+    );
+    if braces != "Attach" {
+        style.push_str(", AllowShortFunctionsOnASingleLine: None");
+    }
+    style.push('}');
+    style
+}
+
 pub trait Formatter {
     /// Format the given 1-based inclusive line ranges of `text`.
     fn format(&self, path: &Path, text: &str, lines: &[(u32, u32)]) -> Result<String, String>;
@@ -31,13 +72,25 @@ pub trait Formatter {
 
 pub struct ClangFormat {
     pub exe: PathBuf,
+    /// clang-format's `--style`: `file` (the project's) or a style itself.
+    pub style: String,
+}
+
+impl ClangFormat {
+    /// In the style of the project's `.clang-format` (refactorings, ADR-017).
+    pub fn project(exe: PathBuf) -> Self {
+        Self {
+            exe,
+            style: "file".into(),
+        }
+    }
 }
 
 impl Formatter for ClangFormat {
     fn format(&self, path: &Path, text: &str, lines: &[(u32, u32)]) -> Result<String, String> {
         use std::io::Write;
         let mut cmd = Command::new(&self.exe);
-        cmd.arg("--style=file")
+        cmd.arg(format!("--style={}", self.style))
             .arg(format!("--assume-filename={}", path.display()))
             .args(lines.iter().map(|(a, b)| format!("--lines={a}:{b}")))
             .stdin(Stdio::piped())
@@ -84,5 +137,63 @@ mod tests {
             Some(root.join("src/_clang-format"))
         );
         std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn a_style_file_in_any_folder_above_applies() {
+        let root = std::env::temp_dir().join(format!("opcode-fmt-up-{}", std::process::id()));
+        std::fs::create_dir_all(root.join("a/b")).unwrap();
+        let file = root.join("a/b/x.c");
+        std::fs::write(root.join("_clang-format"), "BasedOnStyle: GNU\n").unwrap();
+        assert!(has_style_file(&file));
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn the_fallback_style_follows_the_setting_and_the_editor() {
+        assert_eq!(
+            fallback_style("attach", 4, false),
+            "{BasedOnStyle: LLVM, IndentWidth: 4, TabWidth: 4, AccessModifierOffset: -4, \
+             UseTab: Never, BreakBeforeBraces: Attach}"
+        );
+        assert_eq!(
+            fallback_style("allman", 8, true),
+            "{BasedOnStyle: LLVM, IndentWidth: 8, TabWidth: 8, AccessModifierOffset: -8, \
+             UseTab: ForIndentation, BreakBeforeBraces: Allman, \
+             AllowShortFunctionsOnASingleLine: None}"
+        );
+        // Unknown values (a hand-edited settings file) keep LLVM's braces.
+        assert!(fallback_style("k&r", 2, false).ends_with("BreakBeforeBraces: Attach}"));
+    }
+
+    /// With MSYS2's clang-format (installed with clangd): skipped without it.
+    #[test]
+    fn clang_format_puts_braces_where_the_style_says() {
+        let exe = PathBuf::from(r"C:\msys64\ucrt64\bin\clang-format.exe");
+        if !exe.is_file() {
+            eprintln!("skipped: no {}", exe.display());
+            return;
+        }
+        let src = "int main(void) {\n  if (1) { return 0; }\n  return 1;\n}\n";
+        let run = |brace: &str| {
+            ClangFormat {
+                exe: exe.clone(),
+                style: fallback_style(brace, 4, false),
+            }
+            .format(Path::new("x.c"), src, &[])
+            .unwrap()
+        };
+        assert_eq!(
+            run("linux"),
+            "int main(void)\n{\n    if (1) {\n        return 0;\n    }\n    return 1;\n}\n"
+        );
+        assert_eq!(
+            run("allman"),
+            "int main(void)\n{\n    if (1)\n    {\n        return 0;\n    }\n    return 1;\n}\n"
+        );
+        assert_eq!(
+            run("attach"),
+            "int main(void) {\n    if (1) {\n        return 0;\n    }\n    return 1;\n}\n"
+        );
     }
 }

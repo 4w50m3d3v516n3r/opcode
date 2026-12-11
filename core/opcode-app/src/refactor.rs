@@ -113,7 +113,7 @@ fn configure(s: &mut Session, state: &AppState, ws: &Workspace, tc: &Toolchains)
                 .map(|b| b.join("clang-format.exe"))
                 .find(|p| p.is_file())
         })
-        .map(|exe| Box::new(ClangFormat { exe }) as _);
+        .map(|exe| Box::new(ClangFormat::project(exe)) as _);
     notes
 }
 

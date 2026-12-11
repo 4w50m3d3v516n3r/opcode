@@ -54,6 +54,11 @@
           "type": "string",
           "default": "",
           "description": "Path to clangd.exe. Empty: MSYS2 UCRT64, then PATH."
+        },
+        "format.braceStyle": {
+          "enum": ["attach", "linux", "stroustrup", "allman"],
+          "default": "attach",
+          "description": "Where Format Document puts opening braces in C and C++, when no .clang-format file applies (a project's own style always wins). attach: on the same line as the function or statement. linux: on their own line for functions, classes and namespaces (K&R), attached for if, for, while and switch. stroustrup: on their own line for functions; else and catch start a new line. allman: every brace on its own line. Indentation stays the file's own (editor.tabSize for a new file)."
         }
       }
     }
