@@ -53,9 +53,11 @@ function options(): Monaco.editor.IEditorOptions & Monaco.editor.IGlobalEditorOp
     padding: { top: 8 },
     scrollBeyondLastLine: false,
     fixedOverflowWidgets: true,
-    // The context menu in a shadow root does not see the theme's colour
-    // variables (--vscode-menu-*): it came out transparent with black text.
+    // Menus in a shadow root (the light bulb's) do not see the theme's colour
+    // variables (--vscode-menu-*): they came out transparent with black text.
     useShadowDOM: false,
+    // Opcode's own (ui/EditorMenu.tsx): submenus and the real shortcuts.
+    contextmenu: false,
     automaticLayout: false,
     renderLineHighlight: 'all',
     // Breakpoints and the execution arrow (M4).

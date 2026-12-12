@@ -1,5 +1,20 @@
 # Changelog
 
+## Unreleased
+
+**Added**
+
+- The editor's context menu has a **Refactor** submenu with the refactorings
+  that apply to the name, literal or selection under the mouse, and their
+  shortcuts. The Menu key and Shift+F10 open it at the cursor.
+- Refactor… (Ctrl+Shift+R) and the light bulb (Ctrl+.) list the refactorings
+  of Opcode's engine too, not only clangd's.
+
+**Fixed**
+
+- The Ctrl+. list was blank after a refactoring preview or an assembly view
+  had been closed.
+
 ## 0.3.1
 
 **Added**

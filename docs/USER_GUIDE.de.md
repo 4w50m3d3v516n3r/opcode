@@ -235,13 +235,17 @@ C++-Dateien mit denselben Klammern an.
 Jede Refaktorisierung zeigt ihre Änderungen, bevor etwas geschrieben wird.
 Es gibt vier Wege, eine zu starten:
 
+- Rechtsklick auf einen Namen oder eine Auswahl, dann **Refactor**: Das
+  Untermenü enthält, was dort möglich ist, mit den Tastenkürzeln. Die
+  Menütaste oder Umschalt+F10 öffnet dasselbe Menü am Cursor. **Extract
+  Function…** und **Extract Variable…** sind grau, bis etwas ausgewählt ist.
 - **Edit > Refactor > Refactor…** (Strg+Umschalt+R)
   listet, was am Cursor oder an der Auswahl möglich ist, Korrekturen zuerst.
-- Die Glühbirne neben der Zeile, oder Strg+., zeigt dieselbe Liste.
+- Die Glühbirne neben der Zeile, oder Strg+., zeigt dieselbe Liste ohne die
+  Refaktorisierungen der ganzen Datei.
 - **Rename Symbol…** (F2) fragt nach dem neuen Namen.
-- Rechtsklick im Editor, dann **Refactor…** oder **Rename Symbol…**.
 
-**Edit > Refactor** enthält außerdem die Refaktorisierungen von Opcodes
+**Edit > Refactor** enthält immer alle Refaktorisierungen von Opcodes
 eigener Engine. Sie berücksichtigen jede Konfiguration des Projekts (Debug,
 Release und die anderen mit ihren Defines); ein Name in einem
 `#ifdef`-Zweig, der in einer davon abgeschaltet ist, wird also auch

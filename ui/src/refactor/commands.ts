@@ -1,23 +1,29 @@
 /**
- * Refactoring commands and their editor integration: the Refactor menu
- * (Ctrl+Shift+R), the light bulb / Ctrl+. (Monaco code actions), the editor
- * context menu, Rename (F2), and Ctrl+Z on a refactored file. Every path ends
- * in the Refactoring Preview (ADR-015 §8).
+ * Refactoring commands and their editor integration: the Refactor list
+ * (Ctrl+Shift+R), the light bulb / Ctrl+. (Monaco code actions), Rename (F2),
+ * and Ctrl+Z on a refactored file. The editor's context menu is in
+ * workbench/editorMenu.ts. Every path ends in the Refactoring Preview
+ * (ADR-015 §8).
  */
 
 import type * as Monaco from 'monaco-editor/editor/editor.api.js';
 import { run, type UiCommand } from '../core/commands.ts';
+import { formatKey } from '../core/keybindings.ts';
 import { notify } from '../core/notifications.ts';
 import { docForModel, isDirty } from '../editor/documents.ts';
 import { activeDoc, editorIfCreated, onEditorCreated } from '../editor/editorHost.ts';
 import { loadMonaco } from '../editor/monaco.ts';
 import type { LspRange } from '../lsp/client.ts';
+import { keyFor } from '../workbench/keys.ts';
 import { layoutActions } from '../workbench/layoutStore.ts';
+import { plainLabel } from '../workbench/menus.ts';
 import { showInputBox, showQuickPick } from '../workbench/palette.ts';
 import { relativePath, workspace } from '../workspace/workspace.ts';
 import { refactorApi } from './api.ts';
+import { isFileLevel, refactoringsFor } from './available.ts';
 import type { ClassMode } from './classes.ts';
 import { literalAt } from './constant.ts';
+import { cursorContext } from './context.ts';
 import { startInlineRename } from './inlineRename.ts';
 import { suggestVariableName } from './names.ts';
 import {
@@ -53,6 +59,7 @@ import {
 } from './refactor.ts';
 
 const RUN_ACTION = 'opcode.refactor.runCodeAction';
+const RUN_COMMAND = 'opcode.refactor.runCommand';
 
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
@@ -423,7 +430,8 @@ async function inlineRename(): Promise<void> {
   startInlineRename(await loadMonaco(), h.ed, h.doc, word, pos);
 }
 
-/** The Refactor menu: everything available at the cursor, ranked. */
+/** The Refactor list: everything that applies at the cursor. Fixes come
+ * first, then Rename, the engine's refactorings and clangd's. */
 async function quickActions(): Promise<void> {
   const h = here();
   if (!h) {
@@ -433,28 +441,49 @@ async function quickActions(): Promise<void> {
   const sel = h.ed.getSelection();
   if (!sel) return;
   let actions: LspCodeAction[];
+  let groups: ReturnType<typeof refactoringsFor>;
   try {
-    actions = await codeActionsAt(h.doc, lspRange(sel));
+    const [a, context] = await Promise.all([codeActionsAt(h.doc, lspRange(sel)), cursorContext(h.doc, sel)]);
+    actions = a;
+    groups = refactoringsFor(context);
   } catch (e) {
     return fail(e);
   }
-  type Item = { id: string; label: string; description?: string; value: LspCodeAction | 'rename' };
-  const items: Item[] = actions.map((a, i) => ({
-    id: String(i),
+  type Item = { id: string; label: string; description?: string; value: LspCodeAction | string };
+  const isFix = (a: LspCodeAction) => !!a.kind?.startsWith('quickfix');
+  const action = (description: string) => (a: LspCodeAction) => ({
+    id: `clangd:${a.title}`,
     label: a.title,
-    description: a.kind?.startsWith('quickfix') ? 'fix' : undefined,
+    description,
     value: a,
-  }));
-  if (canRename(h.doc)) items.push({ id: 'rename', label: 'Rename Symbol…', description: 'F2', value: 'rename' });
+  });
+  const command = (id: string, label: string, key?: string): Item => {
+    const k = keyFor(id) ?? key;
+    return { id, label, description: k ? formatKey(k) : undefined, value: id };
+  };
+  const engine = groups.flat().filter((r) => !r.disabled);
+  const engineItems = (fileLevel: boolean) =>
+    engine.filter((r) => isFileLevel(r) === fileLevel).map((r) => command(r.command, plainLabel(r.label)));
+  const items: Item[] = [
+    ...actions.filter(isFix).map(action('fix')),
+    ...(canRename(h.doc) ? [command('refactor.rename', 'Rename Symbol…', 'f2')] : []),
+    ...engineItems(false),
+    ...actions.filter((a) => !isFix(a)).map(action('clangd')),
+    ...engineItems(true),
+  ];
   if (!items.length) {
     notify({ message: 'No refactorings here', severity: 'info', source: 'Refactoring' });
     return;
   }
   const picked = await showQuickPick(items, { placeholder: 'Refactor' });
   if (!picked) return;
-  if (picked.value === 'rename') return rename();
+  const value = picked.value;
+  if (typeof value === 'string') {
+    await run(value);
+    return;
+  }
   try {
-    await runCodeAction(h.doc, picked.value);
+    await runCodeAction(h.doc, value);
   } catch (e) {
     fail(e);
   }
@@ -661,7 +690,7 @@ export const refactorCommands: UiCommand[] = [
   },
 ];
 
-/** Light bulb, Ctrl+., context menu, F2 and Ctrl+Z in the editor. */
+/** Light bulb, Ctrl+., F2 and Ctrl+Z in the editor. */
 export async function initRefactorEditor(): Promise<void> {
   const m = await loadMonaco();
   m.editor.registerCommand(RUN_ACTION, (_accessor, path: string, action: LspCodeAction) => {
@@ -669,19 +698,41 @@ export async function initRefactorEditor(): Promise<void> {
     if (!doc || doc.path !== path) return;
     void runCodeAction(doc, action).catch(fail);
   });
+  m.editor.registerCommand(RUN_COMMAND, (_accessor, command: string) => void run(command));
   m.languages.registerCodeActionProvider('*', {
-    provideCodeActions: async (model, range, _context, token) => {
+    provideCodeActions: async (model, range, context, token) => {
       const doc = docForModel(model);
       if (!doc) return { actions: [], dispose: () => {} };
       const actions = await codeActionsAt(doc, lspRange(range)).catch(() => []);
+      // Nearly every name can be refactored. The bulb would follow the cursor
+      // everywhere, so on its own it appears only where clangd has something;
+      // asked for (Ctrl+.), the list is always complete.
+      const asked = context.trigger === m.languages.CodeActionTriggerType.Invoke;
+      const engine =
+        asked || actions.length
+          ? refactoringsFor(
+              await cursorContext(
+                doc,
+                range instanceof m.Selection ? range : m.Selection.fromRange(range, m.SelectionDirection.LTR),
+              ),
+            )
+              .flat()
+              .filter((r) => !r.disabled && !isFileLevel(r))
+          : [];
       if (token.isCancellationRequested) return { actions: [], dispose: () => {} };
       return {
-        actions: actions.map((a) => ({
-          title: a.title,
-          kind: a.kind ?? 'refactor',
-          isPreferred: a.isPreferred,
-          command: { id: RUN_ACTION, title: a.title, arguments: [doc.path, a] },
-        })),
+        actions: [
+          ...actions.map((a) => ({
+            title: a.title,
+            kind: a.kind ?? 'refactor',
+            isPreferred: a.isPreferred,
+            command: { id: RUN_ACTION, title: a.title, arguments: [doc.path, a] },
+          })),
+          ...engine.map((r) => {
+            const title = plainLabel(r.label);
+            return { title, kind: r.kind, command: { id: RUN_COMMAND, title, arguments: [r.command] } };
+          }),
+        ],
         dispose: () => {},
       };
     },
@@ -695,20 +746,5 @@ export async function initRefactorEditor(): Promise<void> {
       () => void run('refactor.extractVariable'),
       'editorTextFocus && editorHasSelection',
     );
-    ed.addAction({
-      id: 'opcode.refactor.menu',
-      label: 'Refactor…',
-      keybindings: [],
-      contextMenuGroupId: '1_modification',
-      contextMenuOrder: 0,
-      run: () => void run('refactor.quickActions'),
-    });
-    ed.addAction({
-      id: 'opcode.refactor.rename',
-      label: 'Rename Symbol…',
-      contextMenuGroupId: '1_modification',
-      contextMenuOrder: 1,
-      run: () => void run('refactor.renameInline'),
-    });
   });
 }

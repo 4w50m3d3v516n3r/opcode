@@ -121,7 +121,7 @@ describe('M1 editor & languages', () => {
     );
   });
 
-  it('the editor context menu is opaque and themed (not in a shadow root)', async () => {
+  it('the editor context menu is the app menu: opaque, with shortcuts; no refactorings in assembly', async () => {
     const pt = await d.execute(() => {
       const r = document.querySelector('.editor-view .view-lines').getBoundingClientRect();
       return { x: Math.round(r.left + 60), y: Math.round(r.top + 10) };
@@ -141,19 +141,20 @@ describe('M1 editor & languages', () => {
       ],
     });
     await d.cmd('DELETE', '/actions');
-    await waitUntil(async () => d.execute(() => !!document.querySelector('.monaco-menu')), {
-      message: 'no context menu in the document (a shadow root hides the theme colours)',
-    });
-    // Some element of the menu paints an opaque background.
-    const bgs = await d.execute(() => {
-      const box = document.querySelector('.monaco-menu').closest('.context-view');
-      return [box, ...box.querySelectorAll('*')].map((e) => getComputedStyle(e).backgroundColor);
-    });
-    assert.ok(
-      bgs.some((c) => /^rgb\(/.test(c)),
-      `menu background is transparent: ${[...new Set(bgs)].join(', ')}`,
-    );
+    await d.waitFor('.menu-popup');
+    const menu = await d.execute(() => ({
+      background: getComputedStyle(document.querySelector('.menu-popup')).backgroundColor,
+      items: [...document.querySelectorAll('.menu-popup .menu-item')].map((e) => e.textContent),
+      monaco: !!document.querySelector('.monaco-menu'),
+    }));
+    assert.match(menu.background, /^rgb\(/);
+    assert.ok(menu.items.includes('CopyCtrl+C'), menu.items.join(', '));
+    assert.ok(!menu.items.some((t) => t.startsWith('Refactor')), menu.items.join(', '));
+    assert.equal(menu.monaco, false);
     await d.typeKeys(Keys.Escape);
+    await waitUntil(() => d.execute(() => !document.querySelector('.menu-popup')), {
+      message: 'Escape did not close the context menu',
+    });
   });
 
   it('shows instruction docs, flags and the AT&T translation for the current line', async () => {
