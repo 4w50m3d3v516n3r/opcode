@@ -26,6 +26,8 @@
 - Extract Function in a namespace puts the new function directly before the
   old one, not before the namespace, and works in member functions defined
   outside their class.
+- Change Signature refuses a change after which calls of another overload
+  would silently call the changed function.
 
 ## 0.3.1
 
