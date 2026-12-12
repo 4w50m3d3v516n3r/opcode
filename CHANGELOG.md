@@ -14,6 +14,18 @@
 
 - The Ctrl+. list was blank after a refactoring preview or an assembly view
   had been closed.
+- **Refactorings in files that include `<windows.h>` or `<immintrin.h>`.**
+  The engine read GCC's intrinsics headers, gave up after 20 errors in them
+  and looked only at the part of the file before: uses could be missed, and
+  code that does not compile could be rated _Safe_. It now reads the whole
+  file, with Clang's own headers, and reports errors after a missing header
+  too.
+- Extract Function refuses code that uses an enumerator, type, structured
+  binding or `using` declared in the function, and says which; it could
+  write a function that does not compile.
+- Extract Function in a namespace puts the new function directly before the
+  old one, not before the namespace, and works in member functions defined
+  outside their class.
 
 ## 0.3.1
 

@@ -1,0 +1,11 @@
+{
+  "refactoring": "engine.extractFunction",
+  "file": "main.cpp",
+  "newName": "extracted",
+  "select": "int result = CALL(grow(fds, DEFAULT_CAPACITY));",
+  "expectError": "'DEFAULT_CAPACITY', which is declared inside the function",
+  "apply": false,
+  "standards": ["c++17"],
+  "clangd": 22,
+  "note": "Negative: an enumerator of an enum declared in the function (fmt's pipe::pipe, found by the corpus)."
+}

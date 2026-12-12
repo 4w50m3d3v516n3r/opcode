@@ -524,6 +524,53 @@ llvm::Expected<json::Value> planExtractVariable(Engine &engine, const json::Obje
 
 namespace {
 
+/// The names a statement uses that are declared inside a function and are no
+/// variables (those become parameters): types, enumerators, structured
+/// bindings, using-declarations, functions declared in a block. Another
+/// function cannot see them.
+class LocalNames : public clang::RecursiveASTVisitor<LocalNames> {
+public:
+  bool VisitDeclRefExpr(clang::DeclRefExpr *e) {
+    add(e->getDecl(), e->getLocation());
+    if (e->getFoundDecl() != e->getDecl())
+      add(e->getFoundDecl(), e->getLocation());
+    return true;
+  }
+  bool VisitTypeLoc(clang::TypeLoc t) {
+    if (auto td = t.getAs<clang::TypedefTypeLoc>())
+      add(td.getDecl(), t.getBeginLoc());
+    else if (auto tag = t.getAs<clang::TagTypeLoc>())
+      add(tag.getDecl(), t.getBeginLoc());
+    return true;
+  }
+  bool shouldVisitLambdaBody() const { return true; }
+
+  struct Use {
+    const clang::NamedDecl *decl;
+    clang::SourceLocation at;
+  };
+  std::vector<Use> uses;
+
+private:
+  void add(const clang::NamedDecl *d, clang::SourceLocation at) {
+    if (d && !llvm::isa<clang::VarDecl>(d) && d->getIdentifier() && local(d))
+      uses.push_back({d, at});
+  }
+  static bool local(const clang::NamedDecl *d) {
+    if (const auto *f = llvm::dyn_cast<clang::FunctionDecl>(d); f && !llvm::isa<clang::CXXMethodDecl>(f)) {
+      // `int f(int);` in a block: seen elsewhere only if declared there too.
+      for (const clang::FunctionDecl *r : f->redecls())
+        if (!r->getLexicalDeclContext()->isFunctionOrMethod())
+          return false;
+      return true;
+    }
+    for (const clang::DeclContext *dc = d->getDeclContext(); dc; dc = dc->getParent())
+      if (dc->isFunctionOrMethod())
+        return true;
+    return false;
+  }
+};
+
 /// What one configuration says about the selected statements.
 struct FunctionAnalysis {
   bool parsed = false;
@@ -627,8 +674,10 @@ private:
         lambda = l;
       if (const auto *f = n.get<clang::FunctionDecl>(); f && !fn && !lambda)
         fn = f;
-      if (const auto *d = n.get<clang::Decl>()) {
-        const clang::DeclContext *dc = d->getDeclContext();
+      if (const auto *d = n.get<clang::Decl>(); d && !top) {
+        // Where it is written: a member defined outside its class is at
+        // namespace scope. The innermost namespace, for its names.
+        const clang::DeclContext *dc = d->getLexicalDeclContext();
         if (dc && (llvm::isa<clang::TranslationUnitDecl, clang::NamespaceDecl, clang::LinkageSpecDecl>(dc)) &&
             !llvm::isa<clang::TranslationUnitDecl>(d))
           top = d;
@@ -679,6 +728,16 @@ private:
           return false;
       }
     };
+    LocalNames names;
+    for (const clang::Stmt *x : selected)
+      names.TraverseStmt(const_cast<clang::Stmt *>(x));
+    for (const auto &[d, at] : names.uses)
+      if (!inside(d->getLocation())) {
+        a_.refuse = "The selection uses '" + d->getNameAsString() +
+                    "', which is declared inside the function. Select its declaration too, or move it out of the "
+                    "function first.";
+        return;
+      }
     std::vector<const clang::ReturnStmt *> returns;
     std::map<const clang::VarDecl *, bool> inputs; // → written
     std::vector<const clang::VarDecl *> order;
@@ -749,6 +808,14 @@ private:
     const clang::Stmt *body = fn ? fn->getBody() : lambda->getBody();
     Statements after;
     after.TraverseStmt(const_cast<clang::Stmt *>(body));
+    LocalNames later;
+    later.TraverseStmt(const_cast<clang::Stmt *>(body));
+    for (const auto &[d, at] : later.uses)
+      if (inside(d->getLocation()) && offsetOf(at) >= end_) {
+        a_.refuse = "'" + d->getNameAsString() +
+                    "', declared in the selection, is used after it. Leave its declaration out of the selection.";
+        return;
+      }
     std::vector<const clang::VarDecl *> escaping;
     for (const clang::Stmt *x : after.all)
       if (const auto *ref = llvm::dyn_cast<clang::DeclRefExpr>(x))

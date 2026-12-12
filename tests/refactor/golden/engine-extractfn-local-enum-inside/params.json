@@ -1,0 +1,10 @@
+{
+  "refactoring": "engine.extractFunction",
+  "file": "main.cpp",
+  "newName": "addStep",
+  "select": "enum { Step = 3 };\n  total += Step;",
+  "standards": ["c++17"],
+  "clangd": 22,
+  "note": "An enum only the selection uses moves with it. No round trip: inlining keeps the enum in a block of its own.",
+  "roundTrip": false
+}
