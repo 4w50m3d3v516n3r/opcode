@@ -1,10 +1,11 @@
 /** Registers (spec section 9): GPRs with symbols, RFLAGS decoded per flag,
  * segment and x87 registers, XMM/YMM/ZMM as lanes (i8…f64, hex), changed
  * values highlighted after each step, editable; plus the step history. */
-import { createMemo, createResource, createSignal, For, type JSX, Show } from 'solid-js';
+import { createMemo, createSignal, For, type JSX, Show } from 'solid-js';
 import { notify } from '../core/notifications.ts';
 import { debugApi, type Register, type RegisterGroups } from './api.ts';
 import { debug, isStopped, stopTick } from './session.ts';
+import { createStopData } from './stopData.ts';
 
 const LANES = [
   ['v16_int8', 'i8'],
@@ -123,11 +124,11 @@ function Vector(props: { r: Register; lane: Lane; changed: boolean }): JSX.Eleme
 export function RegistersView(): JSX.Element {
   const [lane, setLane] = createSignal<Lane>('v4_float');
   const [showHistory, setShowHistory] = createSignal(false);
-  const [regs] = createResource(
+  const regs = createStopData(
     () => (isStopped() ? [stopTick(), debug.frameIndex, refresh()] : null),
     async () => debugApi.request<RegisterGroups>('opcode/registers', { level: debug.frameIndex }),
   );
-  const [history] = createResource(
+  const history = createStopData(
     () => (isStopped() && showHistory() ? [stopTick(), refresh()] : null),
     async () =>
       debugApi.request<{ entries: { step: number; pc: string; changed: [string, string, string][] }[]; note: string }>(

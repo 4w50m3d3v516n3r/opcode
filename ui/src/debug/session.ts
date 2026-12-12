@@ -23,6 +23,7 @@ import {
 } from './breakpoints.ts';
 import { type ConsoleLine, ConsoleText } from './consoleText.ts';
 import { programArgsOverride, quoteArg } from './programArgs.ts';
+import { isNotStopped } from './stopData.ts';
 
 export type Status = 'idle' | 'starting' | 'running' | 'stopped' | 'terminated';
 
@@ -106,18 +107,25 @@ export function appendConsole(text: string, category: ConsoleLine['category']): 
   editConsole((c) => consoleText.message(c, text, category));
 }
 
+/** Counts stops and starts of the program, to drop answers about an earlier stop. */
+let stopSeq = 0;
+
 async function refreshStop(threadId: number): Promise<void> {
+  const seq = stopSeq;
+  const outdated = () => seq !== stopSeq || state.status !== 'stopped';
   try {
     const [threads, st] = await Promise.all([
       debugApi.request<{ threads: { id: number; name: string }[] }>('threads'),
       debugApi.request<{ stackFrames: StackFrame[] }>('stackTrace', { threadId, levels: 64 }),
     ]);
+    if (outdated()) return; // the user went on already
     batch(() => {
       setState({ threads: threads.threads ?? [], threadId, frames: st.stackFrames ?? [], frameIndex: 0 });
       setStopTick((n) => n + 1);
     });
     revealFrame();
   } catch (e) {
+    if (outdated()) return;
     log.error(`debug: refreshing the stop failed: ${e}`);
   }
 }
@@ -169,8 +177,10 @@ function onEvent(e: DebugEvent): void {
   switch (e.event) {
     case 'stopped': {
       const reason = String(b.reason ?? 'stopped');
-      setState({ status: 'stopped', stopReason: reason, stopDescription: (b.description as string) ?? null });
-      void refreshStop(Number(b.threadId ?? state.threadId ?? 1));
+      const threadId = Number(b.threadId ?? state.threadId ?? 1);
+      stopSeq++;
+      setState({ status: 'stopped', threadId, stopReason: reason, stopDescription: (b.description as string) ?? null });
+      void refreshStop(threadId);
       // An exception shows where it happened; other stops leave the debug
       // layout as the user arranged it.
       if (reason === 'exception') {
@@ -180,6 +190,7 @@ function onEvent(e: DebugEvent): void {
       break;
     }
     case 'continued':
+      stopSeq++;
       setState({ status: 'running', stopReason: null });
       break;
     case 'output': {
@@ -458,11 +469,15 @@ export async function restartDebugging(): Promise<void> {
 }
 
 async function run(command: string, extra: Record<string, unknown> = {}): Promise<void> {
-  if (!state.threadId) return;
+  // While the program runs (a long step, say) there is nothing to continue.
+  // GDB would refuse, and its error must not count as a stop.
+  if (state.status !== 'stopped' || !state.threadId) return;
+  const seq = ++stopSeq;
   try {
     setState('status', 'running');
     await debugApi.request(command, { threadId: state.threadId, ...extra });
   } catch (e) {
+    if (seq !== stopSeq || isNotStopped(e)) return;
     setState('status', 'stopped');
     notify({ message: `${command} failed`, detail: String(e), severity: 'error' });
   }
@@ -492,10 +507,12 @@ export function setInstructionStepping(on: boolean): void {
 /** Run to the editor's cursor line. */
 export async function runToCursor(path: string, line: number): Promise<void> {
   if (state.status !== 'stopped') return;
+  const seq = ++stopSeq;
   setState('status', 'running');
   try {
     await debugApi.request('opcode/runTo', { path, line, threadId: state.threadId });
   } catch (e) {
+    if (seq !== stopSeq || isNotStopped(e)) return;
     setState('status', 'stopped');
     notify({ message: 'Run to cursor failed', detail: String(e), severity: 'error' });
   }

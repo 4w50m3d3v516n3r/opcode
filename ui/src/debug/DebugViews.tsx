@@ -1,4 +1,4 @@
-import { createEffect, createResource, createSignal, For, type JSX, on, Show } from 'solid-js';
+import { createEffect, createSignal, For, type JSX, on, Show } from 'solid-js';
 import { createStore } from 'solid-js/store';
 import { Icon } from '../ui/Icon.tsx';
 import { showInputBox } from '../workbench/palette.ts';
@@ -15,10 +15,11 @@ import {
   updateBreakpoint,
 } from './breakpoints.ts';
 import { currentFrame, debug, evaluate, isActive, isStopped, selectFrame, selectThread, stopTick } from './session.ts';
+import { createStopData } from './stopData.ts';
 
 function VariableRow(props: { v: Variable; depth: number }): JSX.Element {
   const [open, setOpen] = createSignal(false);
-  const [children] = createResource(
+  const children = createStopData(
     () => (open() && props.v.variablesReference ? [props.v.variablesReference, stopTick()] : null),
     async ([ref]) =>
       (await debugApi.request<{ variables: Variable[] }>('variables', { variablesReference: ref })).variables,
@@ -53,7 +54,7 @@ function VariableRow(props: { v: Variable; depth: number }): JSX.Element {
 }
 
 function Variables(): JSX.Element {
-  const [scopes] = createResource(
+  const scopes = createStopData(
     () => (isStopped() && currentFrame() ? [currentFrame()!.id, stopTick()] : null),
     async ([frameId]) => (await debugApi.request<{ scopes: Scope[] }>('scopes', { frameId })).scopes ?? [],
   );
@@ -136,7 +137,7 @@ async function lockThreads(on: boolean): Promise<void> {
 }
 
 function CallStack(): JSX.Element {
-  const [info] = createResource(
+  const info = createStopData(
     () => (isStopped() ? stopTick() : null),
     async () => (await debugApi.request<{ frames: FrameInfo[] }>('opcode/frames')).frames,
   );
@@ -360,7 +361,7 @@ const SYMBOLS: Record<string, [string, string]> = {
 };
 
 function Modules(): JSX.Element {
-  const [status] = createResource(
+  const status = createStopData(
     () => (isStopped() ? stopTick() : null),
     async () => {
       const r = await debugApi.request<{ modules: { path: string; symbols: string }[] }>('opcode/modules');
