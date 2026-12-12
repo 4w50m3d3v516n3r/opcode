@@ -79,4 +79,5 @@ verify the next update: their users install it by hand once.
   signed with the key whose public half it was built with.
 - `node tests/e2e/update-install.mjs` runs the whole cycle on this machine:
   installs the current version into a temporary folder, updates it from a
-  local server, checks the result, and uninstalls.
+  local server, checks the result, and uninstalls. It refuses to run where
+  Opcode is installed, and leaves the installer's remembered folder as it was.

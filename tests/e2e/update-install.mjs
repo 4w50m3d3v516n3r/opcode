@@ -2,7 +2,8 @@
 // install Opcode 0.1.0 silently into a scratch folder, let the INSTALLED app
 // find 0.1.1 on a local server, download and verify it, install it (Tauri runs
 // the NSIS installer passively and restarts), check the installed version,
-// then uninstall.
+// then uninstall. Does not run where Opcode is installed: the installer would
+// take over that installation's shortcut and registry entries.
 //   node tests/e2e/update-install.mjs
 // Needs target/release/bundle/nsis/Opcode_0.1.0_x64-setup.exe and
 // target/update-test/Opcode_0.1.1_x64-setup.exe(.sig).
@@ -12,11 +13,19 @@ import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { installedIn, rememberedFolder, restoreRememberedFolder } from './install-location.mjs';
+
+const installed = installedIn();
+assert.equal(installed, '', `Opcode is installed in ${installed}: uninstall it first`);
 
 const ROOT = join(import.meta.dirname, '..', '..');
 const SETUP_OLD = join(ROOT, 'target', 'release', 'bundle', 'nsis', 'Opcode_0.1.0_x64-setup.exe');
 const SETUP_NEW = join(ROOT, 'target', 'update-test', 'Opcode_0.1.1_x64-setup.exe');
 for (const f of [SETUP_OLD, SETUP_NEW, `${SETUP_NEW}.sig`]) assert.ok(existsSync(f), `missing ${f}`);
+
+// The next installer would go on using the scratch folder.
+const remembered = rememberedFolder();
+process.on('exit', () => restoreRememberedFolder(remembered));
 
 const dir = mkdtempSync(join(tmpdir(), 'opcode-install-'));
 const exe = join(dir, 'opcode.exe');
