@@ -213,7 +213,8 @@ one, the setting `format.braceStyle` chooses where opening braces go:
 | `allman`           | every brace on its own line                                                                      |
 
 The rest is LLVM's style, with the file's own indentation (`editor.tabSize`
-for a new file).
+for a new file). **New Project** writes its C and C++ files with the same
+braces.
 
 ### Refactoring
 

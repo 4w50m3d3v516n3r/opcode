@@ -65,6 +65,39 @@ pub fn fallback_style(brace: &str, indent: u32, tabs: bool) -> String {
     style
 }
 
+/// The style for a new project's files: the chosen braces, the templates' 4
+/// spaces. Includes keep their order (winsock2.h before windows.h) and lines
+/// their breaks.
+pub fn template_style(brace: &str) -> String {
+    let style = fallback_style(brace, 4, false);
+    format!(
+        "{}, SortIncludes: Never, ColumnLimit: 0}}",
+        style.trim_end_matches('}')
+    )
+}
+
+/// Put the braces of a new project's C and C++ files where `brace` says.
+/// `attach` is how the templates are written: nothing to do.
+pub fn format_new_files(exe: &Path, files: &[PathBuf], brace: &str) -> Result<(), String> {
+    if brace == "attach" || !BRACE_STYLES.iter().any(|(k, _)| *k == brace) {
+        return Ok(());
+    }
+    let f = ClangFormat {
+        exe: exe.to_path_buf(),
+        style: template_style(brace),
+    };
+    for p in files {
+        let ext = p.extension().and_then(|e| e.to_str()).unwrap_or_default();
+        if !["c", "h", "cpp", "hpp", "cc", "cxx", "hh", "hxx"].contains(&ext) {
+            continue;
+        }
+        let io = |e: std::io::Error| format!("{}: {e}", p.display());
+        let text = std::fs::read_to_string(p).map_err(io)?;
+        std::fs::write(p, f.format(p, &text, &[])?).map_err(io)?;
+    }
+    Ok(())
+}
+
 pub trait Formatter {
     /// Format the given 1-based inclusive line ranges of `text`.
     fn format(&self, path: &Path, text: &str, lines: &[(u32, u32)]) -> Result<String, String>;
@@ -164,6 +197,31 @@ mod tests {
         );
         // Unknown values (a hand-edited settings file) keep LLVM's braces.
         assert!(fallback_style("k&r", 2, false).ends_with("BreakBeforeBraces: Attach}"));
+    }
+
+    #[test]
+    fn new_files_get_the_chosen_braces_and_keep_their_includes() {
+        let exe = PathBuf::from(r"C:\msys64\ucrt64\bin\clang-format.exe");
+        if !exe.is_file() {
+            eprintln!("skipped: no {}", exe.display());
+            return;
+        }
+        let dir = std::env::temp_dir().join(format!("opcode-fmt-new-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let (c, txt) = (dir.join("a.c"), dir.join("README.md"));
+        let src = "#include <winsock2.h>\n#include <windows.h>\n#include <stdio.h>\n\nint main(void) {\n    return 0;\n}\n";
+        std::fs::write(&c, src).unwrap();
+        std::fs::write(&txt, src).unwrap();
+        let files = [c.clone(), txt.clone()];
+        format_new_files(&exe, &files, "attach").unwrap();
+        assert_eq!(std::fs::read_to_string(&c).unwrap(), src);
+        format_new_files(&exe, &files, "allman").unwrap();
+        assert_eq!(
+            std::fs::read_to_string(&c).unwrap(),
+            src.replace("main(void) {", "main(void)\n{")
+        );
+        assert_eq!(std::fs::read_to_string(&txt).unwrap(), src);
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     /// With MSYS2's clang-format (installed with clangd): skipped without it.

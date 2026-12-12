@@ -227,7 +227,8 @@ Vorrang. Ohne sie bestimmt die Einstellung `format.braceStyle`, wo
 | `allman`            | jede Klammer in eigener Zeile                                                                        |
 
 Alles andere folgt dem LLVM-Stil, mit der Einrückung der Datei
-(`editor.tabSize` bei einer neuen Datei).
+(`editor.tabSize` bei einer neuen Datei). **New Project** legt seine C- und
+C++-Dateien mit denselben Klammern an.
 
 ### Refaktorisieren
 

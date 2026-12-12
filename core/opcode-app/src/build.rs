@@ -1064,9 +1064,10 @@ pub async fn templates_missing_packages(
     }))
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn templates_create(
     state: State<'_, AppState>,
+    tc: State<'_, Toolchains>,
     args: TemplateArgs,
 ) -> Result<template::Created, String> {
     let def = templates(&state)
@@ -1076,5 +1077,15 @@ pub fn templates_create(
     let parent = args.parent.ok_or("Choose a folder for the new project.")?;
     template::valid_project_name(&args.name)?;
     let dest = PathBuf::from(parent).join(&args.name);
-    template::create(&def, &dest, &args.name, &args.values)
+    let created = template::create(&def, &dest, &args.name, &args.values)?;
+    // The project is complete either way; without clang-format its braces
+    // stay as the template has them.
+    let brace = state.settings.lock().unwrap().get("format.braceStyle");
+    if let Some(brace) = brace.as_ref().and_then(Value::as_str)
+        && let Some(exe) = crate::format::clang_format(&state, &tc)
+        && let Err(e) = opcode_refactor::format::format_new_files(&exe, &created.files, brace)
+    {
+        crate::applog::log(format!("format.braceStyle for {}: {e}", args.name));
+    }
+    Ok(created)
 }

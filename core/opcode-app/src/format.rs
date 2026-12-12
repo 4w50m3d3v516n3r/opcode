@@ -25,7 +25,7 @@ pub struct FormatArgs {
 
 /// clang-format.exe: beside the validated toolchain's compilers, in MSYS2
 /// UCRT64 (installed with clangd), or beside `clangd.path`.
-fn clang_format(state: &AppState, tc: &Toolchains) -> Option<PathBuf> {
+pub fn clang_format(state: &AppState, tc: &Toolchains) -> Option<PathBuf> {
     // Before the settings lock: active_arch takes it too.
     let mut dirs: Vec<PathBuf> = tc
         .config_or_any(&active_arch(state))

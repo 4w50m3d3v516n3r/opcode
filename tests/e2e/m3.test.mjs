@@ -101,6 +101,20 @@ describe('M3 build & run', { skip: !HAVE && 'no MSYS2 UCRT64 toolchain with CMak
     await d.waitFor('.monaco-editor', { timeout: 20000 });
   });
 
+  it('New Project puts braces where format.braceStyle says', {
+    skip: !existsSync(join(MSYS2, 'ucrt64', 'bin', 'clang-format.exe')) && 'clang-format not installed',
+  }, async () => {
+    const args = { id: 'console-c', name: 'braces', parent: projects, values: {} };
+    await ipc(d, 'settings_set', { key: 'format.braceStyle', value: 'linux' });
+    try {
+      await ipc(d, 'templates_create', { args });
+    } finally {
+      await ipc(d, 'settings_set', { key: 'format.braceStyle', value: null });
+    }
+    assert.match(readFileSync(join(projects, 'braces', 'src', 'main.c'), 'utf8'), /int main\(.*\)\r?\n\{/);
+    assert.match(readFileSync(main, 'utf8'), /int main\(.*\) \{/, 'attach keeps the template as written');
+  });
+
   it('builds: configure + build sections, success, timings, compile_commands for clangd', async () => {
     assert.equal(await build(d), 'ok');
     const sections = await d.execute(() =>

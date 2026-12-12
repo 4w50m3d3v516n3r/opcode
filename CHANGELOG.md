@@ -8,7 +8,8 @@
   braces on their own line: for functions, classes and namespaces (`linux`,
   K&R), for functions with `else` and `catch` on a new line (`stroustrup`),
   or everywhere (`allman`). The default, `attach`, keeps them on the same
-  line. A project's `.clang-format` still decides where it exists.
+  line. A project's `.clang-format` still decides where it exists. New
+  Project writes its C and C++ files with the same braces.
 
 **Changed**
 
