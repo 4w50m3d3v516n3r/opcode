@@ -30,11 +30,37 @@ export function loadMonaco(): Promise<MonacoApi> {
       getWorker: () => new EditorWorker(),
     };
     monacoInstance = api;
+    await keepHoversAlive(api);
     applyLanguages(api);
     createRoot(() => createEffect(() => applyTheme(api, currentTokens(), currentTheme()?.kind ?? 'dark')));
     return api;
   })();
   return monacoPromise;
+}
+
+/**
+ * Monaco has one hover factory for the page, and each new editor puts its own
+ * there. Once that editor is disposed (the refactoring preview's, the assembly
+ * view's), whatever makes a hover throws: the Ctrl+. list came up blank, for
+ * good. So the factory always goes back to services that are never disposed.
+ */
+async function keepHoversAlive(m: MonacoApi): Promise<void> {
+  const [{ setHoverDelegateFactory }, { StandaloneServices }, { WorkbenchHoverDelegate }, { IInstantiationService }] =
+    await Promise.all([
+      import('monaco-editor/base/browser/ui/hover/hoverDelegateFactory.js'),
+      import('monaco-editor/editor/standalone/browser/standaloneServices.js'),
+      import('monaco-editor/platform/hover/browser/hover.js'),
+      import('monaco-editor/platform/instantiation/common/instantiation.js'),
+    ]);
+  const factory = (placement: string, instantHover: boolean) =>
+    StandaloneServices.get(IInstantiationService).createInstance(
+      WorkbenchHoverDelegate,
+      placement,
+      { instantHover },
+      {},
+    );
+  // The event comes before the editor's constructor sets its own factory.
+  m.editor.onDidCreateEditor(() => queueMicrotask(() => setHoverDelegateFactory(factory)));
 }
 
 // ---------- theme -------------------------------------------------------------

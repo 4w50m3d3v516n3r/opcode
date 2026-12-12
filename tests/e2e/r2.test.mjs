@@ -269,6 +269,194 @@ describe('R2 change signature', {
     });
   });
 
+  /** Labels of the innermost open menu; `!` marks the disabled ones. */
+  const menuLabels = () =>
+    d.execute(() => {
+      const popups = [...document.querySelectorAll('.menu-popup')];
+      return [...(popups.at(-1)?.querySelectorAll('.menu-item') ?? [])].map(
+        (e) => (e.classList.contains('disabled') ? '!' : '') + e.querySelector('.menu-label').textContent,
+      );
+    });
+  const pointer = async (x, y, button, double = false) => {
+    const click = [
+      { type: 'pointerDown', button },
+      { type: 'pointerUp', button },
+    ];
+    await d.cmd('POST', '/actions', {
+      actions: [
+        {
+          type: 'pointer',
+          id: 'mouse',
+          parameters: { pointerType: 'mouse' },
+          actions: [{ type: 'pointerMove', origin: 'viewport', x, y }, ...click, ...(double ? click : [])],
+        },
+      ],
+    });
+    await d.cmd('DELETE', '/actions');
+  };
+  /** The middle of the menu item `label`, or of the word `label` in the editor. */
+  const middleOf = (label, inMenu) =>
+    d.execute(
+      (text, menu) => {
+        if (menu) {
+          const item = [...document.querySelectorAll('.menu-popup .menu-item')].find(
+            (e) => e.querySelector('.menu-label').textContent === text,
+          );
+          const r = item?.getBoundingClientRect();
+          return r && { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) };
+        }
+        const walker = document.createTreeWalker(document.querySelector('.editor-view .view-lines'), 4);
+        for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+          const i = n.data.indexOf(text);
+          if (i < 0) continue;
+          const range = document.createRange();
+          range.setStart(n, i);
+          range.setEnd(n, i + text.length);
+          const r = range.getBoundingClientRect();
+          return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) };
+        }
+        return null;
+      },
+      label,
+      inMenu,
+    );
+  const contextMenu = async (word) => {
+    const p = await middleOf(word, false);
+    assert.ok(p, `${word} is not on screen`);
+    await pointer(p.x, p.y, 2);
+    await d.waitFor('.menu-popup');
+  };
+  const choose = async (label) => {
+    const p = await middleOf(label, true);
+    assert.ok(p, `no '${label}' in ${(await menuLabels()).join(', ')}`);
+    await pointer(p.x, p.y, 0);
+  };
+  const closeMenu = async () => {
+    for (let i = 0; i < 2; i++) await keys(d, Keys.Escape);
+    await waitUntil(() => d.execute(() => !document.querySelector('.menu-popup')), { message: 'the menu stays open' });
+  };
+
+  it('right-click > Refactor lists what applies to the name under the mouse, and starts it', async () => {
+    await open('src/units.h', 'class Units');
+    await waitUntil(async () => (await editorText(d)).includes('class Units'), { message: 'units.h is not shown' });
+    let top;
+    await waitUntil(
+      // Until clangd has parsed the file, every refactoring of a name is listed.
+      async () => {
+        await contextMenu('toMillis');
+        top = await menuLabels();
+        await choose('Refactor');
+        await waitUntil(() => d.execute(() => document.querySelectorAll('.menu-popup').length === 2));
+        const known = !(await menuLabels()).includes('Macro to Function');
+        if (!known) await closeMenu();
+        return known;
+      },
+      { timeout: 60000, interval: 1000, message: 'the menu does not know what toMillis is' },
+    );
+    assert.deepEqual(top, [
+      'Go to Definition',
+      'Go to Declaration',
+      'Find All References',
+      'Peek Definition',
+      'Quick Fixes and Refactorings…',
+      'Rename Symbol…',
+      'Refactor',
+      'Change All Occurrences',
+      'Cut',
+      'Copy',
+      'Paste',
+      'Format Document',
+      'Command Palette',
+    ]);
+    assert.deepEqual(await menuLabels(), [
+      '!Extract Function…',
+      '!Extract Variable…',
+      'Change Signature…',
+      'Introduce Parameter Object…',
+      'Make Static',
+      'Make Const',
+      'Convert to Free Function',
+      'Extract Interface…',
+      'Extract Superclass…',
+      'Extract Class…',
+      'Pull Members Up…',
+      'Push Members Down…',
+      'Move Definition to Source',
+      'Safe Delete',
+      'Create Matching Header/Source',
+      'Rename or Move File…',
+    ]);
+    await choose('Make Static');
+    await d.waitFor('.rf-preview .rf-name', { timeout: 60000 });
+    assert.match(await d.execute(() => document.querySelector('.rf-name')?.textContent), /Make 'toMillis' static/);
+    await d.run('refactor.cancelPreview');
+  });
+
+  it('a right-click in the selection keeps it: Extract Function is there', async () => {
+    await open('src/main.cpp', 'scale(2');
+    await waitUntil(async () => (await editorText(d)).includes('int main'), { message: 'main.cpp is not shown' });
+    const p = await middleOf('scale', false);
+    await pointer(p.x, p.y, 0, true);
+    await contextMenu('scale');
+    await choose('Refactor');
+    await waitUntil(async () => (await menuLabels())[0] === 'Extract Function…', {
+      message: 'Extract Function is not enabled',
+    });
+    await closeMenu();
+  });
+
+  it('Shift+F10 opens the menu at the cursor; its access keys start a refactoring', async () => {
+    await open('src/main.cpp', 'scale(2');
+    await waitUntil(() => d.execute(() => !!document.activeElement?.closest('.monaco-editor')));
+    await keys(d, '\uE008+\uE03A');
+    await d.waitFor('.menu-popup');
+    await keys(d, 'r');
+    await waitUntil(() => d.execute(() => document.querySelectorAll('.menu-popup').length === 2), {
+      message: 'R did not open the Refactor submenu',
+    });
+    await keys(d, 'g');
+    await d.waitFor('.sig-dialog', { timeout: 60000 });
+    await keys(d, Keys.Escape);
+    await waitUntil(() => d.execute(() => !document.querySelector('.sig-dialog')));
+  });
+
+  it('right-click > Go to Definition opens the definition', async () => {
+    await open('src/main.cpp', 'int main');
+    await waitUntil(async () => (await editorText(d)).includes('int main'), { message: 'main.cpp is not shown' });
+    await contextMenu('scale');
+    await choose('Go to Definition');
+    await waitUntil(async () => (await editorText(d)).includes('return value * factor'), {
+      message: 'the definition did not open',
+    });
+  });
+
+  it('Ctrl+. lists the refactorings of the engine, also after a preview was closed', async () => {
+    await open('src/units.h', 'toMillis');
+    await waitUntil(async () => (await editorText(d)).includes('class Units'), { message: 'units.h is not shown' });
+    await d.run('editor.action', { id: 'editor.action.quickFix' });
+    const rows = () =>
+      d.execute(() => [...document.querySelectorAll('.action-widget .monaco-list-row')].map((e) => e.textContent));
+    // Blank rows came from a hover factory that died with a closed preview.
+    await waitUntil(async () => (await rows()).some((t) => t.includes('Make Static')), {
+      message: 'Ctrl+. has no Make Static',
+    });
+    assert.ok((await rows()).some((t) => t.includes('Change Signature…')));
+    await keys(d, Keys.Escape);
+  });
+
+  it('the Refactor list (Ctrl+Shift+R) has the refactorings of the engine', async () => {
+    await open('src/units.h', 'toMillis');
+    await d.fire('refactor.quickActions');
+    await d.waitFor('.palette-item');
+    const items = await d.execute(() => [...document.querySelectorAll('.palette-item')].map((e) => e.textContent));
+    for (const label of ['Rename Symbol…', 'Change Signature…', 'Make Static', 'Extract Interface…', 'Safe Delete'])
+      assert.ok(
+        items.some((t) => t.includes(label)),
+        `${label} is missing: ${items.join(', ')}`,
+      );
+    await keys(d, Keys.Escape);
+  });
+
   it('Refactor > Class Members > Make Static: the const goes, static comes, undo restores it', async () => {
     await open('src/units.h', 'toMillis');
     await d.fire('refactor.makeStatic');

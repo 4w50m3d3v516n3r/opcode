@@ -221,14 +221,18 @@ braces.
 Every refactoring shows its changes before anything is written. You can
 start one in four ways:
 
+- Right-click a name or a selection and choose **Refactor**: the submenu has
+  what applies there, with its shortcuts. The Menu key or Shift+F10 opens
+  the same menu at the cursor. **Extract Function…** and **Extract
+  Variable…** are grey until something is selected.
 - **Edit > Refactor > Refactor…** (Ctrl+Shift+R) lists what is possible at
   the cursor or selection, fixes first.
-- The light bulb next to the line, or Ctrl+., shows the same list.
+- The light bulb next to the line, or Ctrl+., shows the same list without
+  the refactorings of the whole file.
 - **Rename Symbol…** (F2) asks for the new name.
-- Right-click in the editor and choose **Refactor…** or **Rename Symbol…**.
 
-**Edit > Refactor** also has the refactorings of Opcode's own engine. They
-look at every configuration of the project (Debug, Release and the others
+**Edit > Refactor** always has all the refactorings of Opcode's own engine.
+They look at every configuration of the project (Debug, Release and the others
 with their defines), so a name in an `#ifdef` branch that is off in one of
 them is found too:
 

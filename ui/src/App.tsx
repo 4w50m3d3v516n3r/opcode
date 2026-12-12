@@ -5,6 +5,7 @@ import { EncapsulateField } from './refactor/EncapsulateField.tsx';
 import { IntroduceConstant } from './refactor/IntroduceConstant.tsx';
 import { ParameterObject } from './refactor/ParameterObject.tsx';
 import { Workbench } from './ui/Dock.tsx';
+import { EditorMenu } from './ui/EditorMenu.tsx';
 import { Notifications } from './ui/Notifications.tsx';
 import { QuickPick } from './ui/QuickPick.tsx';
 import { StatusBar } from './ui/StatusBar.tsx';
@@ -18,6 +19,7 @@ export function App(props: { version: string }): JSX.Element {
       <Toolbars />
       <Workbench />
       <StatusBar version={props.version} />
+      <EditorMenu />
       <QuickPick />
       <ChangeSignature />
       <ParameterObject />
