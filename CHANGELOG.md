@@ -9,6 +9,12 @@
   shortcuts. The Menu key and Shift+F10 open it at the cursor.
 - Refactor… (Ctrl+Shift+R) and the light bulb (Ctrl+.) list the refactorings
   of Opcode's engine too, not only clangd's.
+- The editor's context menu also has Toggle Breakpoint, View Assembly Output
+  (C and C++ files) and, while debugging is paused, Run to Cursor and Set
+  Next Statement.
+- The Explorer has a context menu: new file or folder there, rename, delete,
+  copy the path, open in Windows' File Explorer or in a terminal. A new file
+  or folder is shown and selected in the tree.
 
 **Fixed**
 

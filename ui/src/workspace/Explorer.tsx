@@ -6,7 +6,10 @@ import { settings } from '../core/settings.ts';
 import { docState, keyOf } from '../editor/documents.ts';
 import { activeDoc } from '../editor/editorHost.ts';
 import { Icon } from '../ui/Icon.tsx';
-import { dirname, onFsChanged, openFile, workspace } from './workspace.ts';
+import { PopupMenu } from '../ui/Menu.tsx';
+import type { MenuItem } from '../workbench/menus.ts';
+import { explorerMenuItems } from './explorerMenu.ts';
+import { dirname, onFsChanged, openFile, revealed, workspace } from './workspace.ts';
 
 /** Small coloured file-type badges instead of an icon font. */
 function fileBadge(name: string): { text: string; cls: string } {
@@ -62,6 +65,32 @@ export function Explorer(): JSX.Element {
     ),
   );
 
+  /** Open the folders above `path`, then select it. */
+  async function reveal(path: string): Promise<void> {
+    const root = workspace()?.root;
+    if (!root || !keyOf(path).startsWith(keyOf(`${root}\\`))) return;
+    const dirs: string[] = [];
+    for (let d = dirname(path); keyOf(d) !== keyOf(root); d = dirname(d)) dirs.unshift(d);
+    await load(root);
+    for (const d of dirs) {
+      await load(d);
+      setTree('expanded', keyOf(d), true);
+    }
+    const row = visible().find((r) => keyOf(r.entry.path) === keyOf(path));
+    if (!row) return;
+    setSelected(row.entry.path);
+    document.getElementById(`ex-${keyOf(path)}`)?.scrollIntoView({ block: 'nearest' });
+  }
+  createEffect(
+    on(
+      revealed,
+      (path) => {
+        if (path) void reveal(path);
+      },
+      { defer: true },
+    ),
+  );
+
   onMount(() => {
     const off = onFsChanged((paths) => {
       // Re-list every loaded directory that contains a changed path.
@@ -92,6 +121,21 @@ export function Explorer(): JSX.Element {
     else void openFile(e.path);
   };
 
+  const [menu, setMenu] = createSignal<{ items: MenuItem[]; x: number; y: number; keyboard: boolean } | null>(null);
+  let treeEl: HTMLDivElement | undefined;
+
+  /** The menu of `entry`, or of the open folder (a click below the files). */
+  const showMenu = (entry: FsEntry | undefined, at?: { x: number; y: number }) => {
+    const root = workspace()?.root;
+    if (!root) return;
+    setMenu(null);
+    if (entry) setSelected(entry.path);
+    const row = entry && document.getElementById(`ex-${keyOf(entry.path)}`);
+    const r = (row ?? treeEl)?.getBoundingClientRect();
+    const point = at ?? { x: (r?.left ?? 0) + 24, y: row && r ? r.bottom : (r?.top ?? 0) };
+    setMenu({ items: explorerMenuItems(root, entry), ...point, keyboard: !at });
+  };
+
   const onKey = (ev: KeyboardEvent) => {
     const rows = visible();
     const i = rows.findIndex((r) => r.entry.path === selected());
@@ -110,6 +154,7 @@ export function Explorer(): JSX.Element {
     else if (ev.key === 'Enter' && cur) activate(cur);
     else if (ev.key === 'F2' && cur) void run('file.rename', { path: cur.path });
     else if (ev.key === 'Delete' && cur) void run('file.delete', { path: cur.path });
+    else if (ev.key === 'ContextMenu' || (ev.key === 'F10' && ev.shiftKey)) showMenu(cur);
     else return;
     ev.preventDefault();
   };
@@ -164,10 +209,15 @@ export function Explorer(): JSX.Element {
               </button>
             </div>
             <div
+              ref={treeEl}
               class="tree"
               role="tree"
               tabIndex={0}
               onKeyDown={onKey}
+              onContextMenu={(ev) => {
+                ev.preventDefault();
+                showMenu(undefined, { x: ev.clientX, y: ev.clientY });
+              }}
               aria-label="Files"
               aria-activedescendant={selected() ? `ex-${keyOf(selected() as string)}` : undefined}
             >
@@ -193,6 +243,11 @@ export function Explorer(): JSX.Element {
                       aria-level={row.depth + 1}
                       style={{ 'padding-left': `${10 + row.depth * 14}px` }}
                       onClick={() => activate(e)}
+                      onContextMenu={(ev) => {
+                        ev.preventDefault();
+                        ev.stopPropagation();
+                        showMenu(e, { x: ev.clientX, y: ev.clientY });
+                      }}
                       title={e.path}
                     >
                       {e.kind === 'dir' ? (
@@ -208,6 +263,20 @@ export function Explorer(): JSX.Element {
                 }}
               </For>
             </div>
+            <Show when={menu()} keyed>
+              {(m) => (
+                <PopupMenu
+                  items={m.items}
+                  x={m.x}
+                  y={m.y}
+                  keyboard={m.keyboard}
+                  label="Explorer"
+                  onClose={(reason) => {
+                    if (reason !== 'left' && reason !== 'right') setMenu(null);
+                  }}
+                />
+              )}
+            </Show>
           </>
         )}
       </Show>

@@ -9,7 +9,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { after, before, describe, it } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { Keys, launch, waitUntil, writeSettings } from './harness.mjs';
+import { chooseMenuItem, Keys, launch, menuLabels, pointer, waitUntil, writeSettings } from './harness.mjs';
 
 const repo = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const BIN = 'C:/msys64/ucrt64/bin';
@@ -269,67 +269,26 @@ describe('R2 change signature', {
     });
   });
 
-  /** Labels of the innermost open menu; `!` marks the disabled ones. */
-  const menuLabels = () =>
-    d.execute(() => {
-      const popups = [...document.querySelectorAll('.menu-popup')];
-      return [...(popups.at(-1)?.querySelectorAll('.menu-item') ?? [])].map(
-        (e) => (e.classList.contains('disabled') ? '!' : '') + e.querySelector('.menu-label').textContent,
-      );
-    });
-  const pointer = async (x, y, button, double = false) => {
-    const click = [
-      { type: 'pointerDown', button },
-      { type: 'pointerUp', button },
-    ];
-    await d.cmd('POST', '/actions', {
-      actions: [
-        {
-          type: 'pointer',
-          id: 'mouse',
-          parameters: { pointerType: 'mouse' },
-          actions: [{ type: 'pointerMove', origin: 'viewport', x, y }, ...click, ...(double ? click : [])],
-        },
-      ],
-    });
-    await d.cmd('DELETE', '/actions');
-  };
-  /** The middle of the menu item `label`, or of the word `label` in the editor. */
-  const middleOf = (label, inMenu) =>
-    d.execute(
-      (text, menu) => {
-        if (menu) {
-          const item = [...document.querySelectorAll('.menu-popup .menu-item')].find(
-            (e) => e.querySelector('.menu-label').textContent === text,
-          );
-          const r = item?.getBoundingClientRect();
-          return r && { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) };
-        }
-        const walker = document.createTreeWalker(document.querySelector('.editor-view .view-lines'), 4);
-        for (let n = walker.nextNode(); n; n = walker.nextNode()) {
-          const i = n.data.indexOf(text);
-          if (i < 0) continue;
-          const range = document.createRange();
-          range.setStart(n, i);
-          range.setEnd(n, i + text.length);
-          const r = range.getBoundingClientRect();
-          return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) };
-        }
-        return null;
-      },
-      label,
-      inMenu,
-    );
+  /** The middle of the word `label` in the editor. */
+  const middleOf = (label) =>
+    d.execute((text) => {
+      const walker = document.createTreeWalker(document.querySelector('.editor-view .view-lines'), 4);
+      for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+        const i = n.data.indexOf(text);
+        if (i < 0) continue;
+        const range = document.createRange();
+        range.setStart(n, i);
+        range.setEnd(n, i + text.length);
+        const r = range.getBoundingClientRect();
+        return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) };
+      }
+      return null;
+    }, label);
   const contextMenu = async (word) => {
-    const p = await middleOf(word, false);
+    const p = await middleOf(word);
     assert.ok(p, `${word} is not on screen`);
-    await pointer(p.x, p.y, 2);
+    await pointer(d, p.x, p.y, 2);
     await d.waitFor('.menu-popup');
-  };
-  const choose = async (label) => {
-    const p = await middleOf(label, true);
-    assert.ok(p, `no '${label}' in ${(await menuLabels()).join(', ')}`);
-    await pointer(p.x, p.y, 0);
   };
   const closeMenu = async () => {
     for (let i = 0; i < 2; i++) await keys(d, Keys.Escape);
@@ -344,10 +303,10 @@ describe('R2 change signature', {
       // Until clangd has parsed the file, every refactoring of a name is listed.
       async () => {
         await contextMenu('toMillis');
-        top = await menuLabels();
-        await choose('Refactor');
+        top = await menuLabels(d);
+        await chooseMenuItem(d, 'Refactor');
         await waitUntil(() => d.execute(() => document.querySelectorAll('.menu-popup').length === 2));
-        const known = !(await menuLabels()).includes('Macro to Function');
+        const known = !(await menuLabels(d)).includes('Macro to Function');
         if (!known) await closeMenu();
         return known;
       },
@@ -362,13 +321,14 @@ describe('R2 change signature', {
       'Rename Symbol…',
       'Refactor',
       'Change All Occurrences',
+      'Toggle Breakpoint',
       'Cut',
       'Copy',
       'Paste',
       'Format Document',
       'Command Palette',
     ]);
-    assert.deepEqual(await menuLabels(), [
+    assert.deepEqual(await menuLabels(d), [
       '!Extract Function…',
       '!Extract Variable…',
       'Change Signature…',
@@ -386,7 +346,7 @@ describe('R2 change signature', {
       'Create Matching Header/Source',
       'Rename or Move File…',
     ]);
-    await choose('Make Static');
+    await chooseMenuItem(d, 'Make Static');
     await d.waitFor('.rf-preview .rf-name', { timeout: 60000 });
     assert.match(await d.execute(() => document.querySelector('.rf-name')?.textContent), /Make 'toMillis' static/);
     await d.run('refactor.cancelPreview');
@@ -396,10 +356,10 @@ describe('R2 change signature', {
     await open('src/main.cpp', 'scale(2');
     await waitUntil(async () => (await editorText(d)).includes('int main'), { message: 'main.cpp is not shown' });
     const p = await middleOf('scale', false);
-    await pointer(p.x, p.y, 0, true);
+    await pointer(d, p.x, p.y, 0, true);
     await contextMenu('scale');
-    await choose('Refactor');
-    await waitUntil(async () => (await menuLabels())[0] === 'Extract Function…', {
+    await chooseMenuItem(d, 'Refactor');
+    await waitUntil(async () => (await menuLabels(d))[0] === 'Extract Function…', {
       message: 'Extract Function is not enabled',
     });
     await closeMenu();
@@ -424,7 +384,7 @@ describe('R2 change signature', {
     await open('src/main.cpp', 'int main');
     await waitUntil(async () => (await editorText(d)).includes('int main'), { message: 'main.cpp is not shown' });
     await contextMenu('scale');
-    await choose('Go to Definition');
+    await chooseMenuItem(d, 'Go to Definition');
     await waitUntil(async () => (await editorText(d)).includes('return value * factor'), {
       message: 'the definition did not open',
     });

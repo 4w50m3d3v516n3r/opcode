@@ -176,6 +176,32 @@ pub fn fs_delete(path: PathBuf) -> Result<(), String> {
     trash::delete(&path).map_err(|e| e.to_string())
 }
 
+/// What Windows' File Explorer opens: a folder itself, or a file's folder
+/// with the file selected. It reads its command line its own way: the quotes
+/// go around the path only, and only backslashes are separators.
+fn reveal_arguments(path: &std::path::Path, dir: bool) -> String {
+    let p = path.to_string_lossy().replace('/', "\\");
+    if dir {
+        format!("\"{p}\"")
+    } else {
+        format!("/select,\"{p}\"")
+    }
+}
+
+/// Show a file or folder in Windows' File Explorer.
+#[tauri::command]
+pub fn fs_reveal(path: PathBuf) -> Result<(), String> {
+    use std::os::windows::process::CommandExt;
+    if !path.exists() {
+        return Err(format!("{} does not exist", path.display()));
+    }
+    std::process::Command::new("explorer.exe")
+        .raw_arg(reveal_arguments(&path, path.is_dir()))
+        .spawn()
+        .map(|_| ())
+        .map_err(|e| e.to_string())
+}
+
 #[tauri::command]
 pub async fn fs_walk(
     ws: State<'_, Workspace>,
@@ -224,5 +250,23 @@ pub fn search_start(
 pub fn search_cancel(ws: State<'_, Workspace>, id: u64) {
     if let Some(c) = ws.searches.lock().unwrap().remove(&id) {
         c.store(true, Ordering::Relaxed);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::path::Path;
+
+    #[test]
+    fn reveal_selects_a_file_and_opens_a_folder() {
+        assert_eq!(
+            reveal_arguments(Path::new("C:/my project/a, b.c"), false),
+            r#"/select,"C:\my project\a, b.c""#
+        );
+        assert_eq!(
+            reveal_arguments(Path::new(r"C:\my project"), true),
+            r#""C:\my project""#
+        );
     }
 }

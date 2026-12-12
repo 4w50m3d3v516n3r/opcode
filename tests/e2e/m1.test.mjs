@@ -4,7 +4,17 @@ import assert from 'node:assert/strict';
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { after, before, describe, it } from 'node:test';
-import { Keys, launch, PERF_SKIP, toastTexts, waitUntil, writeSettings } from './harness.mjs';
+import {
+  chooseMenuItem,
+  Keys,
+  launch,
+  menuLabels,
+  PERF_SKIP,
+  pointer,
+  toastTexts,
+  waitUntil,
+  writeSettings,
+} from './harness.mjs';
 
 const CLANGD = existsSync('C:/msys64/ucrt64/bin/clangd.exe');
 const CLANG_FORMAT = existsSync('C:/msys64/ucrt64/bin/clang-format.exe');
@@ -150,6 +160,8 @@ describe('M1 editor & languages', () => {
     assert.match(menu.background, /^rgb\(/);
     assert.ok(menu.items.includes('CopyCtrl+C'), menu.items.join(', '));
     assert.ok(!menu.items.some((t) => t.startsWith('Refactor')), menu.items.join(', '));
+    assert.ok(menu.items.includes('Toggle BreakpointF9'), menu.items.join(', '));
+    assert.ok(!menu.items.some((t) => /Run to Cursor|Assembly Output/.test(t)), menu.items.join(', '));
     assert.equal(menu.monaco, false);
     await d.typeKeys(Keys.Escape);
     await waitUntil(() => d.execute(() => !document.querySelector('.menu-popup')), {
@@ -290,6 +302,112 @@ describe('M1 editor & languages', () => {
     );
     assert.match(files, /math\.asm/);
     assert.doesNotMatch(files, /ignored\.asm/);
+  });
+
+  it('the Explorer has a context menu: new items in that folder, rename, delete, copy the path', async () => {
+    // Not the user's clipboard.
+    await d.execute(() => {
+      navigator.clipboard.writeText = async (t) => {
+        window.__copied = t;
+      };
+    });
+    await d.run('workbench.showExplorer');
+    const rows = () => d.execute(() => [...document.querySelectorAll('.tree-row')].map((e) => e.title));
+    const selected = () => d.execute(() => document.querySelector('.tree-row.selected')?.title);
+    const rightClick = async (path) => {
+      const p = await d.execute((t) => {
+        const e = [...document.querySelectorAll('.tree-row')].find((r) => r.title === t);
+        const r = e?.getBoundingClientRect();
+        return r && { x: Math.round(r.left + 40), y: Math.round(r.top + r.height / 2) };
+      }, path);
+      assert.ok(p, `${path} is not in ${(await rows()).join(', ')}`);
+      await pointer(d, p.x, p.y, 2);
+      await d.waitFor('.menu-popup');
+    };
+    const answer = async (value) => {
+      await d.waitFor('.palette-input');
+      await d.typeKeys(value + Keys.Enter);
+    };
+    const gone = () =>
+      waitUntil(() => d.execute(() => !document.querySelector('.menu-popup')), { message: 'the menu stays open' });
+
+    // A folder that is closed: the new item opens it and is selected.
+    mkdirSync(join(ws, 'lib'));
+    await waitUntil(async () => (await rows()).includes(join(ws, 'lib')), { message: 'lib is not listed' });
+    await rightClick(join(ws, 'lib'));
+    assert.deepEqual(await menuLabels(d), [
+      'New File…',
+      'New Folder…',
+      'Rename…',
+      'Delete',
+      'Copy Full Path',
+      'Copy Relative Path',
+      'Open in File Explorer',
+      'Open in Terminal',
+    ]);
+    await chooseMenuItem(d, 'New Folder…');
+    await answer('deep');
+    await waitUntil(async () => (await selected()) === join(ws, 'lib', 'deep'), { message: 'deep is not selected' });
+    assert.ok(existsSync(join(ws, 'lib', 'deep')));
+
+    await rightClick(join(ws, 'lib', 'deep'));
+    await chooseMenuItem(d, 'New File…');
+    await answer('util.inc');
+    const file = join(ws, 'lib', 'deep', 'util.inc');
+    await waitUntil(async () => (await selected()) === file, { message: 'util.inc is not selected' });
+    assert.ok(existsSync(file));
+
+    await rightClick(file);
+    assert.equal((await menuLabels(d))[0], 'Open');
+    await chooseMenuItem(d, 'Copy Relative Path');
+    await waitUntil(() => d.execute(() => window.__copied === 'lib\\deep\\util.inc'), { message: 'nothing copied' });
+    await rightClick(file);
+    await chooseMenuItem(d, 'Copy Full Path');
+    await waitUntil(async () => (await d.execute(() => window.__copied)) === file, { message: 'full path not copied' });
+
+    await rightClick(file);
+    await chooseMenuItem(d, 'Rename…');
+    await waitUntil(() => d.execute(() => document.querySelector('.palette-input')?.value === 'util.inc'));
+    await d.execute(() => document.querySelector('.palette-input').select());
+    await d.typeKeys(`tools.inc${Keys.Enter}`);
+    const renamed = join(ws, 'lib', 'deep', 'tools.inc');
+    await waitUntil(() => existsSync(renamed) && !existsSync(file), { message: 'the file was not renamed' });
+
+    // Shift+F10 on the selected row, and Escape.
+    await waitUntil(async () => (await rows()).includes(renamed), { message: 'tools.inc is not listed' });
+    await d.execute(
+      (t) => {
+        document.querySelector('.tree').focus();
+        [...document.querySelectorAll('.tree-row')].find((r) => r.title === t).click();
+      },
+      join(ws, 'lib', 'deep'),
+    );
+    await d.execute(() =>
+      document
+        .querySelector('.tree')
+        .dispatchEvent(new KeyboardEvent('keydown', { key: 'F10', shiftKey: true, bubbles: true, cancelable: true })),
+    );
+    await d.waitFor('.menu-popup');
+    assert.equal((await menuLabels(d))[0], 'New File…');
+    await d.typeKeys(Keys.Escape);
+    await gone();
+
+    // Below the files: the folder itself, which cannot be renamed or deleted here.
+    const below = await d.execute(() => {
+      const r = document.querySelector('.tree').getBoundingClientRect();
+      return { x: Math.round(r.left + 40), y: Math.round(r.bottom - 6) };
+    });
+    await pointer(d, below.x, below.y, 2);
+    await d.waitFor('.menu-popup');
+    assert.deepEqual(await menuLabels(d), [
+      'New File…',
+      'New Folder…',
+      'Copy Full Path',
+      'Open in File Explorer',
+      'Open in Terminal',
+    ]);
+    await d.typeKeys(Keys.Escape);
+    await gone();
   });
 
   it('runs a command in the integrated terminal', async () => {

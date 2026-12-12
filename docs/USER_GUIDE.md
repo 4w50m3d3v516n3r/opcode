@@ -421,6 +421,14 @@ short, with the line translated to the other syntax. Aliases are resolved:
 **Convert GAS File (Intel ↔ AT&T)** rewrites a whole GAS file in the other
 syntax; **Convert Selection (Intel ↔ AT&T)** converts only the selected lines.
 
+### The Explorer
+
+Right-click a file or folder, or press the Menu key or Shift+F10 on the
+selected one: **New File…** and **New Folder…** (in that folder, or next to
+the file), **Rename…** (F2), **Delete** (Del, to the Recycle Bin), **Copy
+Full Path**, **Copy Relative Path**, **Open in File Explorer** and **Open in
+Terminal**. Below the files, the menu is that of the open folder.
+
 ### Finding things
 
 - **Go to File** (Ctrl+P): fuzzy search over the folder's files.
@@ -493,7 +501,8 @@ server is still running from an earlier start, it is not started again.
 
 **View Assembly Output** compiles the current C or C++ file with the same
 flags as the build (`-S -fverbose-asm`) and shows the result next to the
-source. The line above the listing is the exact compiler command.
+source. The line above the listing is the exact compiler command. It is in
+the **Build** menu and in the editor's context menu.
 
 - **Intel / AT&T** switches the syntax.
 - **Hide debug directives** hides `.loc`, `.cfi_*`, debug labels and the
@@ -527,7 +536,9 @@ The **Filter** box narrows any tab.
 
 F5 builds the project and starts it under GDB. Breakpoints (F9) work in C,
 C++, NASM and GAS sources; NASM gets source-level debug information from
-Opcode (NASM itself cannot write DWARF for Windows).
+Opcode (NASM itself cannot write DWARF for Windows). The editor's context
+menu has **Toggle Breakpoint** too and, while the program is stopped, **Run
+to Cursor** and **Set Next Statement** for the line under the mouse.
 
 | Action                 | Shortcut                              |
 | ---------------------- | ------------------------------------- |

@@ -16,6 +16,7 @@ import {
   pickAndOpenFile,
   pickAndOpenFolder,
   relativePath,
+  revealInExplorer,
   workspace,
 } from '../workspace/workspace.ts';
 import { layoutActions } from './layoutStore.ts';
@@ -101,8 +102,9 @@ export const editorCommands: UiCommand[] = [
     id: 'file.newFile',
     title: 'New File…',
     category: 'File',
-    handler: async () => {
-      const dir = targetDir();
+    description: 'Args: { "dir": "<folder>" } (default: the folder of the active file)',
+    handler: async (args) => {
+      const dir = argString(args, 'dir') ?? targetDir();
       if (!dir) return notify({ message: 'Open a folder first', severity: 'info' });
       const name = await showInputBox({
         prompt: `New file in ${relativePath(dir) || basename(dir)}`,
@@ -111,6 +113,7 @@ export const editorCommands: UiCommand[] = [
       if (!name) return;
       const path = joinPath(dir, name.replace(/\//g, '\\'));
       await ipc.fsCreate(path, false);
+      revealInExplorer(path);
       await openFile(path);
     },
   },
@@ -118,14 +121,48 @@ export const editorCommands: UiCommand[] = [
     id: 'file.newFolder',
     title: 'New Folder…',
     category: 'File',
-    handler: async () => {
-      const dir = targetDir();
+    description: 'Args: { "dir": "<folder>" } (default: the folder of the active file)',
+    handler: async (args) => {
+      const dir = argString(args, 'dir') ?? targetDir();
       if (!dir) return notify({ message: 'Open a folder first', severity: 'info' });
       const name = await showInputBox({
         prompt: `New folder in ${relativePath(dir) || basename(dir)}`,
         validate: validateName,
       });
-      if (name) await ipc.fsCreate(joinPath(dir, name.replace(/\//g, '\\')), true);
+      if (!name) return;
+      const path = joinPath(dir, name.replace(/\//g, '\\'));
+      await ipc.fsCreate(path, true);
+      revealInExplorer(path);
+    },
+  },
+  {
+    id: 'file.copyPath',
+    title: 'Copy Full Path',
+    category: 'File',
+    description: 'Args: { "path": "<file or folder>" } (default: active file)',
+    handler: async (args) => {
+      const path = argString(args, 'path') ?? activeDoc()?.path;
+      if (path) await navigator.clipboard.writeText(path);
+    },
+  },
+  {
+    id: 'file.copyRelativePath',
+    title: 'Copy Relative Path',
+    category: 'File',
+    description: 'Relative to the open folder. Args: { "path": "<file or folder>" } (default: active file)',
+    handler: async (args) => {
+      const path = argString(args, 'path') ?? activeDoc()?.path;
+      if (path) await navigator.clipboard.writeText(relativePath(path));
+    },
+  },
+  {
+    id: 'file.reveal',
+    title: 'Open in File Explorer',
+    category: 'File',
+    description: 'Args: { "path": "<file or folder>" } (default: active file)',
+    handler: async (args) => {
+      const path = argString(args, 'path') ?? activeDoc()?.path;
+      if (path) await ipc.fsReveal(path);
     },
   },
   {
@@ -229,10 +266,11 @@ export const editorCommands: UiCommand[] = [
     id: 'terminal.new',
     title: 'New Terminal',
     category: 'Terminal',
-    handler: async () => {
+    description: 'Args: { "cwd": "<folder>" } (default: the open folder)',
+    handler: async (args) => {
       // xterm.js loads on first use, not at startup.
       const { createTerminal } = await import('../terminal/terminals.ts');
-      await createTerminal();
+      await createTerminal({ cwd: argString(args, 'cwd') });
       layoutActions.reveal('terminal');
     },
   },

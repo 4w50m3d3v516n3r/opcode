@@ -124,6 +124,7 @@ export const ipc = {
   fsCreate: (path: string, dir: boolean) => invoke<void>('fs_create', { path, dir }),
   fsRename: (from: string, to: string) => invoke<void>('fs_rename', { from, to }),
   fsDelete: (path: string) => invoke<void>('fs_delete', { path }),
+  fsReveal: (path: string) => invoke<void>('fs_reveal', { path }),
   fsWalk: (limit?: number) => invoke<string[]>('fs_walk', { limit: limit ?? null }),
   searchStart: (query: SearchQuery, max?: number) => invoke<number>('search_start', { query, max: max ?? null }),
   searchCancel: (id: number) => invoke<void>('search_cancel', { id }),

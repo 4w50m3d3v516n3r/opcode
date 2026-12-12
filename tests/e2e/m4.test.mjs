@@ -9,7 +9,7 @@ import assert from 'node:assert/strict';
 import { existsSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { after, before, describe, it } from 'node:test';
-import { Keys, launch, waitUntil } from './harness.mjs';
+import { chooseMenuItem, Keys, launch, menuLabels, pointer, waitUntil } from './harness.mjs';
 
 const HAVE = ['gcc', 'nasm', 'cmake', 'gdb'].every((t) => existsSync(`C:\\msys64\\ucrt64\\bin\\${t}.exe`));
 
@@ -99,6 +99,31 @@ describe('M4 debugging', { skip: !HAVE && 'no MSYS2 UCRT64 toolchain with GDB' }
       assert.equal(state[a], true, `${a} enabled`);
     assert.equal(state.pause, false, 'pause disabled while stopped');
     assert.equal(state['program-args'], true, 'program arguments field');
+  });
+
+  it('the editor context menu sets and clears a breakpoint; Run to Cursor is there while stopped', async () => {
+    const breakpoints = () =>
+      d.execute(() => document.querySelectorAll('.editor-view .dbg-glyph[class*="dbg-bp"]').length);
+    const onLine = async () => {
+      // Two lines below the one it is stopped at.
+      const p = await d.execute(() => {
+        const r = document.querySelector('.editor-view .dbg-current-line').getBoundingClientRect();
+        const t = document.querySelector('.editor-view .view-lines').getBoundingClientRect();
+        return { x: Math.round(t.left + 60), y: Math.round(r.top + r.height * 2.5) };
+      });
+      await pointer(d, p.x, p.y, 2);
+      await d.waitFor('.menu-popup');
+    };
+    await onLine();
+    const labels = await menuLabels(d);
+    for (const l of ['Toggle Breakpoint', 'Run to Cursor', 'Set Next Statement', 'View Assembly Output'])
+      assert.ok(labels.includes(l), `${l} in ${labels.join(', ')}`);
+    const before = await breakpoints();
+    await chooseMenuItem(d, 'Toggle Breakpoint');
+    await waitUntil(async () => (await breakpoints()) === before + 1, { message: 'no breakpoint was set' });
+    await onLine();
+    await chooseMenuItem(d, 'Toggle Breakpoint');
+    await waitUntil(async () => (await breakpoints()) === before, { message: 'the breakpoint is still there' });
   });
 
   it('debugs in its own window layout: the debug windows next to the Output, which stays visible', async () => {

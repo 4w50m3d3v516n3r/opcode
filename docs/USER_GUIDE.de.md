@@ -457,6 +457,15 @@ Syntax. Aliasse werden aufgelöst: `jne` zeigt `jnz`.
 **Convert GAS File (Intel ↔ AT&T)** schreibt eine ganze GAS-Datei in die
 andere Syntax um, **Convert Selection (Intel ↔ AT&T)** nur die markierten Zeilen.
 
+### Der Explorer
+
+Rechtsklick auf eine Datei oder einen Ordner, oder die Menütaste bzw.
+Umschalt+F10 auf dem ausgewählten Eintrag: **New File…** und **New
+Folder…** (in diesem Ordner oder neben der Datei), **Rename…** (F2),
+**Delete** (Entf, in den Papierkorb), **Copy Full Path**, **Copy Relative
+Path**, **Open in File Explorer** und **Open in Terminal**. Unterhalb der
+Dateien gilt das Menü für den geöffneten Ordner.
+
 ### Suchen und Finden
 
 - **Go to File** (Strg+P): unscharfe Suche über die Dateien des Ordners.
@@ -534,7 +543,8 @@ gestartet.
 **View Assembly Output** übersetzt die aktuelle C- oder C++-Datei mit
 denselben Optionen wie der Build (`-S -fverbose-asm`) und zeigt das Ergebnis
 neben dem Quelltext. Die Zeile über dem Listing ist der genaue
-Compileraufruf.
+Compileraufruf. Der Befehl steht im Menü **Build** und im Kontextmenü des
+Editors.
 
 - **Intel / AT&T** wechselt die Syntax.
 - **Hide debug directives** blendet `.loc`, `.cfi_*`, Debug-Labels und die
@@ -569,7 +579,9 @@ Das Feld **Filter** schränkt jeden Reiter ein.
 F5 baut das Projekt und startet es unter GDB. Haltepunkte (F9) funktionieren
 in C-, C++-, NASM- und GAS-Quellen; NASM erhält die Debug-Informationen auf
 Quelltextebene von Opcode (NASM selbst kann für Windows kein DWARF
-schreiben).
+schreiben). Auch das Kontextmenü des Editors enthält **Toggle Breakpoint**
+und, solange das Programm angehalten ist, **Run to Cursor** und **Set Next
+Statement** für die Zeile unter der Maus.
 
 | Aktion                                       | Tastenkürzel                            |
 | -------------------------------------------- | --------------------------------------- |

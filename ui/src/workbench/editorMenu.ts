@@ -1,10 +1,14 @@
 /** The editor's context menu: what a right-click (or Shift+F10) offers here. */
+import { isStopped } from '../debug/session.ts';
 import { activeDoc } from '../editor/editorHost.ts';
 import { serversFor } from '../lsp/manager.ts';
 import { type CursorContext, refactoringsFor } from '../refactor/available.ts';
 import { type CommandItem, type MenuItem, mnemonicOf, plainLabel } from './menus.ts';
 
 const SEP = { kind: 'separator' } as const;
+
+/** Languages with code to stop in. */
+const CODE = new Set(['c', 'cpp', 'nasm', 'gas']);
 
 /** Shortcuts that belong to the editor, not to the keymap. */
 const EDITOR_KEYS: Record<string, string> = { 'refactor.safeDelete': 'alt+delete' };
@@ -44,6 +48,7 @@ function served(capability: string, item: CommandItem): CommandItem[] {
 
 export function editorMenuItems(context: CursorContext, canRename: boolean): MenuItem[] {
   const refactorings = refactorItems(context);
+  const language = activeDoc()?.model.getLanguageId() ?? '';
   const groups: MenuItem[][] = [
     [
       ...served('definitionProvider', action('Go to &Definition', 'editor.action.revealDefinition', 'f12')),
@@ -62,6 +67,19 @@ export function editorMenuItems(context: CursorContext, canRename: boolean): Men
         ? ([{ kind: 'submenu', label: '&Refactor', items: () => refactorings }] satisfies MenuItem[])
         : []),
       action('Change All &Occurrences', 'editor.action.changeAll', 'ctrl+f2'),
+    ],
+    [
+      ...(CODE.has(language) ? [{ label: 'Toggle &Breakpoint', command: 'debug.toggleBreakpoint' }] : []),
+      ...(CODE.has(language) && isStopped()
+        ? [
+            { label: 'R&un to Cursor', command: 'debug.runToCursor' },
+            { label: '&Set Next Statement', command: 'debug.setNextStatement' },
+          ]
+        : []),
+      // A header has no assembly of its own.
+      ...(/\.(c|cc|cpp|cxx|c\+\+)$/i.test(context.path)
+        ? [{ label: '&View Assembly Output', command: 'build.viewAssembly' }]
+        : []),
     ],
     [
       action('Cu&t', 'editor.action.clipboardCutAction', 'ctrl+x'),

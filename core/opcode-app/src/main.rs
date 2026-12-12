@@ -301,6 +301,7 @@ fn main() {
             workspace::fs_create,
             workspace::fs_rename,
             workspace::fs_delete,
+            workspace::fs_reveal,
             workspace::fs_walk,
             workspace::search_start,
             workspace::search_cancel,
