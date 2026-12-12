@@ -21,6 +21,11 @@ export function onFsChanged(l: FsListener): () => void {
   return () => fsListeners.delete(l);
 }
 
+/** A file or folder the Explorer is to show and select. */
+const [revealed, setRevealed] = createSignal<string | null>(null, { equals: false });
+
+export { revealed, setRevealed as revealInExplorer };
+
 export const EDITOR_PREFIX = 'editor:';
 
 export function basename(path: string): string {

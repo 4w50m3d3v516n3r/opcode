@@ -1,0 +1,11 @@
+{
+  "refactoring": "engine.extractFunction",
+  "file": "main.cpp",
+  "newName": "extracted",
+  "select": "total += static_cast<int>(Number(first));",
+  "expectError": "which is declared inside the function",
+  "apply": false,
+  "standards": ["c++17"],
+  "clangd": 22,
+  "note": "Negative: a type alias and a structured binding of the function."
+}

@@ -115,6 +115,7 @@ const DISPLAY: Record<string, string> = {
   enter: 'Enter',
   space: 'Space',
   break: 'Break',
+  delete: 'Del',
   up: '↑',
   down: '↓',
   left: '←',

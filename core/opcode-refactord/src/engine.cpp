@@ -63,6 +63,21 @@ struct DriverInfo {
   std::vector<std::string> includes;
 };
 
+/// GCC's own headers (`lib/gcc/<target>/<version>/include`): its intrinsics
+/// use GCC's builtins, which Clang does not have. Clang brings its own. With
+/// GCC's, every file that includes <windows.h> or <immintrin.h> stopped
+/// parsing after 20 errors.
+bool isGccBuiltinDir(llvm::StringRef dir) {
+  llvm::StringRef name = llvm::sys::path::filename(dir);
+  if (name != "include" && name != "include-fixed")
+    return false;
+  for (llvm::StringRef up = llvm::sys::path::parent_path(dir); !up.empty(); up = llvm::sys::path::parent_path(up))
+    if (llvm::sys::path::filename(up) == "gcc" &&
+        llvm::sys::path::filename(llvm::sys::path::parent_path(up)).starts_with("lib"))
+      return true;
+  return false;
+}
+
 const DriverInfo &queryDriver(const std::string &driver, bool cxx) {
   static std::mutex lock;
   static std::map<std::string, DriverInfo> cache;
@@ -97,7 +112,8 @@ const DriverInfo &queryDriver(const std::string &driver, bool cxx) {
       else if (inList) {
         llvm::SmallString<256> dir(line.trim());
         llvm::sys::path::remove_dots(dir, /*remove_dot_dot=*/true);
-        info.includes.push_back(dir.str().str());
+        if (!isGccBuiltinDir(dir))
+          info.includes.push_back(dir.str().str());
       }
     }
   }
@@ -139,6 +155,14 @@ std::string g_resourceDir;
 
 } // namespace
 
+void DiagnosticCollector::BeginSourceFile(const clang::LangOptions &lo, const clang::Preprocessor *pp) {
+  clang::DiagnosticConsumer::BeginSourceFile(lo, pp);
+  // After a fatal error (a header that is not found) Clang reports nothing
+  // more: an error that a refactoring adds would go unnoticed.
+  if (pp)
+    pp->getDiagnostics().setFatalsAsError(true);
+}
+
 void DiagnosticCollector::HandleDiagnostic(clang::DiagnosticsEngine::Level level, const clang::Diagnostic &info) {
     clang::DiagnosticConsumer::HandleDiagnostic(level, info);
     if (level < clang::DiagnosticsEngine::Warning)
@@ -167,6 +191,9 @@ void configureTool(clang::tooling::ClangTool &tool) {
   tool.appendArgumentsAdjuster(clang::tooling::getClangSyntaxOnlyAdjuster());
   tool.appendArgumentsAdjuster(clang::tooling::getClangStripOutputAdjuster());
   tool.appendArgumentsAdjuster(clang::tooling::getClangStripDependencyFileAdjuster());
+  // Clang stops at 20 errors; the rest of the file would be missing.
+  tool.appendArgumentsAdjuster(clang::tooling::getInsertArgumentAdjuster(
+      "-ferror-limit=0", clang::tooling::ArgumentInsertPosition::BEGIN));
   tool.setPrintErrorMessage(false);
 }
 

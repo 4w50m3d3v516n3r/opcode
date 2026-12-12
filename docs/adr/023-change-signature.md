@@ -18,7 +18,10 @@ operation plus a new struct.
 
 Two engine methods, checked like the others (ADR-021): the planned text of
 every candidate translation unit is parsed again in every configuration;
-errors the change adds are a `compile` blocker.
+errors the change adds are a `compile` blocker. Overload resolution is
+compared too: a call of the function that would reach another overload, or a
+call of another overload that would reach this function, is a `clash`
+blocker, because such code may compile and do something else.
 
 1. **`signature/describe`** (the function at the cursor: a declaration, a
    definition or a call): its parameters as written (type, name, default

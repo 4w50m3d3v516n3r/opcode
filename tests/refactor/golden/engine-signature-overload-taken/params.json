@@ -1,0 +1,27 @@
+{
+  "refactoring": "engine.changeSignature",
+  "file": "main.cpp",
+  "cursor": "write(const char *s)",
+  "signature": {
+    "parameters": [
+      {
+        "from": 0,
+        "name": "s",
+        "type": "const char *"
+      },
+      {
+        "name": "indent",
+        "type": "int",
+        "default": "0",
+        "value": {
+          "kind": "default"
+        }
+      }
+    ]
+  },
+  "expectBlockers": ["clash"],
+  "apply": false,
+  "note": "Negative: with a second parameter, write(\"first\", 1) would call this overload instead of write(const char *, size_t). It compiles, but does something else (found by the corpus in tinyxml2).",
+  "standards": ["c++17"],
+  "clangd": 22
+}

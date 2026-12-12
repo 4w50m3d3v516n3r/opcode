@@ -46,8 +46,11 @@ shift order) are an `order` warning. Other arguments of the same call are
 not, because their order was never guaranteed.
 
 **Extract function** (`extract/function`). The selection is whole
-statements of one block; the new function is `static` and goes before the
-enclosing one. Parameters:
+statements of one block; the new function is `static` and goes directly
+before the enclosing one (or its class), inside the same namespace. A name
+declared inside the function that is no variable (an enumerator, a type, a
+structured binding, a `using`) cannot follow: the selection is refused,
+unless the declaration is selected too. Parameters:
 
 - an outside local that is only read is passed by value, or by
   `const T &` for a class;

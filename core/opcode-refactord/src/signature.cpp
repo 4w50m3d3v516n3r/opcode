@@ -2503,6 +2503,12 @@ llvm::Expected<json::Value> planSignature(Engine &engine, const json::Object &pa
   std::map<std::pair<std::string, unsigned>, const CallSite *> callAt;
   for (const CallSite *c : f.calls)
     callAt[{c->file, shift(c->file, c->at)}] = c;
+  // Calls of other functions of that name: they must not become ours.
+  std::map<std::pair<std::string, unsigned>, const CallSite *> otherAt;
+  for (const Unit &u : f.units)
+    for (const CallSite &c : u.calls)
+      if (std::pair at{c.file, shift(c.file, c.at)}; !c.inMacro && !callAt.count(at))
+        otherAt[at] = &c;
   struct Recheck {
     std::vector<Error> errors;
     Rebound rebound;
@@ -2539,6 +2545,12 @@ llvm::Expected<json::Value> planSignature(Engine &engine, const json::Object &pa
         notes.push_back(note("newError", "warning", "After the change: " + at, ef));
     }
     for (const auto &[place, ours] : rechecks[k].rebound.calls) {
+      if (auto o = otherAt.find(place); ours && o != otherAt.end()) {
+        std::string msg = "After the change, the call at " + where(o->second->path, o->second->line) +
+                          ", which calls another overload, would call this '" + f.name + "'.";
+        if (clashes.insert(msg).second)
+          notes.push_back(note("clash", "blocker", msg, o->second->path));
+      }
       auto c = callAt.find(place);
       if (c == callAt.end() || ours)
         continue;

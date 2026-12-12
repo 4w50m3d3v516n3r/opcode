@@ -61,6 +61,7 @@ void configureTool(clang::tooling::ClangTool &tool);
 class DiagnosticCollector : public clang::DiagnosticConsumer {
 public:
   llvm::json::Array diagnostics;
+  void BeginSourceFile(const clang::LangOptions &lo, const clang::Preprocessor *pp) override;
   void HandleDiagnostic(clang::DiagnosticsEngine::Level level, const clang::Diagnostic &info) override;
 };
 

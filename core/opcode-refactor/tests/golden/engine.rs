@@ -44,7 +44,16 @@ pub fn exe() -> Option<PathBuf> {
 static ENGINE: OnceLock<Engine> = OnceLock::new();
 
 fn engine(exe: &Path) -> &'static Engine {
-    ENGINE.get_or_init(|| Engine::new(EngineConfig::new(exe.to_path_buf())))
+    ENGINE.get_or_init(|| {
+        let mut cfg = EngineConfig::new(exe.to_path_buf());
+        // With the toolchain on PATH, as the app starts it: GCC answers the
+        // engine's questions only then.
+        let path = std::env::var("PATH").unwrap_or_default();
+        if let Some(bin) = super::tools() {
+            cfg.spec.env = vec![("PATH".into(), format!("{};{path}", bin.display()))];
+        }
+        Engine::new(cfg)
+    })
 }
 
 /// Stop the engine, or the runtime waits for its pipes forever.

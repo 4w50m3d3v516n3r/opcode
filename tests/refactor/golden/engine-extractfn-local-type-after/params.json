@@ -1,0 +1,11 @@
+{
+  "refactoring": "engine.extractFunction",
+  "file": "main.cpp",
+  "newName": "extracted",
+  "select": "enum Step { One = 1 };\n  total += One;",
+  "expectError": "declared in the selection, is used after it",
+  "apply": false,
+  "standards": ["c++17"],
+  "clangd": 22,
+  "note": "Negative: the enum moves away from a use after the selection."
+}

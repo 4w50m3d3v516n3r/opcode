@@ -198,3 +198,46 @@ export async function toastTexts(driver) {
 }
 
 export { Keys, waitUntil };
+
+/** Labels of the innermost open menu; `!` marks the disabled ones. */
+export const menuLabels = (driver) =>
+  driver.execute(() => {
+    const popups = [...document.querySelectorAll('.menu-popup')];
+    return [...(popups.at(-1)?.querySelectorAll('.menu-item') ?? [])].map(
+      (e) => (e.classList.contains('disabled') ? '!' : '') + e.querySelector('.menu-label').textContent,
+    );
+  });
+
+/** A real click at a point of the window (button 2: the right one). */
+export async function pointer(driver, x, y, button, double = false) {
+  const click = [
+    { type: 'pointerDown', button },
+    { type: 'pointerUp', button },
+  ];
+  await driver.cmd('POST', '/actions', {
+    actions: [
+      {
+        type: 'pointer',
+        id: 'mouse',
+        parameters: { pointerType: 'mouse' },
+        actions: [{ type: 'pointerMove', origin: 'viewport', x, y }, ...click, ...(double ? click : [])],
+      },
+    ],
+  });
+  await driver.cmd('DELETE', '/actions');
+}
+
+/** Click the item `label` of the open menu. */
+export async function chooseMenuItem(driver, label) {
+  const p = await driver.executeAsync(async (text) => {
+    // A menu moves into the window before its first frame, not at once.
+    for (let i = 0; i < 2; i++) await new Promise((r) => requestAnimationFrame(r));
+    const item = [...document.querySelectorAll('.menu-popup .menu-item')].find(
+      (e) => e.querySelector('.menu-label').textContent === text,
+    );
+    const r = item?.getBoundingClientRect();
+    return r && { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) };
+  }, label);
+  if (!p) throw new Error(`no '${label}' in ${(await menuLabels(driver)).join(', ')}`);
+  await pointer(driver, p.x, p.y, 0);
+}

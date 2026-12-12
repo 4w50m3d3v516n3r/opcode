@@ -40,6 +40,7 @@ describe('eventToKey', () => {
 describe('formatKey', () => {
   it('formats for display', () => {
     expect(formatKey('ctrl+shift+p')).toBe('Ctrl+Shift+P');
+    expect(formatKey('delete')).toBe('Del');
     expect(formatKey('ctrl+k ctrl+t')).toBe('Ctrl+K Ctrl+T');
   });
 });

@@ -1,0 +1,10 @@
+{
+  "refactoring": "engine.extractFunction",
+  "file": "main.cpp",
+  "newName": "count",
+  "select": "int n = unit();\n  n += 1;",
+  "standards": ["c++17"],
+  "clangd": 22,
+  "note": "In a namespace, from a member defined outside its class: the function goes directly before it, where the names of the namespace are visible. No round trip: Inline takes a single return statement or a void body.",
+  "roundTrip": false
+}

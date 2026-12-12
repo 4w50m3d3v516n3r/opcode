@@ -93,6 +93,8 @@ function markExited(s: Session, code: number | null): void {
 export interface TerminalOptions {
   /** A login shell in the validated MSYS2 environment instead of the user's shell. */
   msys2?: boolean;
+  /** The shell's folder (default: the open folder). */
+  cwd?: string;
   /** Start this program instead of a shell (Run), with the toolchain environment. */
   program?: { path: string; args: string[]; cwd: string; env: Record<string, string>; title: string };
 }
@@ -120,7 +122,7 @@ export async function createTerminal(opts: TerminalOptions = {}): Promise<Sessio
     id = await ipc.terminalSpawn(
       p
         ? { ...size, shell: p.path, args: p.args, cwd: p.cwd, env: p.env, toolchainEnv: true }
-        : { ...size, shell, msys2: !!opts.msys2 },
+        : { ...size, shell, cwd: opts.cwd, msys2: !!opts.msys2 },
     );
   } catch (e) {
     term.dispose();
