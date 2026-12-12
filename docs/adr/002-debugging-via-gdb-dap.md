@@ -83,8 +83,12 @@ GDB 17/18 DAP facts found on Windows (each covered by a test):
   context before the PC comes from disassembling from the function's start.
 - C++ exception filters (`throw`, `catch`) are supported; the stop is
   reported with reason `breakpoint`.
-- The program's console output arrives as `output` events (fully buffered,
-  since stdout is a pipe); `debug.externalConsole` gives it its own console.
+- The program's console output arrives as `output` events, but GDB reads it by
+  whole lines, as text in the ANSI code page: output without a newline never
+  arrives, and a byte outside the code page ends the output for good. Opcode's
+  GDB helper therefore gives the program its own pipe and sends the events
+  itself (`_take_output` in `opcode_gdb.py`), and makes the C runtime's stdout
+  and stderr unbuffered. `debug.externalConsole` gives it its own console.
 - `__ImageBase` is not resolvable; the image base is found from `info
   files` (the `MZ` page at or below `.text`).
 - No data-breakpoint requests: filled with `watch`/`rwatch`/`awatch`.

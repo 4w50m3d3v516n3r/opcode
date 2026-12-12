@@ -621,7 +621,10 @@ there.
 - **Modules**: loaded DLLs with their debug-symbol status.
 
 The **Debug Console** shows the program's output and takes GDB commands at
-the `(gdb)` prompt, for example `print values[0]` or `x/8gx $rsp`.
+the `(gdb)` prompt, for example `print values[0]` or `x/8gx $rsp`. Output
+appears as the program writes it, also without a newline; `\b` and `\r` work
+as in a console window. Text is read as UTF-8, otherwise in the Windows code
+page.
 
 ### Stepping into assembly and registers
 
@@ -682,9 +685,8 @@ ucrtbase!…_). This is the quickest way to check a hand-written prologue.
   as administrator for services running as LocalSystem).
 - **Just My Code** (on by default) steps over the C runtime and system
   headers.
-- A console program's output reaches the Debug Console when its C runtime
-  flushes. Programs that read keyboard input should use
-  `debug.externalConsole`, which runs them in their own console window.
+- Programs that read keyboard input should use `debug.externalConsole`, which
+  runs them in their own console window.
 - Windows exceptions (access violation, illegal instruction, divide by zero)
   stop the program where they happen. Full SEH filtering is not available
   through GDB.

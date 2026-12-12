@@ -38,6 +38,25 @@ async function step(d, command) {
   await new Promise((r) => setTimeout(r, 400));
 }
 
+/** Set up MSYS2, create a project from a template and open it; its folder. */
+async function openNewProject(app, template, name) {
+  const d = app.driver;
+  const reports = await ipc(d, 'toolchains_detect', { hints: { searchDefaults: true } });
+  const env = reports.find(
+    (r) => r.environment.root?.toLowerCase() === 'c:\\msys64' && r.environment.subsystem === 'ucrt64',
+  );
+  const v = await ipc(d, 'toolchains_validate', { args: { environmentId: env.environment.id, skipped: [] } });
+  assert.equal(v.config.status, 'ready');
+  const created = await ipc(d, 'templates_create', {
+    args: { id: template, parent: join(app.home, 'projects'), name, values: {} },
+  });
+  await ipc(d, 'workspace_open', { path: created.root });
+  await waitUntil(async () => (await ipc(d, 'build_info', {})).project?.kind === 'cmake', {
+    message: 'project not opened',
+  });
+  return created.root;
+}
+
 describe('M4 debugging', { skip: !HAVE && 'no MSYS2 UCRT64 toolchain with GDB' }, () => {
   let app;
   let d;
@@ -47,20 +66,7 @@ describe('M4 debugging', { skip: !HAVE && 'no MSYS2 UCRT64 toolchain with GDB' }
   before(async () => {
     app = await launch((home) => mkdirSync(join(home, 'projects')));
     d = app.driver;
-    const reports = await ipc(d, 'toolchains_detect', { hints: { searchDefaults: true } });
-    const env = reports.find(
-      (r) => r.environment.root?.toLowerCase() === 'c:\\msys64' && r.environment.subsystem === 'ucrt64',
-    );
-    const v = await ipc(d, 'toolchains_validate', { args: { environmentId: env.environment.id, skipped: [] } });
-    assert.equal(v.config.status, 'ready');
-    const created = await ipc(d, 'templates_create', {
-      args: { id: 'mixed-cpp-asm', parent: join(app.home, 'projects'), name: 'mixed', values: {} },
-    });
-    root = created.root;
-    await ipc(d, 'workspace_open', { path: root });
-    await waitUntil(async () => (await ipc(d, 'build_info', {})).project?.kind === 'cmake', {
-      message: 'project not opened',
-    });
+    root = await openNewProject(app, 'mixed-cpp-asm', 'mixed');
     await d.run('file.open', { path: src('main.cpp'), line: 18 });
   });
   after(async () => {
@@ -439,5 +445,89 @@ describe('M4 debugging', { skip: !HAVE && 'no MSYS2 UCRT64 toolchain with GDB' }
     await ipc(d, 'settings_set', { key: 'build.architecture', value: 'x86' });
     await assert.rejects(ipc(d, 'debug_start', { args: {} }), /No validated x86 toolchain/);
     await ipc(d, 'settings_set', { key: 'build.architecture', value: 'x64' });
+  });
+});
+
+// The program's output as a console shows it: at once, also without a newline
+// (GDB passes on whole lines only), with \b and \r, and in UTF-8.
+const OUTPUT_C = `#include <stdio.h>
+#include <windows.h>
+
+int main(void)
+{
+  printf("Hello from app!\\n");
+  for (int y = 1; y <= 5; y++) {
+    printf("%i", y);
+    Sleep(20);
+  }
+  Sleep(20);
+  for (int x = 3; x >= 1; x--) {
+    printf("\\b \\b");
+    fflush(stdout);
+    Sleep(20);
+  }
+  Sleep(20);
+  printf("\\nGr\xfc\xdfe \xc1\\n");
+  for (int i = 8; i <= 10; i++)
+    printf("\\rprogress %d%%", i);
+  fprintf(stderr, "\\nno newline at the end");
+  return 0;
+}
+`;
+
+describe('M4 program output while debugging', { skip: !HAVE && 'no MSYS2 UCRT64 toolchain with GDB' }, () => {
+  let app;
+  let d;
+  let main;
+  /** The console's lines after the "Starting…" line. */
+  const output = async () => (await text(d, '.dbg-console-body')).split('\n').slice(1);
+
+  before(async () => {
+    app = await launch((home) => mkdirSync(join(home, 'projects')));
+    d = app.driver;
+    main = join(await openNewProject(app, 'console-c', 'app'), 'src', 'main.c');
+    writeFileSync(main, OUTPUT_C);
+    await d.run('file.open', { path: main, line: 9 });
+  });
+  after(async () => {
+    await d?.run('debug.stop').catch(() => {});
+    await app?.close();
+  });
+
+  it('shows text without a newline at each stop in a loop', async () => {
+    await d.run('debug.toggleBreakpoint', { path: main, line: 9 }); // after the printf
+    await d.fire('debug.start');
+    await waitStatus(d, 'stopped');
+    for (const digits of ['1', '12', '123']) {
+      await waitUntil(async () => (await output()).join('|') === `Hello from app!|${digits}`, {
+        timeout: 5000,
+        message: `not "${digits}" in the Debug Console`,
+      });
+      if (digits !== '123') await step(d, 'debug.continue');
+    }
+  });
+
+  it('erases with \\b, overwrites with \\r, and reads UTF-8', async () => {
+    await d.run('debug.toggleBreakpoint', { path: main, line: 9 });
+    await d.run('debug.toggleBreakpoint', { path: main, line: 17 }); // after erasing
+    await step(d, 'debug.continue');
+    await waitUntil(async () => (await output())[1]?.trimEnd() === '12', {
+      timeout: 5000,
+      message: 'three of the five digits are not erased',
+    });
+  });
+
+  it('shows the last output, without a newline, before the exit code', async () => {
+    await d.fire('debug.continue');
+    await waitStatus(d, 'terminated', 30_000);
+    const out = (await output()).map((l) => l.trimEnd()).filter((l) => l && !l.startsWith('[Thread'));
+    assert.deepEqual(out, [
+      'Hello from app!',
+      '12',
+      'Gr\xfc\xdfe \xc1',
+      'progress 10%',
+      'no newline at the end',
+      'Program exited with code 0.',
+    ]);
   });
 });

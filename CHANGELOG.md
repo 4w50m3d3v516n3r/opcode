@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.3.3
+
+**Fixed**
+
+- **The Debug Console shows a program's output as it is written.** Output
+  without a newline (`printf("%i", y)`, a prompt, a progress display) did not
+  appear at all, not even at the end of the program, because GDB passes on
+  whole lines only. `\b` and `\r` now work as in a console window.
+- Debugged programs that print UTF-8 text: umlauts came out garbled, and some
+  characters (`Á`) stopped all further output.
+- The Debug Console stays where it is when you scroll up to read while the
+  program writes, and programs that write a lot no longer flood it.
+
 ## 0.3.2
 
 **Added**

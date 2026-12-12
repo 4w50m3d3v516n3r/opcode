@@ -670,7 +670,9 @@ seinen Reiter an eine andere Stelle, dann bleibt es dort.
 
 Die **Debug Console** zeigt die Ausgabe des Programms und nimmt an der
 Eingabeaufforderung `(gdb)` GDB-Befehle an, etwa `print values[0]` oder
-`x/8gx $rsp`.
+`x/8gx $rsp`. Die Ausgabe erscheint, sobald das Programm sie schreibt, auch
+ohne Zeilenumbruch; `\b` und `\r` wirken wie in einem Konsolenfenster. Text
+wird als UTF-8 gelesen, sonst in der Windows-Codepage.
 
 ### In Assembler-Code springen, Register
 
@@ -733,10 +735,8 @@ schnellsten einen handgeschriebenen Prolog.
   die als LocalSystem laufen, muss Opcode als Administrator laufen).
 - **Just My Code** (standardmäßig an) überspringt beim Schrittbetrieb die
   C-Laufzeit und die System-Header.
-- Die Ausgabe eines Konsolenprogramms erreicht die Debug Console, sobald
-  seine C-Laufzeit den Puffer leert. Programme, die Tastatureingaben lesen,
-  sollten `debug.externalConsole` verwenden; sie laufen dann in einem eigenen
-  Konsolenfenster.
+- Programme, die Tastatureingaben lesen, sollten `debug.externalConsole`
+  verwenden; sie laufen dann in einem eigenen Konsolenfenster.
 - Windows-Ausnahmen (Zugriffsverletzung, ungültiger Befehl, Division durch
   null) halten das Programm an der Stelle an, an der sie auftreten. Volle
   SEH-Filterung ist über GDB nicht verfügbar.

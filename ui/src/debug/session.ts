@@ -21,14 +21,10 @@ import {
   exceptionFilters,
   onBreakpointsChanged,
 } from './breakpoints.ts';
+import { type ConsoleLine, ConsoleText } from './consoleText.ts';
 import { programArgsOverride, quoteArg } from './programArgs.ts';
 
 export type Status = 'idle' | 'starting' | 'running' | 'stopped' | 'terminated';
-
-export interface ConsoleLine {
-  text: string;
-  category: 'stdout' | 'stderr' | 'console' | 'input' | 'error' | 'info';
-}
 
 interface State {
   status: Status;
@@ -76,15 +72,38 @@ export function currentFrame(): StackFrame | undefined {
 export const isStopped = () => state.status === 'stopped';
 export const isActive = () => state.status === 'starting' || state.status === 'running' || state.status === 'stopped';
 
-const MAX_CONSOLE = 5000;
+const consoleText = new ConsoleText();
+/** Program output not shown yet: shown once per frame, however much it writes. */
+let pendingOutput = '';
+let outputTimer: ReturnType<typeof setTimeout> | undefined;
+
+function editConsole(edit: (lines: ConsoleLine[]) => void): void {
+  setState('console', produce(edit));
+}
+
+function flushOutput(): void {
+  clearTimeout(outputTimer);
+  outputTimer = undefined;
+  const text = pendingOutput;
+  pendingOutput = '';
+  if (text) editConsole((c) => consoleText.program(c, text));
+}
+
+function appendOutput(text: string): void {
+  pendingOutput += text;
+  // Not requestAnimationFrame: it does not run while the window is hidden.
+  outputTimer ??= setTimeout(flushOutput, 16);
+}
+
+function clearConsole(): void {
+  flushOutput();
+  consoleText.reset();
+  setState('console', []);
+}
+
 export function appendConsole(text: string, category: ConsoleLine['category']): void {
-  setState(
-    'console',
-    produce((c) => {
-      c.push({ text, category });
-      if (c.length > MAX_CONSOLE) c.splice(0, c.length - MAX_CONSOLE);
-    }),
-  );
+  flushOutput();
+  editConsole((c) => consoleText.message(c, text, category));
 }
 
 async function refreshStop(threadId: number): Promise<void> {
@@ -166,11 +185,21 @@ function onEvent(e: DebugEvent): void {
     case 'output': {
       const cat = String(b.category ?? 'console');
       // Breakpoints are set before GDB loads the program; it reports them
-      // pending and binds them at load. Not worth alarming anyone.
+      // pending and binds them at load. Not worth alarming anyone. Nor is
+      // one set in the editor: it shows there.
       const text = String(b.output ?? '');
-      if (/^No source file named .*\.\s*$|^Breakpoint \d+ \(.*\) pending\.\s*$|^No symbol table is loaded\./.test(text))
+      // Marked by opcode_gdb.py: GDB's own messages are "stdout" as well.
+      if ((b.data as { program?: boolean } | undefined)?.program) {
+        appendOutput(text);
         break;
-      appendConsole(String(b.output ?? ''), cat === 'stdout' ? 'stdout' : cat === 'stderr' ? 'stderr' : 'console');
+      }
+      if (
+        /^No source file named .*\.\s*$|^Breakpoint \d+ (\(.*\) pending\.|at 0x[0-9a-f]+: .*)\s*$|^No symbol table is loaded\./.test(
+          text,
+        )
+      )
+        break;
+      appendConsole(text, cat === 'stdout' ? 'stdout' : cat === 'stderr' ? 'stderr' : 'console');
       break;
     }
     case 'module': {
@@ -340,9 +369,9 @@ export async function startDebugging(
     if (!s?.ok) return;
   }
   batch(() => {
+    clearConsole();
     setState({
       status: 'starting',
-      console: [],
       modules: [],
       frames: [],
       threads: [],

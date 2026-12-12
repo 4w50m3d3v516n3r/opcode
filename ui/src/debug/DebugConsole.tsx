@@ -8,11 +8,18 @@ export function DebugConsole(): JSX.Element {
   const [value, setValue] = createSignal('');
   const history: string[] = [];
   let pos = 0;
+  // Follow the output, unless the user scrolled up from where it was left.
+  let left = 0;
   createEffect(
     on(
-      () => debug.console.length,
+      () => [debug.console.length, debug.console[debug.console.length - 1]?.text],
       () => {
-        requestAnimationFrame(() => body?.scrollTo({ top: body.scrollHeight }));
+        if (debug.console.length <= 1) left = 0; // a new session
+        requestAnimationFrame(() => {
+          if (!body || body.scrollTop < left - 4) return;
+          body.scrollTo({ top: body.scrollHeight });
+          left = body.scrollTop;
+        });
       },
     ),
   );
@@ -30,6 +37,7 @@ export function DebugConsole(): JSX.Element {
           history.push(t);
           pos = history.length;
           setValue('');
+          left = 0;
           void consoleInput(t);
         }}
       >
