@@ -213,8 +213,8 @@ pub async fn debug_start(
         }
         (None, None) => unreachable!("spec exists without a pid"),
     };
-    // GDB reads the program's output from a pipe, which the C runtime fully
-    // buffers: printf output would show only when the program ends. (An
+    // The program writes to a pipe, which the C runtime fully buffers and GDB
+    // reads by whole lines: printf output would show late or not at all. (An
     // external console is a real console and needs nothing.) GDB handles
     // requests in order, so the program is loaded by now. Best effort: if it
     // fails, the output still arrives, only later.

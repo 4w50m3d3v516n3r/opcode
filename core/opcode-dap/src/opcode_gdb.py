@@ -1,7 +1,11 @@
 # Opcode's GDB helper (ADR-002): structured data for the gaps in GDB's DAP
 # mode. Loaded once per session with `source`; every function prints one
 # line `@@OPCODE@@<json>` that the proxy picks out of the command output.
+import codecs
 import json
+import os
+import threading
+import time
 
 import gdb
 
@@ -430,14 +434,20 @@ def line_address(path, line):
         _out({"error": text.strip()})
 
 
-# ---- program output without delay ----
+# ---- program output as it is written ----
 #
-# In DAP mode GDB reads the program's output from a pipe. The C runtime
-# fully buffers stdout on a pipe (4 KB blocks), so printf output reached the
-# Debug Console only when the program ended, not while it is stopped at a
-# breakpoint. When the program enters main, setvbuf(_IONBF) makes stdout and
-# stderr unbuffered. It runs from the condition of an internal breakpoint
-# that never stops, so the user sees no extra stop.
+# In DAP mode the program writes to a pipe that GDB reads. Two things are
+# between a printf and the Debug Console:
+#
+# - The C runtime fully buffers stdout on a pipe (4 KB blocks). When the
+#   program enters main, setvbuf(_IONBF) makes stdout and stderr unbuffered.
+#   It runs from the condition of an internal breakpoint that never stops, so
+#   the user sees no extra stop.
+# - GDB's reader takes whole lines, in text mode: a prompt or a progress
+#   display without a newline never arrives (not even when the program ends),
+#   "\r" turns into a new line, and a byte the ANSI code page does not know
+#   ends the reader, and all output with it. So the program gets its own pipe,
+#   which is read here as it fills.
 
 _IONBF = 4  # Windows' value of _IONBF (UCRT and msvcrt)
 
@@ -481,12 +491,122 @@ class _Unbuffer(gdb.Function):
         return 0
 
 
+def _decode(decoder, data):
+    """Program output as text: UTF-8, or the ANSI code page when it is not."""
+    pending = decoder.getstate()[0]
+    try:
+        return decoder.decode(data)
+    except UnicodeDecodeError:
+        decoder.reset()
+        return (pending + data).decode("mbcs", "replace")
+
+
+def _thread(name, target, *args):
+    from gdb.dap.startup import start_thread  # blocks GDB's signals in it
+
+    start_thread(name, target, args)
+
+
+_BURST = 0.01  # seconds; see _read_output
+_END = os.urandom(16)  # written to the pipe by _drain, behind all output
+_draining = threading.Event()
+_drained = threading.Event()
+
+
+def _read_output(fd, send):
+    """Send what the program writes: at once, or 100 times a second when it
+    writes without a pause (a print in a loop is not worth an event each)."""
+    ready = threading.Event()
+    lock = threading.Lock()
+    chunks = []
+
+    def read():
+        while True:
+            data = os.read(fd, 65536)
+            if not data:
+                return
+            with lock:
+                chunks.append(data)
+            ready.set()
+
+    _thread("program output reader", read)
+    decoder = codecs.getincrementaldecoder("utf-8")()
+    data = b""
+    while True:
+        ready.wait()
+        ready.clear()
+        with lock:
+            data += b"".join(chunks)
+            chunks.clear()
+        ending = _draining.is_set()
+        if ending:
+            if _END not in data:
+                continue  # it is on its way
+            data = data.replace(_END, b"")
+        text = _decode(decoder, data)
+        if text:
+            # "program" tells it from GDB's own messages, which are "stdout" too.
+            send("output", {"category": "stdout", "output": text, "data": {"program": True}})
+        data = b""
+        if ending:
+            _draining.clear()
+            _drained.set()
+        else:
+            time.sleep(_BURST)
+
+
+def _drain(event):
+    """The program has ended: send the rest of its output before its end is
+    reported, and before the session (and GDB with it) is closed."""
+    thread = getattr(event, "inferior_thread", None)
+    if thread is not None and thread.num != 1:
+        return  # not the main thread, whose end comes just before "exited"
+    _drained.clear()
+    _draining.set()
+    os.write(_output_pipe, _END)
+    _drained.wait(1)
+
+
+_output_pipe = None
+
+
+def _take_output():
+    """Give the program its own pipe. It inherits GDB's standard handles, so
+    those change; GDB's own file descriptors, and its messages, do not."""
+    global _output_pipe
+    if _output_pipe is not None:
+        return
+    import ctypes
+    import msvcrt
+    from ctypes import wintypes
+
+    from gdb.dap.server import send_event
+
+    set_handle = ctypes.WinDLL("kernel32", use_last_error=True).SetStdHandle
+    set_handle.argtypes = (wintypes.DWORD, wintypes.HANDLE)
+    set_handle.restype = wintypes.BOOL
+    rfd, wfd = os.pipe()
+    os.set_inheritable(wfd, True)
+    for std in (-11, -12):  # STD_OUTPUT_HANDLE, STD_ERROR_HANDLE
+        if not set_handle(std & 0xFFFFFFFF, msvcrt.get_osfhandle(wfd)):
+            raise ctypes.WinError(ctypes.get_last_error())
+    _output_pipe = wfd
+    _thread("program output", _read_output, rfd, send_event)
+    gdb.events.exited.connect(_drain)
+    if hasattr(gdb.events, "thread_exited"):  # GDB 14
+        gdb.events.thread_exited.connect(_drain)
+
+
 _unbuffer = None
 
 
 def unbuffer_output():
-    """Before the program runs: unbuffer its output when it enters main."""
+    """Before the program runs: deliver its output as it writes it."""
     global _unbuffer
+    try:
+        _take_output()
+    except (ImportError, OSError) as e:  # GDB's reader stays: whole lines
+        gdb.write("Program output arrives by line only: %s\n" % e, gdb.STDERR)
     if _unbuffer is None:
         _unbuffer = _Unbuffer()
     _unbuffer.done = False
