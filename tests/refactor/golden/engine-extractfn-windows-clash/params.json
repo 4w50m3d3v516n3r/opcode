@@ -1,0 +1,12 @@
+{
+  "refactoring": "engine.extractFunction",
+  "file": "main.cpp",
+  "newName": "step",
+  "select": "total += k;",
+  "expectBlockers": ["compile"],
+  "expectWarnings": ["newError"],
+  "apply": false,
+  "standards": ["c++17"],
+  "clangd": 22,
+  "note": "Negative: the check sees the new error in a file with <windows.h> and <immintrin.h> (GCC's intrinsics used to stop the parse at 20 errors)."
+}
