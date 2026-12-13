@@ -608,7 +608,8 @@ there.
 - **Call Stack**: the frames of the selected thread; click one to see its
   source and variables. With more than one thread, pick the thread, and
   **Freeze other threads** keeps the others stopped while you step.
-- **Variables**: locals and registers of the selected frame.
+- **Variables**: arguments, locals and registers of the selected frame. What
+  you open or close stays that way while you step.
 - **Watch**: expressions evaluated at every stop (**+ Add expression**).
 - **Breakpoints**: every breakpoint with an on/off box. The **≡** button next
   to a breakpoint gives it a **condition** (`i == 7`), a **hit count** or a

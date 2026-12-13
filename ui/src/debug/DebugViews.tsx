@@ -1,4 +1,4 @@
-import { createEffect, createSignal, For, type JSX, on, Show } from 'solid-js';
+import { createEffect, createSignal, For, Index, type JSX, on, Show } from 'solid-js';
 import { createStore } from 'solid-js/store';
 import { Icon } from '../ui/Icon.tsx';
 import { showInputBox } from '../workbench/palette.ts';
@@ -14,14 +14,32 @@ import {
   toggleBreakpoint,
   updateBreakpoint,
 } from './breakpoints.ts';
-import { currentFrame, debug, evaluate, isActive, isStopped, selectFrame, selectThread, stopTick } from './session.ts';
+import {
+  currentFrame,
+  currentStop,
+  debug,
+  evaluate,
+  isActive,
+  isStopped,
+  selectFrame,
+  selectThread,
+  stopTick,
+} from './session.ts';
 import { createStopData } from './stopData.ts';
 
-function VariableRow(props: { v: Variable; depth: number }): JSX.Element {
-  const [open, setOpen] = createSignal(false);
+/** What the user opened and closed, by path (`Locals/point/x`): it stays that
+ *  way from stop to stop. */
+const [expanded, setExpanded] = createStore<Record<string, boolean>>({});
+/** Open from the start. Registers have a window of their own. */
+const OPEN_SCOPES = new Set(['Arguments', 'Locals']);
+
+function VariableRow(props: { v: Variable; path: string; depth: number }): JSX.Element {
+  const open = () => expanded[props.path] ?? (props.depth === 0 && OPEN_SCOPES.has(props.path));
   const children = createStopData(
-    () => (open() && props.v.variablesReference ? [props.v.variablesReference, stopTick()] : null),
-    async ([ref]) =>
+    // An object, not the number: GDB counts from the start again at each
+    // stop, and the same number then means another variable.
+    () => (open() && props.v.variablesReference ? { ref: props.v.variablesReference } : null),
+    async ({ ref }) =>
       (await debugApi.request<{ variables: Variable[] }>('variables', { variablesReference: ref })).variables,
   );
   const expandable = () => props.v.variablesReference > 0;
@@ -32,7 +50,7 @@ function VariableRow(props: { v: Variable; depth: number }): JSX.Element {
           type="button"
           class="dbg-twisty"
           disabled={!expandable()}
-          onClick={() => setOpen(!open())}
+          onClick={() => setExpanded(props.path, !open())}
           aria-expanded={open()}
         >
           <Show when={expandable()}>
@@ -47,7 +65,10 @@ function VariableRow(props: { v: Variable; depth: number }): JSX.Element {
         </span>
       </div>
       <Show when={open()}>
-        <For each={children() ?? []}>{(c) => <VariableRow v={c} depth={props.depth + 1} />}</For>
+        {/* By position: a step changes the values in place, the rows stay. */}
+        <Index each={children() ?? []}>
+          {(c) => <VariableRow v={c()} path={`${props.path}/${c().name}`} depth={props.depth + 1} />}
+        </Index>
       </Show>
     </>
   );
@@ -55,14 +76,24 @@ function VariableRow(props: { v: Variable; depth: number }): JSX.Element {
 
 function Variables(): JSX.Element {
   const scopes = createStopData(
-    () => (isStopped() && currentFrame() ? [currentFrame()!.id, stopTick()] : null),
-    async ([frameId]) => (await debugApi.request<{ scopes: Scope[] }>('scopes', { frameId })).scopes ?? [],
+    () => (currentStop() !== null && currentFrame() ? { frameId: currentFrame()!.id } : null),
+    async ({ frameId }) => (await debugApi.request<{ scopes: Scope[] }>('scopes', { frameId })).scopes ?? [],
   );
   return (
-    <Show when={isStopped()} fallback={<p class="dbg-empty">Variables appear when the program stops.</p>}>
-      <For each={scopes() ?? []}>
-        {(s) => <VariableRow v={{ name: s.name, value: '', variablesReference: s.variablesReference }} depth={0} />}
-      </For>
+    // While the program runs, the values of the last stop stay, dimmed: a step
+    // must not empty the window and scroll it back to the top.
+    <Show when={debug.frames.length} fallback={<p class="dbg-empty">Variables appear when the program stops.</p>}>
+      <div class="dbg-vars" classList={{ running: !isStopped() }}>
+        <Index each={scopes() ?? []}>
+          {(s) => (
+            <VariableRow
+              v={{ name: s().name, value: '', variablesReference: s().variablesReference }}
+              path={s().name}
+              depth={0}
+            />
+          )}
+        </Index>
+      </div>
     </Show>
   );
 }
@@ -87,7 +118,7 @@ function Watch(): JSX.Element {
   };
   createEffect(
     on([stopTick, list], async () => {
-      if (!isStopped()) return;
+      if (currentStop() === null) return;
       for (const e of list()) {
         try {
           setValues(e, (await evaluate(e, 'watch')).result);
@@ -138,7 +169,7 @@ async function lockThreads(on: boolean): Promise<void> {
 
 function CallStack(): JSX.Element {
   const info = createStopData(
-    () => (isStopped() ? stopTick() : null),
+    currentStop,
     async () => (await debugApi.request<{ frames: FrameInfo[] }>('opcode/frames')).frames,
   );
   const unwind = (i: number) => info()?.[i]?.unwindInfo;
@@ -361,13 +392,10 @@ const SYMBOLS: Record<string, [string, string]> = {
 };
 
 function Modules(): JSX.Element {
-  const status = createStopData(
-    () => (isStopped() ? stopTick() : null),
-    async () => {
-      const r = await debugApi.request<{ modules: { path: string; symbols: string }[] }>('opcode/modules');
-      return new Map(r.modules.map((m) => [m.path.toLowerCase(), m.symbols]));
-    },
-  );
+  const status = createStopData(currentStop, async () => {
+    const r = await debugApi.request<{ modules: { path: string; symbols: string }[] }>('opcode/modules');
+    return new Map(r.modules.map((m) => [m.path.toLowerCase(), m.symbols]));
+  });
   const symbols = (path: string) => status()?.get(path.toLowerCase());
   return (
     <Show when={debug.modules.length} fallback={<p class="dbg-empty">Loaded modules appear while debugging.</p>}>

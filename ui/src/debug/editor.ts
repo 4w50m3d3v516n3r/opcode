@@ -43,7 +43,7 @@ function decorate(doc: Doc): void {
       options: { glyphMarginClassName: `dbg-glyph ${cls}`, glyphMarginHoverMessage: { value: hover }, stickiness: 1 },
     });
   }
-  if (isStopped()) {
+  if (debug.framesReady && isStopped()) {
     debug.frames.forEach((f, i) => {
       if (!same(f.source?.path, doc.path) || f.line <= 0) return;
       const top = i === 0;

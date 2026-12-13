@@ -57,6 +57,16 @@ async function openNewProject(app, template, name) {
   return created.root;
 }
 
+/** The errors of the debugger in the Output. */
+const debugErrors = async (d) => {
+  await d.run('workbench.showOutput');
+  return d.execute(() =>
+    [...document.querySelectorAll('.out-line .out-msg')]
+      .map((e) => e.textContent)
+      .filter((t) => t.startsWith('debug:')),
+  );
+};
+
 describe('M4 debugging', { skip: !HAVE && 'no MSYS2 UCRT64 toolchain with GDB' }, () => {
   let app;
   let d;
@@ -118,7 +128,7 @@ describe('M4 debugging', { skip: !HAVE && 'no MSYS2 UCRT64 toolchain with GDB' }
         return { x: Math.round(t.left + 60), y: Math.round(r.top + r.height * 2.5) };
       });
       await pointer(d, p.x, p.y, 2);
-      await d.waitFor('.menu-popup');
+      await waitUntil(async () => (await menuLabels(d)).length > 0, { timeout: 5000, message: 'no context menu' });
     };
     await onLine();
     const labels = await menuLabels(d);
@@ -497,12 +507,33 @@ int main(void)
 }
 `;
 
+const VARIABLES_C = `#include <stdio.h>
+
+struct point { int x; int y; };
+
+int main(void)
+{
+  struct point p = {0, 0};
+  for (int i = 0; i < 10; i++) {
+    p.x = i;
+    p.y = i * 10;
+    printf("%i", p.y);
+  }
+  return 0;
+}
+`;
+
 describe('M4 program output while debugging', { skip: !HAVE && 'no MSYS2 UCRT64 toolchain with GDB' }, () => {
   let app;
   let d;
   let main;
-  /** The console's lines after the "Starting…" line. */
-  const output = async () => (await text(d, '.dbg-console-body')).split('\n').slice(1);
+  /** The console's lines after the "Starting…" line, without GDB's about threads
+   *  (Windows starts and ends some in every program, at any time). */
+  const output = async () =>
+    (await text(d, '.dbg-console-body'))
+      .split('\n')
+      .slice(1)
+      .filter((l) => !/^\[(New )?Thread /.test(l));
 
   before(async () => {
     app = await launch((home) => mkdirSync(join(home, 'projects')));
@@ -542,7 +573,7 @@ describe('M4 program output while debugging', { skip: !HAVE && 'no MSYS2 UCRT64 
   it('shows the last output, without a newline, before the exit code', async () => {
     await d.fire('debug.continue');
     await waitStatus(d, 'terminated', 30_000);
-    const out = (await output()).map((l) => l.trimEnd()).filter((l) => l && !l.startsWith('[Thread'));
+    const out = (await output()).map((l) => l.trimEnd()).filter((l) => l);
     assert.deepEqual(out, [
       'Hello from app!',
       '12',
@@ -598,6 +629,52 @@ describe('M4 program output while debugging', { skip: !HAVE && 'no MSYS2 UCRT64 
         (await d.execute(() => document.querySelectorAll('.editor-view .dbg-current-line').length)) === 1,
       { timeout: 5000, message: 'the stop after fast Continues is not shown' },
     );
+    await d.run('debug.stop');
+    await waitStatus(d, 'terminated', 15_000);
+  });
+
+  it('the Variables window follows the program, keeps what is open, and nothing fails', async () => {
+    writeFileSync(main, VARIABLES_C);
+    await d.run('debug.toggleBreakpoint', { path: main, line: 14 }); // off
+    await d.run('debug.toggleBreakpoint', { path: main, line: 17 }); // off
+    await d.run('debug.toggleBreakpoint', { path: main, line: 11 });
+    await d.run('debug.showVariables');
+    await d.fire('debug.start');
+    await waitStatus(d, 'stopped');
+    const vars = () =>
+      d.execute(() =>
+        [...document.querySelectorAll('[data-var]')].map(
+          (e) => `${e.getAttribute('data-var')}=${e.querySelector('.dbg-var-value').textContent}`,
+        ),
+      );
+    const shows = (want, message) =>
+      waitUntil(
+        async () => {
+          const v = await vars();
+          return want.every((w) => v.includes(w));
+        },
+        { timeout: 5000, message },
+      );
+    const toggle = (name) => d.execute((n) => document.querySelector(`[data-var="${n}"] .dbg-twisty`).click(), name);
+
+    await shows(['Locals=', 'i=0'], 'the locals are not open from the start');
+    assert.ok(!(await vars()).some((v) => v.startsWith('rip=')), 'the registers are closed');
+    await toggle('p');
+    await shows(['x=0', 'y=0'], 'the struct did not open');
+    // The rows stay the same elements: no flicker, and the window does not scroll away.
+    await d.execute(() => document.querySelector('[data-var="x"]').setAttribute('data-kept', ''));
+    for (const i of [1, 2, 3]) {
+      await step(d, 'debug.continue');
+      await shows([`i=${i}`, `x=${i}`, `y=${i * 10}`], `wrong or no values in round ${i}: ${await vars()}`);
+    }
+    assert.ok(await d.execute(() => !!document.querySelector('[data-var="x"][data-kept]')), 'the rows were replaced');
+    await toggle('Locals');
+    await step(d, 'debug.continue');
+    assert.ok(!(await vars()).some((v) => v.startsWith('i=')), 'Locals stays closed');
+    await toggle('Locals');
+    await shows(['i=4', 'x=4', 'y=40'], 'Locals did not open again as it was');
+
+    assert.deepEqual(await debugErrors(d), []);
     await d.run('debug.stop');
     await waitStatus(d, 'terminated', 15_000);
   });

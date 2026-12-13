@@ -5,13 +5,12 @@ import { For, type JSX, Show } from 'solid-js';
 import { Icon } from '../ui/Icon.tsx';
 import { debugApi, type FrameInfo, type StackSlot } from './api.ts';
 import { showMemory } from './MemoryView.tsx';
-import { isStopped, stopTick } from './session.ts';
+import { currentStop, isStopped } from './session.ts';
 import { createStopData } from './stopData.ts';
 
 export function StackView(): JSX.Element {
-  const data = createStopData(
-    () => (isStopped() ? stopTick() : null),
-    async () => debugApi.request<{ slots: StackSlot[]; frames: FrameInfo[] }>('opcode/stack', { count: 64 }),
+  const data = createStopData(currentStop, async () =>
+    debugApi.request<{ slots: StackSlot[]; frames: FrameInfo[] }>('opcode/stack', { count: 64 }),
   );
   const noUnwind = () => (data()?.frames ?? []).filter((f) => f.unwindInfo === false);
   return (

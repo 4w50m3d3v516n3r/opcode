@@ -34,6 +34,8 @@ interface State {
   threads: { id: number; name: string }[];
   threadId: number | null;
   frames: StackFrame[];
+  /** `frames` are those of the current stop, not still of the one before. */
+  framesReady: boolean;
   frameIndex: number;
   stopReason: string | null;
   stopDescription: string | null;
@@ -51,6 +53,7 @@ const [state, setState] = createStore<State>({
   threads: [],
   threadId: null,
   frames: [],
+  framesReady: false,
   frameIndex: 0,
   stopReason: null,
   stopDescription: null,
@@ -71,6 +74,12 @@ export function currentFrame(): StackFrame | undefined {
 }
 
 export const isStopped = () => state.status === 'stopped';
+/**
+ * What the views load their data for: a new number for each stop (and each
+ * selected frame), once its call stack is known; null while there is none.
+ * Frame ids are only valid for one stop, so nothing may ask GDB before that.
+ */
+export const currentStop = (): number | null => (isStopped() && state.framesReady ? stopTick() : null);
 export const isActive = () => state.status === 'starting' || state.status === 'running' || state.status === 'stopped';
 
 const consoleText = new ConsoleText();
@@ -120,12 +129,23 @@ async function refreshStop(threadId: number): Promise<void> {
     ]);
     if (outdated()) return; // the user went on already
     batch(() => {
-      setState({ threads: threads.threads ?? [], threadId, frames: st.stackFrames ?? [], frameIndex: 0 });
+      setState({
+        threads: threads.threads ?? [],
+        threadId,
+        frames: st.stackFrames ?? [],
+        framesReady: true,
+        frameIndex: 0,
+      });
       setStopTick((n) => n + 1);
     });
     revealFrame();
   } catch (e) {
     if (outdated()) return;
+    // Without a call stack, the registers and memory still say something.
+    batch(() => {
+      setState({ frames: [], framesReady: true, frameIndex: 0 });
+      setStopTick((n) => n + 1);
+    });
     log.error(`debug: refreshing the stop failed: ${e}`);
   }
 }
@@ -166,8 +186,10 @@ export async function selectThread(threadId: number): Promise<void> {
 
 export function selectFrame(index: number): void {
   if (index < 0 || index >= state.frames.length) return;
-  setState('frameIndex', index);
-  setStopTick((n) => n + 1);
+  batch(() => {
+    setState('frameIndex', index);
+    setStopTick((n) => n + 1);
+  });
   revealFrame();
 }
 
@@ -179,7 +201,13 @@ function onEvent(e: DebugEvent): void {
       const reason = String(b.reason ?? 'stopped');
       const threadId = Number(b.threadId ?? state.threadId ?? 1);
       stopSeq++;
-      setState({ status: 'stopped', threadId, stopReason: reason, stopDescription: (b.description as string) ?? null });
+      setState({
+        status: 'stopped',
+        framesReady: false,
+        threadId,
+        stopReason: reason,
+        stopDescription: (b.description as string) ?? null,
+      });
       void refreshStop(threadId);
       // An exception shows where it happened; other stops leave the debug
       // layout as the user arranged it.
@@ -531,7 +559,7 @@ export async function setNextStatement(target: { path: string; line: number } | 
 
 /** Evaluate in the selected frame (watch, hover, console). */
 export async function evaluate(expression: string, context: 'watch' | 'hover' | 'repl' = 'watch') {
-  const f = currentFrame();
+  const f = state.framesReady ? currentFrame() : undefined;
   return debugApi.request<{ result: string; type?: string; variablesReference: number; memoryReference?: string }>(
     'evaluate',
     { expression, context, frameId: f?.id },

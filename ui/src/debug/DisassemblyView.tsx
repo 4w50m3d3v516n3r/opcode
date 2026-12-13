@@ -9,7 +9,7 @@ import { Icon } from '../ui/Icon.tsx';
 import { basename, openFile } from '../workspace/workspace.ts';
 import { debugApi, type Instruction } from './api.ts';
 import { breakpoints, toggleInstructionBreakpoint } from './breakpoints.ts';
-import { currentFrame, debug, isStopped, setInstructionStepping, setNextStatement, stopTick } from './session.ts';
+import { currentFrame, currentStop, debug, isStopped, setInstructionStepping, setNextStatement } from './session.ts';
 import { createStopData } from './stopData.ts';
 
 const ROW = 20;
@@ -49,7 +49,7 @@ async function setFlavor(f: 'intel' | 'att'): Promise<void> {
 export function DisassemblyView(): JSX.Element {
   const pc = () => currentFrame()?.instructionPointerReference;
   const data = createStopData(
-    () => (isStopped() && pc() ? [pc()!, stopTick(), flavorTick()] : null),
+    () => (currentStop() !== null && pc() ? [pc()!, currentStop(), flavorTick()] : null),
     async ([ip]) => {
       // From the function's start, so the code before the PC is visible
       // (GDB's DAP mode does not support negative instruction offsets).
