@@ -654,7 +654,8 @@ seinen Reiter an eine andere Stelle, dann bleibt es dort.
   und Variablen des Frames. Bei mehreren Threads wählen Sie den Thread;
   **Freeze other threads** hält die anderen an, während Sie schrittweise
   ausführen.
-- **Variables**: lokale Variablen und Register des gewählten Frames.
+- **Variables**: Argumente, lokale Variablen und Register des gewählten
+  Frames. Was Sie auf- oder zuklappen, bleibt beim Schrittbetrieb so.
 - **Watch**: Ausdrücke, die bei jedem Halt ausgewertet werden (**+ Add
   expression**).
 - **Breakpoints**: alle Haltepunkte mit Ein/Aus-Kästchen. Die Schaltfläche

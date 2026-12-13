@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.3.5
+
+**Fixed**
+
+- The Output showed `debug: scopes: list index out of range` at each stop
+  while debugging: the Variables window first asked for the variables of the
+  stop before. The debug windows now wait for the new call stack, and load
+  once per stop instead of twice.
+
+**Changed**
+
+- The Variables window shows arguments and locals right away, and what you
+  open or close stays that way while you step. It used to close everything
+  at each step.
+
 ## 0.3.4
 
 **Fixed**

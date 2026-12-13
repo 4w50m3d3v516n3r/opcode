@@ -87,6 +87,14 @@
 .dbg-bp-row:hover {
   background: var(--op-surface-hover);
 }
+.dbg-vars {
+  transition: opacity 120ms;
+}
+/* Only when it takes longer than a step usually does. */
+.dbg-vars.running {
+  opacity: 0.5;
+  transition-delay: 250ms;
+}
 .dbg-twisty {
   width: 14px;
   display: inline-grid;

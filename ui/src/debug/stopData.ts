@@ -1,6 +1,7 @@
 /** Data of the debug views, read from GDB at each stop. */
-import { createResource } from 'solid-js';
+import { createResource, untrack } from 'solid-js';
 import { log } from '../core/log.ts';
+import { currentStop } from './session.ts';
 
 /** GDB's answer to a request that came while the program runs. */
 export const isNotStopped = (e: unknown): boolean => /\bnotStopped\b/.test(String(e));
@@ -13,10 +14,12 @@ export const isNotStopped = (e: unknown): boolean => /\bnotStopped\b/.test(Strin
  */
 export function createStopData<S, T>(source: () => S | null, read: (s: S) => Promise<T>): () => T | undefined {
   const [data] = createResource(source, async (s: S) => {
+    const stop = untrack(currentStop);
     try {
       return await read(s);
     } catch (e) {
-      if (!isNotStopped(e)) log.error(`debug: ${e}`);
+      // About a stop that is over: what it asked for is gone, which is fine.
+      if (!isNotStopped(e) && stop === untrack(currentStop)) log.error(`debug: ${e}`);
       return undefined;
     }
   });
