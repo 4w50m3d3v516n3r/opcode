@@ -1,7 +1,7 @@
 /** Disassembly (spec section 9): instructions around the current PC with the
  * source lines interleaved, symbol names, jump arrows, breakpoints on any
  * instruction, an Intel/AT&T toggle and "set next statement here". */
-import { createEffect, createMemo, createResource, createSignal, For, type JSX, on, Show } from 'solid-js';
+import { createEffect, createMemo, createSignal, For, type JSX, on, Show } from 'solid-js';
 import { ipc } from '../core/ipc.ts';
 import { notify } from '../core/notifications.ts';
 import { settings } from '../core/settings.ts';
@@ -10,6 +10,7 @@ import { basename, openFile } from '../workspace/workspace.ts';
 import { debugApi, type Instruction } from './api.ts';
 import { breakpoints, toggleInstructionBreakpoint } from './breakpoints.ts';
 import { currentFrame, debug, isStopped, setInstructionStepping, setNextStatement, stopTick } from './session.ts';
+import { createStopData } from './stopData.ts';
 
 const ROW = 20;
 const sourceCache = new Map<string, string[]>();
@@ -47,7 +48,7 @@ async function setFlavor(f: 'intel' | 'att'): Promise<void> {
 
 export function DisassemblyView(): JSX.Element {
   const pc = () => currentFrame()?.instructionPointerReference;
-  const [data] = createResource(
+  const data = createStopData(
     () => (isStopped() && pc() ? [pc()!, stopTick(), flavorTick()] : null),
     async ([ip]) => {
       // From the function's start, so the code before the PC is visible

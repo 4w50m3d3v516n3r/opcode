@@ -1,14 +1,15 @@
 /** Raw stack (spec section 9): slots from the stack pointer, annotated with
  * return addresses (→ symbols), Win64 shadow space and saved registers;
  * warns when an assembly function has no unwind data. */
-import { createResource, For, type JSX, Show } from 'solid-js';
+import { For, type JSX, Show } from 'solid-js';
 import { Icon } from '../ui/Icon.tsx';
 import { debugApi, type FrameInfo, type StackSlot } from './api.ts';
 import { showMemory } from './MemoryView.tsx';
 import { isStopped, stopTick } from './session.ts';
+import { createStopData } from './stopData.ts';
 
 export function StackView(): JSX.Element {
-  const [data] = createResource(
+  const data = createStopData(
     () => (isStopped() ? stopTick() : null),
     async () => debugApi.request<{ slots: StackSlot[]; frames: FrameInfo[] }>('opcode/stack', { count: 64 }),
   );

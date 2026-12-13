@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.3.4
+
+**Fixed**
+
+- **The debugger no longer loses track of the program.** F5, F10 or F11
+  pressed while the program was running (during a long Step Over, for
+  example) marked it as stopped, and later stops were then not shown: the
+  editor stayed on an old line although GDB had stopped at the next one.
+  These keys now do nothing until the program stops. The same happened when
+  Continue was pressed before all debug windows had their data.
+
 ## 0.3.3
 
 **Fixed**

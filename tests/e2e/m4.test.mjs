@@ -475,6 +475,28 @@ int main(void)
 }
 `;
 
+// A call that takes a while to step over, then a loop to stop in.
+const SLOW_STEP_C = `#include <stdio.h>
+#include <windows.h>
+
+static void slow(void)
+{
+  for (int y = 1; y <= 10; y++) {
+    printf("%i", y % 10);
+    Sleep(150);
+  }
+}
+
+int main(void)
+{
+  slow();
+  printf("\\n");
+  for (int i = 0; i < 10; i++)
+    printf("%i", i);
+  return 0;
+}
+`;
+
 describe('M4 program output while debugging', { skip: !HAVE && 'no MSYS2 UCRT64 toolchain with GDB' }, () => {
   let app;
   let d;
@@ -529,5 +551,54 @@ describe('M4 program output while debugging', { skip: !HAVE && 'no MSYS2 UCRT64 
       'no newline at the end',
       'Program exited with code 0.',
     ]);
+  });
+
+  it('keys pressed during a long step change nothing, and the step ends where it should', async () => {
+    writeFileSync(main, SLOW_STEP_C);
+    // Line 17 has its breakpoint from the tests above: the printf in the loop.
+    await d.run('debug.toggleBreakpoint', { path: main, line: 14 });
+    await d.run('notifications.clearAll').catch(() => {});
+    await d.fire('debug.start');
+    await waitStatus(d, 'stopped');
+    const at = async () =>
+      d.execute(() => document.querySelector('[data-frame="main"] .dbg-frame-loc')?.textContent ?? '');
+    await d.run('debug.showCallStack');
+    await waitUntil(async () => (await at()) === 'main.c:14', { message: 'not at line 14' });
+
+    await d.fire('debug.stepOver'); // over slow(): more than a second
+    await waitStatus(d, 'running', 5000);
+    for (const key of ['debug.stepOver', 'debug.continue', 'debug.stepInto']) {
+      await d.fire(key);
+      await new Promise((r) => setTimeout(r, 100));
+      assert.equal(await status(d), 'running', `${key} while the program runs`);
+    }
+    await waitStatus(d, 'stopped', 15_000);
+    await waitUntil(async () => (await at()) === 'main.c:15', { timeout: 5000, message: 'line 15 is not shown' });
+    assert.doesNotMatch(await text(d, '.toast, .notification, [role="alert"]'), /failed|notStopped/);
+    assert.equal((await output()).join('|'), '1234567890');
+
+    // Continue as soon as it stops, before the views have their data.
+    await d.execute(() => {
+      let left = 6;
+      new MutationObserver((_, o) => {
+        if (document.querySelector('[data-debug-status]')?.getAttribute('data-debug-status') !== 'stopped') return;
+        if (--left < 0) return o.disconnect();
+        window.__TAURI_INTERNALS__.invoke('commands_execute', { id: 'debug.continue', args: null });
+      }).observe(document.body, { attributes: true, subtree: true, attributeFilter: ['data-debug-status'] });
+    });
+    await d.fire('debug.continue');
+    await waitUntil(async () => (await output()).join('|') === '1234567890|012345', {
+      timeout: 15_000,
+      message: 'the loop did not go on',
+    });
+    await waitUntil(
+      async () =>
+        (await status(d)) === 'stopped' &&
+        (await at()) === 'main.c:17' &&
+        (await d.execute(() => document.querySelectorAll('.editor-view .dbg-current-line').length)) === 1,
+      { timeout: 5000, message: 'the stop after fast Continues is not shown' },
+    );
+    await d.run('debug.stop');
+    await waitStatus(d, 'terminated', 15_000);
   });
 });
