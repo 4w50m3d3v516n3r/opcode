@@ -4,6 +4,7 @@
 // C++/NASM/GAS template, a real build and a real GDB session.
 //
 //   node tests/e2e/screenshots.mjs [shot-name ...]
+//   OPCODE_SHOTS_LANG=de …    the German interface, into docs/images/de/
 //
 // With names, only those shots are written (the steps before them still run).
 // Needs what the E2E suite needs plus MSYS2 UCRT64 with GCC, NASM, CMake,
@@ -16,7 +17,8 @@ import { fileURLToPath } from 'node:url';
 import { Keys, launch, waitUntil, writeSettings } from './harness.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
-const OUT = resolve(HERE, '../../docs/images');
+const LANG = process.env.OPCODE_SHOTS_LANG ?? 'en';
+const OUT = resolve(HERE, '../../docs/images', LANG === 'en' ? '.' : LANG);
 const FAKE = join(HERE, 'fake-claude.mjs');
 // A neutral location: project paths are visible in the screenshots.
 const PROJECTS = 'C:\\Projects';
@@ -128,6 +130,7 @@ const app = await launch(
     writeSettings(h, {
       'toolchains.showSetupOnStartup': true,
       'window.material': 'none',
+      'ui.language': LANG,
       ...(real ? {} : { 'claude.launcher': [process.execPath, FAKE] }),
     });
   },
@@ -176,7 +179,7 @@ try {
   await d.run('project.new');
   await d.waitFor('.np-cats', { timeout: 15000 });
   await d.execute(() =>
-    [...document.querySelectorAll('.np-cats button')].find((b) => b.textContent === 'Assembly')?.click(),
+    [...document.querySelectorAll('.np-cats button')].find((b) => b.textContent !== 'C/C++')?.click(),
   );
   await d.waitFor('[data-template="mixed-cpp-asm"]', { timeout: 15000 });
   await click(d, '[data-template="mixed-cpp-asm"]');
@@ -283,7 +286,7 @@ try {
   await d.run('debug.showRawStack');
   await waitUntil(
     async () =>
-      (await d.execute(() => document.querySelector('[data-raw-stack]')?.textContent ?? '')).includes('return address'),
+      (await d.execute(() => document.querySelector('[data-raw-stack]')?.innerHTML ?? '')).includes('return address'),
     {
       timeout: 15000,
     },
@@ -381,7 +384,7 @@ try {
   await shot(d, 'settings', 1000);
   await d.run('workbench.closeActiveEditor').catch(() => {}); // Settings
   await d.run('workbench.showSearch');
-  await setInput(d, 'input[aria-label="Search text"]', 'rsp');
+  await setInput(d, '.search-form input', 'rsp');
   await d.run('file.open', { path: src('main.cpp') });
   // Run without debugging: the program runs in the terminal with the toolchain's DLLs on PATH.
   await d.fire('build.runWithoutBuilding');

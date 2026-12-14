@@ -13,6 +13,7 @@ import { notify } from '../core/notifications.ts';
 import { docForModel, isDirty } from '../editor/documents.ts';
 import { activeDoc, editorIfCreated, onEditorCreated } from '../editor/editorHost.ts';
 import { loadMonaco } from '../editor/monaco.ts';
+import { tr } from '../i18n/i18n.ts';
 import type { LspRange } from '../lsp/client.ts';
 import { keyFor } from '../workbench/keys.ts';
 import { layoutActions } from '../workbench/layoutStore.ts';
@@ -64,7 +65,7 @@ const RUN_COMMAND = 'opcode.refactor.runCommand';
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 function fail(e: unknown): void {
-  notify({ message: 'Refactoring failed', detail: message(e), severity: 'warning', source: 'Refactoring' });
+  notify({ message: tr('Refactoring failed'), detail: message(e), severity: 'warning', source: tr('Refactoring') });
 }
 
 function lspRange(r: Monaco.IRange): LspRange {
@@ -90,17 +91,21 @@ async function rename(): Promise<void> {
   const pos = h.ed.getPosition();
   const word = pos ? h.doc.model.getWordAtPosition(pos) : null;
   if (!pos || !word) {
-    notify({ message: 'Place the cursor on a name to rename it', severity: 'info', source: 'Refactoring' });
+    notify({ message: tr('Place the cursor on a name to rename it'), severity: 'info', source: tr('Refactoring') });
     return;
   }
   if (!canRename(h.doc)) {
-    notify({ message: 'No language server can rename symbols in this file', severity: 'info', source: 'Refactoring' });
+    notify({
+      message: tr('No language server can rename symbols in this file'),
+      severity: 'info',
+      source: tr('Refactoring'),
+    });
     return;
   }
   const newName = await showInputBox({
-    prompt: `Rename '${word.word}' to (Enter shows the preview)`,
+    prompt: tr("Rename '{0}' to (Enter shows the preview)", word.word),
     value: word.word,
-    validate: (v) => (IDENTIFIER.test(v) ? null : 'Enter a C/C++ identifier'),
+    validate: (v) => (IDENTIFIER.test(v) ? null : tr('Enter a C/C++ identifier')),
   });
   if (!newName || newName === word.word) return;
   try {
@@ -118,16 +123,16 @@ async function extract(fn: boolean): Promise<void> {
   const sel = h.ed.getSelection();
   if (!sel || sel.isEmpty()) {
     notify({
-      message: fn ? 'Select the statements to extract' : 'Select an expression to extract',
+      message: fn ? tr('Select the statements to extract') : tr('Select an expression to extract'),
       severity: 'info',
-      source: 'Refactoring',
+      source: tr('Refactoring'),
     });
     return;
   }
   const name = await showInputBox({
-    prompt: fn ? 'Name of the new function' : 'Name of the new variable',
+    prompt: fn ? tr('Name of the new function') : tr('Name of the new variable'),
     value: fn ? 'extracted' : suggestVariableName(h.doc.model.getValueInRange(sel)),
-    validate: (v) => (IDENTIFIER.test(v) ? null : 'Enter a C/C++ identifier'),
+    validate: (v) => (IDENTIFIER.test(v) ? null : tr('Enter a C/C++ identifier')),
   });
   if (!name) return;
   const range = {
@@ -148,7 +153,7 @@ async function safeDelete(): Promise<void> {
   const pos = h.ed.getPosition();
   const word = pos ? h.doc.model.getWordAtPosition(pos) : null;
   if (!pos || !word || !IDENTIFIER.test(word.word)) {
-    notify({ message: 'Place the cursor on a name to delete it', severity: 'info', source: 'Refactoring' });
+    notify({ message: tr('Place the cursor on a name to delete it'), severity: 'info', source: tr('Refactoring') });
     return;
   }
   try {
@@ -167,9 +172,9 @@ async function inline(all: boolean): Promise<void> {
   const word = pos ? h.doc.model.getWordAtPosition(pos) : null;
   if (!pos || !word || !IDENTIFIER.test(word.word)) {
     notify({
-      message: 'Place the cursor on a variable or type alias to inline it',
+      message: tr('Place the cursor on a variable or type alias to inline it'),
       severity: 'info',
-      source: 'Refactoring',
+      source: tr('Refactoring'),
     });
     return;
   }
@@ -207,9 +212,12 @@ async function moveToFile(): Promise<void> {
     .replace(/\\/g, '/')
     .replace(/[^/]*$/, '');
   const input = await showInputBox({
-    prompt: root ? 'Header to move it to, relative to the folder (created when missing)' : 'Header to move it to',
+    prompt: root
+      ? tr('Header to move it to, relative to the folder (created when missing)')
+      : tr('Header to move it to'),
     value: `${dir}${word.toLowerCase()}.h`,
-    validate: (v) => (/^[^<>"|?*]+\.(h|hh|hpp|hxx)$/i.test(v.trim()) ? null : 'Enter a header path, like src/shape.h'),
+    validate: (v) =>
+      /^[^<>"|?*]+\.(h|hh|hpp|hxx)$/i.test(v.trim()) ? null : tr('Enter a header path, like src/shape.h'),
   });
   const next = input?.trim();
   if (!next) return;
@@ -230,14 +238,18 @@ async function moveToNamespace(): Promise<void> {
   if (!pos || !model) return;
   const word = model.getWordAtPosition(pos)?.word;
   if (!word) {
-    notify({ message: 'Place the cursor on the name of a function or class', severity: 'info', source: 'Refactoring' });
+    notify({
+      message: tr('Place the cursor on the name of a function or class'),
+      severity: 'info',
+      source: tr('Refactoring'),
+    });
     return;
   }
   const input = await showInputBox({
-    prompt: `Namespace to move '${word}' to, like geo::detail`,
+    prompt: tr("Namespace to move '{0}' to, like geo::detail", word),
     value: '',
     validate: (v) =>
-      /^(::)?[A-Za-z_]\w*(::[A-Za-z_]\w*)*$/.test(v.trim()) ? null : 'Enter a namespace name, like geo::detail',
+      /^(::)?[A-Za-z_]\w*(::[A-Za-z_]\w*)*$/.test(v.trim()) ? null : tr('Enter a namespace name, like geo::detail'),
   });
   const ns = input?.trim();
   if (!ns) return;
@@ -260,7 +272,7 @@ async function changeSignature(
   if (!pos || !model) return;
   const word = model.getWordAtPosition(pos)?.word;
   if (!word) {
-    notify({ message: 'Place the cursor on the name of a function', severity: 'info', source: 'Refactoring' });
+    notify({ message: tr('Place the cursor on the name of a function'), severity: 'info', source: tr('Refactoring') });
     return;
   }
   try {
@@ -284,7 +296,11 @@ async function encapsulateField(): Promise<void> {
   if (!pos || !model) return;
   const word = model.getWordAtPosition(pos)?.word;
   if (!word) {
-    notify({ message: 'Place the cursor on the name of a data member', severity: 'info', source: 'Refactoring' });
+    notify({
+      message: tr('Place the cursor on the name of a data member'),
+      severity: 'info',
+      source: tr('Refactoring'),
+    });
     return;
   }
   try {
@@ -301,7 +317,7 @@ async function opaqueStruct(): Promise<void> {
   const pos = h.ed.getPosition();
   const word = pos && h.ed.getModel()?.getWordAtPosition(pos)?.word;
   if (!pos || !word) {
-    notify({ message: 'Place the cursor on a struct in a header', severity: 'info', source: 'Refactoring' });
+    notify({ message: tr('Place the cursor on a struct in a header'), severity: 'info', source: tr('Refactoring') });
     return;
   }
   try {
@@ -318,7 +334,7 @@ async function convertMacro(to: 'constant' | 'function'): Promise<void> {
   const pos = h.ed.getPosition();
   const word = pos && h.ed.getModel()?.getWordAtPosition(pos)?.word;
   if (!pos || !word) {
-    notify({ message: 'Place the cursor on the name of a macro', severity: 'info', source: 'Refactoring' });
+    notify({ message: tr('Place the cursor on the name of a macro'), severity: 'info', source: tr('Refactoring') });
     return;
   }
   try {
@@ -337,9 +353,9 @@ async function introduceConstant(): Promise<void> {
   const literal = pos && line !== undefined && line !== null ? literalAt(line, pos.column - 1) : null;
   if (!pos || !literal) {
     notify({
-      message: 'Place the cursor on a number, a character or a string',
+      message: tr('Place the cursor on a number, a character or a string'),
       severity: 'info',
-      source: 'Refactoring',
+      source: tr('Refactoring'),
     });
     return;
   }
@@ -357,7 +373,11 @@ async function classRefactoring(mode: ClassMode): Promise<void> {
   const pos = h.ed.getPosition();
   const word = pos && h.ed.getModel()?.getWordAtPosition(pos)?.word;
   if (!pos || !word) {
-    notify({ message: 'Place the cursor on a class or one of its members', severity: 'info', source: 'Refactoring' });
+    notify({
+      message: tr('Place the cursor on a class or one of its members'),
+      severity: 'info',
+      source: tr('Refactoring'),
+    });
     return;
   }
   try {
@@ -382,20 +402,20 @@ async function createMatching(): Promise<void> {
 async function renameFile(): Promise<void> {
   const doc = activeDoc();
   if (!doc) {
-    notify({ message: 'Open the file to rename or move', severity: 'info', source: 'Refactoring' });
+    notify({ message: tr('Open the file to rename or move'), severity: 'info', source: tr('Refactoring') });
     return;
   }
   if (isDirty(doc.path)) {
-    notify({ message: 'Save the file before renaming it', severity: 'warning', source: 'Refactoring' });
+    notify({ message: tr('Save the file before renaming it'), severity: 'warning', source: tr('Refactoring') });
     return;
   }
   const root = workspace()?.root;
   const rel = relativePath(doc.path);
   const input = await showInputBox({
-    prompt: root ? 'New path, relative to the folder (another folder moves the file)' : 'New path of the file',
+    prompt: root ? tr('New path, relative to the folder (another folder moves the file)') : tr('New path of the file'),
     value: rel.replace(/\\/g, '/'),
     validate: (v) =>
-      /^[^<>"|?*]+\.[A-Za-z0-9+]+$/.test(v.trim()) ? null : 'Enter a file path with an extension, like src/shape.h',
+      /^[^<>"|?*]+\.[A-Za-z0-9+]+$/.test(v.trim()) ? null : tr('Enter a file path with an extension, like src/shape.h'),
   });
   const next = input?.trim();
   if (!next || next.replace(/\//g, '\\') === rel) return;
@@ -403,10 +423,10 @@ async function renameFile(): Promise<void> {
   try {
     if (!(await renameFileTo(doc.path, to)))
       notify({
-        message: 'Renaming a file with its includes needs the refactoring engine',
-        detail: 'Use File > Rename to rename it only.',
+        message: tr('Renaming a file with its includes needs the refactoring engine'),
+        detail: tr('Use File > Rename to rename it only.'),
         severity: 'info',
-        source: 'Refactoring',
+        source: tr('Refactoring'),
       });
   } catch (e) {
     fail(e);
@@ -420,11 +440,15 @@ async function inlineRename(): Promise<void> {
   const pos = h.ed.getPosition();
   const word = pos ? h.doc.model.getWordAtPosition(pos) : null;
   if (!pos || !word) {
-    notify({ message: 'Place the cursor on a name to rename it', severity: 'info', source: 'Refactoring' });
+    notify({ message: tr('Place the cursor on a name to rename it'), severity: 'info', source: tr('Refactoring') });
     return;
   }
   if (!canRename(h.doc)) {
-    notify({ message: 'No language server can rename symbols in this file', severity: 'info', source: 'Refactoring' });
+    notify({
+      message: tr('No language server can rename symbols in this file'),
+      severity: 'info',
+      source: tr('Refactoring'),
+    });
     return;
   }
   startInlineRename(await loadMonaco(), h.ed, h.doc, word, pos);
@@ -435,7 +459,7 @@ async function inlineRename(): Promise<void> {
 async function quickActions(): Promise<void> {
   const h = here();
   if (!h) {
-    notify({ message: 'Open a source file to refactor it', severity: 'info', source: 'Refactoring' });
+    notify({ message: tr('Open a source file to refactor it'), severity: 'info', source: tr('Refactoring') });
     return;
   }
   const sel = h.ed.getSelection();
@@ -463,19 +487,19 @@ async function quickActions(): Promise<void> {
   };
   const engine = groups.flat().filter((r) => !r.disabled);
   const engineItems = (fileLevel: boolean) =>
-    engine.filter((r) => isFileLevel(r) === fileLevel).map((r) => command(r.command, plainLabel(r.label)));
+    engine.filter((r) => isFileLevel(r) === fileLevel).map((r) => command(r.command, plainLabel(tr(r.label))));
   const items: Item[] = [
     ...actions.filter(isFix).map(action('fix')),
-    ...(canRename(h.doc) ? [command('refactor.rename', 'Rename Symbol…', 'f2')] : []),
+    ...(canRename(h.doc) ? [command('refactor.rename', tr('Rename Symbol…'), 'f2')] : []),
     ...engineItems(false),
     ...actions.filter((a) => !isFix(a)).map(action('clangd')),
     ...engineItems(true),
   ];
   if (!items.length) {
-    notify({ message: 'No refactorings here', severity: 'info', source: 'Refactoring' });
+    notify({ message: tr('No refactorings here'), severity: 'info', source: tr('Refactoring') });
     return;
   }
-  const picked = await showQuickPick(items, { placeholder: 'Refactor' });
+  const picked = await showQuickPick(items, { placeholder: tr('Refactor') });
   if (!picked) return;
   const value = picked.value;
   if (typeof value === 'string') {
@@ -677,15 +701,15 @@ export const refactorCommands: UiCommand[] = [
       const s = await refactorApi.engineStatus();
       if (!s.installed) {
         notify({
-          message: 'The refactoring engine is not installed',
-          detail: 'clangd refactorings still work; they are not parsed before applying.',
+          message: tr('The refactoring engine is not installed'),
+          detail: tr('clangd refactorings still work; they are not parsed before applying.'),
           severity: 'info',
-          source: 'Refactoring',
+          source: tr('Refactoring'),
         });
         return;
       }
       await refactorApi.engineRestart();
-      notify({ message: 'The refactoring engine will restart with the next refactoring', severity: 'info' });
+      notify({ message: tr('The refactoring engine will restart with the next refactoring'), severity: 'info' });
     },
   },
 ];
@@ -729,7 +753,7 @@ export async function initRefactorEditor(): Promise<void> {
             command: { id: RUN_ACTION, title: a.title, arguments: [doc.path, a] },
           })),
           ...engine.map((r) => {
-            const title = plainLabel(r.label);
+            const title = plainLabel(tr(r.label));
             return { title, kind: r.kind, command: { id: RUN_COMMAND, title, arguments: [r.command] } };
           }),
         ],

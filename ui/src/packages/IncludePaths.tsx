@@ -1,11 +1,17 @@
 /** Include Paths & Libraries per target, with where each comes from
  *  (CMake, MSYS2, vcpkg, toolchain, asm package, manual). A manual add
  *  writes CMake (reviewed as a diff). */
+
 import { createMemo, createResource, createSignal, For, type JSX, Show } from 'solid-js';
 import { build, refreshInfo } from '../build/build.ts';
+import { mark, tr } from '../i18n/i18n.ts';
 import { showInputBox } from '../workbench/palette.ts';
 import { packagesApi } from './api.ts';
 import { addPackages, pkg } from './packages.ts';
+
+/** Where a path comes from (packages.rs); the rest are names: CMake, MSYS2, vcpkg. */
+const ORIGINS = [mark('toolchain'), mark('asm package'), mark('manual')];
+const originLabel = (origin: string) => (ORIGINS.includes(origin) ? tr(origin) : origin);
 
 export function IncludePaths(): JSX.Element {
   const [target, setTarget] = createSignal<string | null>(null);
@@ -29,9 +35,9 @@ export function IncludePaths(): JSX.Element {
     const value = await showInputBox({
       prompt:
         kind === 'include'
-          ? `Include folder for ${t.name} (absolute, or relative to the project)`
-          : `Library for ${t.name} (a .a/.lib file, or a name like ws2_32)`,
-      validate: (v) => (v.trim() ? null : 'Enter a value.'),
+          ? tr('Include folder for {0} (absolute, or relative to the project)', t.name)
+          : tr('Library for {0} (a .a/.lib file, or a name like ws2_32)', t.name),
+      validate: (v) => (v.trim() ? null : tr('Enter a value.')),
     });
     if (!value) return;
     await addPackages(root, [{ source: 'manual', kind, package: value.trim() }], {
@@ -44,29 +50,29 @@ export function IncludePaths(): JSX.Element {
       <div class="setup-inner">
         <header class="setup-header">
           <div>
-            <h1>Include Paths &amp; Libraries</h1>
-            <p class="muted">What each target compiles and links with, from CMake's last configure.</p>
+            <h1>{tr('Include Paths & Libraries')}</h1>
+            <p class="muted">{tr("What each target compiles and links with, from CMake's last configure.")}</p>
           </div>
         </header>
         <Show
           when={build.info?.configured}
-          fallback={<p class="muted">Configure or build the project first (Ctrl+Shift+B).</p>}
+          fallback={<p class="muted">{tr('Configure or build the project first (Ctrl+Shift+B).')}</p>}
         >
           <div class="row-gap">
             <select
               class="select"
               value={current()?.name ?? ''}
               onChange={(e) => setTarget(e.currentTarget.value)}
-              aria-label="Target"
+              aria-label={tr('Target')}
             >
               <For each={data()?.targets ?? []}>{(t) => <option value={t.name}>{t.name}</option>}</For>
             </select>
             <span class="bl-spacer" />
             <button type="button" class="btn-ghost" onClick={() => void addManual('include')} data-action="add-include">
-              Add include folder…
+              {tr('Add include folder…')}
             </button>
             <button type="button" class="btn-ghost" onClick={() => void addManual('library')} data-action="add-library">
-              Add library…
+              {tr('Add library…')}
             </button>
             <button
               type="button"
@@ -75,7 +81,7 @@ export function IncludePaths(): JSX.Element {
                 void refreshInfo().then(() => refetch());
               }}
             >
-              Refresh
+              {tr('Refresh')}
             </button>
           </div>
           <Show when={data.error}>
@@ -85,14 +91,14 @@ export function IncludePaths(): JSX.Element {
             {(t) => (
               <>
                 <section class="setup-card">
-                  <h2>Include paths</h2>
+                  <h2>{tr('Include paths')}</h2>
                   <table class="pe-table pkg-table" data-section="includes">
                     <tbody>
                       <For
                         each={t().includes}
                         fallback={
                           <tr>
-                            <td class="muted">Only the compiler's default folders.</td>
+                            <td class="muted">{tr("Only the compiler's default folders.")}</td>
                           </tr>
                         }
                       >
@@ -103,10 +109,10 @@ export function IncludePaths(): JSX.Element {
                             </td>
                             <td>
                               <span class="pill" data-origin={i.origin}>
-                                {i.origin}
+                                {originLabel(i.origin)}
                               </span>
                               <Show when={i.system}>
-                                <span class="pill">system</span>
+                                <span class="pill">{tr('system')}</span>
                               </Show>
                             </td>
                           </tr>
@@ -116,14 +122,14 @@ export function IncludePaths(): JSX.Element {
                   </table>
                 </section>
                 <section class="setup-card">
-                  <h2>Libraries</h2>
+                  <h2>{tr('Libraries')}</h2>
                   <table class="pe-table pkg-table" data-section="libraries">
                     <tbody>
                       <For
                         each={t().libraries}
                         fallback={
                           <tr>
-                            <td class="muted">None besides the defaults.</td>
+                            <td class="muted">{tr('None besides the defaults.')}</td>
                           </tr>
                         }
                       >
@@ -134,7 +140,7 @@ export function IncludePaths(): JSX.Element {
                             </td>
                             <td>
                               <span class="pill" data-origin={l.origin}>
-                                {l.origin}
+                                {originLabel(l.origin)}
                               </span>
                             </td>
                           </tr>
@@ -145,7 +151,7 @@ export function IncludePaths(): JSX.Element {
                 </section>
                 <Show when={t().defines.length}>
                   <section class="setup-card">
-                    <h2>Definitions</h2>
+                    <h2>{tr('Definitions')}</h2>
                     <p>
                       <For each={t().defines}>{(d) => <code class="pkg-define">{d}</code>}</For>
                     </p>

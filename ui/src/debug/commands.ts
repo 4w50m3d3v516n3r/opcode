@@ -1,12 +1,15 @@
 /** Debug commands (spec section 6/9), all on the Command Bus. */
+
 import type { UiCommand } from '../core/commands.ts';
 import { notify } from '../core/notifications.ts';
 import { activeDoc, cursor } from '../editor/editorHost.ts';
+import { tr } from '../i18n/i18n.ts';
 import { layoutActions } from '../workbench/layoutStore.ts';
 import { showInputBox, showQuickPick } from '../workbench/palette.ts';
 import { debugApi } from './api.ts';
 import { toggleBreakpoint } from './breakpoints.ts';
 import {
+  clearConsole,
   continueRun,
   debug,
   isActive,
@@ -43,7 +46,7 @@ async function attach(args: unknown): Promise<void> {
       list
         .filter((p) => p.pid > 4)
         .map((p) => ({ id: String(p.pid), value: p.pid, label: p.name, description: `PID ${p.pid} · ${p.memory}` })),
-      { placeholder: 'Attach to process' },
+      { placeholder: tr('Attach to process') },
     );
     pid = picked?.value as number | undefined;
   }
@@ -152,7 +155,7 @@ export const debugCommands: UiCommand[] = [
         typeof given === 'string'
           ? given
           : await showInputBox({
-              prompt: 'Program arguments (quote arguments with spaces; empty uses the run profile’s)',
+              prompt: tr('Program arguments (quote arguments with spaces; empty uses the run profile’s)'),
               value: programArgsText(),
             });
       if (text !== undefined) setProgramArgsText(text);
@@ -193,13 +196,14 @@ export const debugCommands: UiCommand[] = [
     category: 'Debug',
     handler: () => layoutActions.reveal('debug-console'),
   },
+  { id: 'debug.clearConsole', title: 'Clear Debug Console', category: 'Debug', handler: () => clearConsole() },
   {
     id: 'debug.evaluate',
     title: 'Evaluate Expression',
     category: 'Debug',
     description: 'Args: { "expression" }; evaluates in the selected frame.',
     handler: async (args) => {
-      if (!isActive()) return notify({ message: 'Not debugging.', severity: 'info' });
+      if (!isActive()) return notify({ message: tr('Not debugging.'), severity: 'info' });
       const e = argObj(args).expression;
       const { evaluate } = await import('./session.ts');
       return evaluate(typeof e === 'string' ? e : activeDoc() ? (cursor()?.word ?? '') : '', 'watch');

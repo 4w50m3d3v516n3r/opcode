@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.4.0
+
+**New**
+
+- **German interface.** Opcode follows the language of Windows; the setting
+  `ui.language` picks English or German, and the menus and windows switch
+  right away. The editor's own texts (find box, command palette) follow after
+  Help > Reload Window. Messages of the compiler, GDB, the language servers,
+  the refactoring engine and Opcode's log stay English.
+- **Output, Build, Debug Console and Terminal can be cleared**: a button at
+  the top right, the context menu (with Copy), and commands you can give
+  keys.
+
+**Fixed**
+
+- **Windows can be dragged from one dock to another again.** Drop a tab on
+  another group, between its tabs, or on the dock guide; Esc cancels.
+
 ## 0.3.5
 
 **Fixed**

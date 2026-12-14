@@ -1,6 +1,7 @@
 import { For, type JSX } from 'solid-js';
 import { run } from '../core/commands.ts';
 import { formatKey } from '../core/keybindings.ts';
+import { mark, tr } from '../i18n/i18n.ts';
 import { Icon, type IconName } from '../ui/Icon.tsx';
 import { keyFor } from '../workbench/keys.ts';
 
@@ -12,20 +13,20 @@ interface Action {
 }
 
 const START: Action[] = [
-  { icon: 'folder', label: 'Open Folder…', command: 'file.openFolder' },
-  { icon: 'files', label: 'Open File…', command: 'file.openFile' },
-  { icon: 'search', label: 'Go to File…', command: 'workbench.quickOpen' },
-  { icon: 'output', label: 'New Terminal', command: 'terminal.new' },
-  { icon: 'newFile', label: 'New Project…', command: 'project.new' },
-  { icon: 'chip', label: 'Set Up Toolchains…', command: 'toolchains.setup' },
+  { icon: 'folder', label: mark('Open Folder…'), command: 'file.openFolder' },
+  { icon: 'files', label: mark('Open File…'), command: 'file.openFile' },
+  { icon: 'search', label: mark('Go to File…'), command: 'workbench.quickOpen' },
+  { icon: 'output', label: mark('New Terminal'), command: 'terminal.new' },
+  { icon: 'newFile', label: mark('New Project…'), command: 'project.new' },
+  { icon: 'chip', label: mark('Set Up Toolchains…'), command: 'toolchains.setup' },
 ];
 
 const EXPLORE: Action[] = [
-  { icon: 'theme', label: 'Color Theme', command: 'workbench.selectTheme' },
-  { icon: 'settings', label: 'Settings', command: 'workbench.openSettings' },
-  { icon: 'command', label: 'Keyboard Shortcuts', command: 'keybindings.open' },
-  { icon: 'plugins', label: 'Plugins', command: 'workbench.showPlugins' },
-  { icon: 'chip', label: 'Claude', command: 'claude.show' },
+  { icon: 'theme', label: mark('Color Theme'), command: 'workbench.selectTheme' },
+  { icon: 'settings', label: mark('Settings'), command: 'workbench.openSettings' },
+  { icon: 'command', label: mark('Keyboard Shortcuts'), command: 'keybindings.open' },
+  { icon: 'plugins', label: mark('Plugins'), command: 'workbench.showPlugins' },
+  { icon: 'chip', label: mark('Claude'), command: 'claude.show' },
 ];
 
 function ActionList(props: { title: string; items: Action[] }): JSX.Element {
@@ -43,10 +44,10 @@ function ActionList(props: { title: string; items: Action[] }): JSX.Element {
                   class="welcome-action"
                   disabled={!a.command}
                   onClick={() => a.command && run(a.command)}
-                  title={a.note ? `Arrives in milestone ${a.note}` : undefined}
+                  title={a.note ? tr('Arrives in milestone {0}', a.note) : undefined}
                 >
                   <Icon name={a.icon} size={16} />
-                  <span>{a.label}</span>
+                  <span>{tr(a.label)}</span>
                   {a.note && <span class="pill">{a.note}</span>}
                   {key && <kbd>{formatKey(key)}</kbd>}
                 </button>
@@ -78,17 +79,18 @@ export function Welcome(): JSX.Element {
           <div>
             <h1>opcode</h1>
             <p class="welcome-tag">
-              C <span>·</span> C++ <span>·</span> NASM <span>·</span> GAS — on the GNU toolchain
+              C <span>·</span> C++ <span>·</span> NASM <span>·</span> {tr('GAS — on the GNU toolchain')}
             </p>
           </div>
         </header>
         <div class="welcome-grid">
-          <ActionList title="Start" items={START} />
-          <ActionList title="Explore" items={EXPLORE} />
+          <ActionList title={tr('Start')} items={START} />
+          <ActionList title={tr('Explore')} items={EXPLORE} />
         </div>
         <p class="welcome-foot">
-          Everything is in the menus and toolbars. Drag a window's tab to dock it elsewhere; debugging switches to its
-          own window layout and back.
+          {tr(
+            "Everything is in the menus and toolbars. Drag a window's tab to dock it elsewhere; debugging switches to its own window layout and back.",
+          )}
         </p>
       </div>
     </div>

@@ -3,6 +3,7 @@
  * support ("ctrl+k ctrl+t"). Keys come from `KeyboardEvent.code` so bindings
  * follow physical key positions, independent of the keyboard layout.
  */
+import { mark, tr } from '../i18n/i18n.ts';
 
 export interface Keybinding {
   key: string;
@@ -106,16 +107,17 @@ export function eventToKey(e: KeyEventLike): string | null {
   return [...mods, name].join('+');
 }
 
+/** As the keyboard is labelled: German keyboards say Strg, Umschalt, Entf. */
 const DISPLAY: Record<string, string> = {
-  ctrl: 'Ctrl',
-  shift: 'Shift',
+  ctrl: mark('Ctrl'),
+  shift: mark('Shift'),
   alt: 'Alt',
   meta: 'Win',
   escape: 'Esc',
-  enter: 'Enter',
-  space: 'Space',
-  break: 'Break',
-  delete: 'Del',
+  enter: mark('Enter'),
+  space: mark('Space'),
+  break: mark('Break'),
+  delete: mark('Del'),
   up: '↑',
   down: '↓',
   left: '←',
@@ -129,7 +131,7 @@ export function formatKey(key: string): string {
     .map((part) =>
       part
         .split('+')
-        .map((p) => DISPLAY[p] ?? (p.length === 1 ? p.toUpperCase() : p.toUpperCase()))
+        .map((p) => (DISPLAY[p] ? tr(DISPLAY[p]) : p.toUpperCase()))
         .join('+'),
     )
     .join(' ');

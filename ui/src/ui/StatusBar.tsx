@@ -4,6 +4,7 @@ import { run } from '../core/commands.ts';
 import { cancelTask, tasks } from '../core/tasks.ts';
 import { currentTheme } from '../core/theme.ts';
 import { cursor } from '../editor/editorHost.ts';
+import { tr } from '../i18n/i18n.ts';
 import { lspServers } from '../lsp/manager.ts';
 import { statusItems } from '../plugins/extras.ts';
 import { pluginViews } from '../plugins/host.ts';
@@ -39,19 +40,19 @@ export function StatusBar(props: { version: string }): JSX.Element {
         return {
           text: `${sub} · GCC ${cfg?.tools.gcc?.version ?? ''}`.trim(),
           cls: 'sb-ok',
-          title: `Toolchain ready: ${cfg?.environment.label}`,
+          title: tr('Toolchain ready: {0}', cfg?.environment.label),
         };
       }
       case 'stale':
         return {
-          text: 'Toolchain changed: re-validate',
+          text: tr('Toolchain changed: re-validate'),
           cls: 'sb-warn',
-          title: `Changed since validation: ${st.quick.changed.join(', ')}`,
+          title: tr('Changed since validation: {0}', st.quick.changed.join(', ')),
         };
       case 'incomplete':
-        return { text: 'Toolchain not ready', cls: 'sb-warn', title: 'Open Toolchain Setup to fix it' };
+        return { text: tr('Toolchain not ready'), cls: 'sb-warn', title: tr('Open Toolchain Setup to fix it') };
       default:
-        return { text: 'Toolchains: not configured', cls: 'sb-warn', title: 'Open Toolchain Setup' };
+        return { text: tr('Toolchains: not configured'), cls: 'sb-warn', title: tr('Open Toolchain Setup') };
     }
   };
   return (
@@ -71,7 +72,7 @@ export function StatusBar(props: { version: string }): JSX.Element {
           type="button"
           class="sb-item"
           onClick={() => run('build.selectRunProfile')}
-          title="Run profile (Ctrl+F5 runs it)"
+          title={tr('Run profile (Ctrl+F5 runs it)')}
           data-run-profile={currentProfile() ?? ''}
         >
           <Icon name="play" size={12} />
@@ -84,11 +85,11 @@ export function StatusBar(props: { version: string }): JSX.Element {
             type="button"
             class={`sb-item ${l().ok ? 'sb-ok' : 'sb-warn'}`}
             onClick={() => run('build.showLog')}
-            title="Last build (click for the log)"
+            title={tr('Last build (click for the log)')}
             data-build-result={l().ok ? 'ok' : 'failed'}
           >
             <Icon name={l().ok ? 'success' : 'error'} size={13} />
-            <span>{l().ok ? 'Build succeeded' : l().cancelled ? 'Build cancelled' : 'Build failed'}</span>
+            <span>{l().ok ? tr('Build succeeded') : l().cancelled ? tr('Build cancelled') : tr('Build failed')}</span>
           </button>
         )}
       </Show>
@@ -107,13 +108,13 @@ export function StatusBar(props: { version: string }): JSX.Element {
             </Show>
             <Show when={t.cancellable}>
               <button type="button" class="btn-link" onClick={() => cancelTask(t.id)}>
-                Cancel
+                {tr('Cancel')}
               </button>
             </Show>
           </span>
         )}
       </For>
-      <button type="button" class="sb-item" onClick={() => run('workbench.showProblems')} title="Problems">
+      <button type="button" class="sb-item" onClick={() => run('workbench.showProblems')} title={tr('Problems')}>
         <Icon name="error" size={13} />
         <span>{problemCounts().errors}</span>
         <Icon name="warning" size={13} />
@@ -134,7 +135,7 @@ export function StatusBar(props: { version: string }): JSX.Element {
         )}
       </For>
       <Show when={pendingChord()}>
-        <span class="sb-item sb-chord">({pendingChord()}) waiting for second key…</span>
+        <span class="sb-item sb-chord">{tr('({0}) waiting for second key…', pendingChord())}</span>
       </Show>
       <For each={statusItems.filter((i) => (i.alignment ?? 'right') === 'left')}>
         {(i) => (
@@ -171,8 +172,8 @@ export function StatusBar(props: { version: string }): JSX.Element {
               class="sb-item"
               onClick={() => run('editor.action', { id: 'editor.action.gotoLine' })}
             >
-              Ln {c().line}, Col {c().column}
-              <Show when={c().selectionLength}> ({c().selectionLength} selected)</Show>
+              {tr('Ln {0}, Col {1}', c().line, c().column)}
+              <Show when={c().selectionLength}> {tr('({0} selected)', c().selectionLength)}</Show>
             </button>
             <span class="sb-item">{ENCODING_LABEL[c().doc.encoding] ?? c().doc.encoding}</span>
             <span class="sb-item">{c().doc.model.getEOL() === '\r\n' ? 'CRLF' : 'LF'}</span>
@@ -180,14 +181,14 @@ export function StatusBar(props: { version: string }): JSX.Element {
               type="button"
               class="sb-item"
               onClick={() => run('editor.changeLanguage')}
-              title="Change language mode"
+              title={tr('Change language mode')}
             >
               {c().doc.model.getLanguageId()}
             </button>
           </>
         )}
       </Show>
-      <button type="button" class="sb-item" onClick={() => run('workbench.showPlugins')} title="Plugins">
+      <button type="button" class="sb-item" onClick={() => run('workbench.showPlugins')} title={tr('Plugins')}>
         <Icon name="plugins" size={13} />
         <span>
           {counts().active}/{counts().total}
@@ -196,7 +197,7 @@ export function StatusBar(props: { version: string }): JSX.Element {
           <span class="sb-badge">{counts().broken}</span>
         </Show>
       </button>
-      <button type="button" class="sb-item" onClick={() => run('workbench.selectTheme')} title="Color theme">
+      <button type="button" class="sb-item" onClick={() => run('workbench.selectTheme')} title={tr('Color theme')}>
         <Icon name="theme" size={13} />
         <span>{currentTheme()?.label ?? '—'}</span>
       </button>

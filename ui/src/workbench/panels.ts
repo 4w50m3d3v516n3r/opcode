@@ -1,5 +1,6 @@
 import type { JSX } from 'solid-js';
 import type { PanelInfo } from '../core/layout.ts';
+import { tr } from '../i18n/i18n.ts';
 import type { IconName } from '../ui/Icon.tsx';
 
 export interface PanelDef extends PanelInfo {
@@ -45,6 +46,12 @@ export function panel(id: string): PanelDef | undefined {
 
 export function forgetPanel(id: string): void {
   made.delete(id);
+}
+
+/** The title to show: a tool window's in the language of the interface, a document's as it is. */
+export function titleOf(id: string): string | undefined {
+  const p = panel(id);
+  return p && (registry.has(id) ? tr(p.title) : p.title);
 }
 
 /** Static panels only (dynamic ones are not restored across restarts). */

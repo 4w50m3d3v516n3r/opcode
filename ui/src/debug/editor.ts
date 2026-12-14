@@ -1,11 +1,13 @@
 /** Debugging in the editor: breakpoints in the gutter (C, C++, NASM, GAS
  * alike), the execution line, frame lines, and hover evaluation while
  * stopped (registers in assembly files). */
+
 import type * as Monaco from 'monaco-editor/editor/editor.api.js';
 import { createEffect, createRoot, on } from 'solid-js';
 import { allDocs, type Doc, docForModel, getDoc, onDocOpened } from '../editor/documents.ts';
 import { onEditorCreated } from '../editor/editorHost.ts';
 import { loadMonaco } from '../editor/monaco.ts';
+import { tr } from '../i18n/i18n.ts';
 import { breakpoints, fileBreakpoints, onBreakpointsChanged, toggleBreakpoint } from './breakpoints.ts';
 import { debug, evaluate, isStopped, stopTick } from './session.ts';
 
@@ -31,9 +33,9 @@ function decorate(doc: Doc): void {
             ? 'dbg-bp-conditional'
             : 'dbg-bp';
     const hover = [
-      b.message ?? (b.verified === false ? 'Breakpoint (not bound to code)' : 'Breakpoint'),
+      b.message ?? (b.verified === false ? tr('Breakpoint (not bound to code)') : tr('Breakpoint')),
       b.condition ? `Condition: ${b.condition}` : '',
-      b.hitCondition ? `Hit count: ${b.hitCondition}` : '',
+      b.hitCondition ? tr('Hit count: {0}', b.hitCondition) : '',
       b.logMessage ? `Log: ${b.logMessage}` : '',
     ]
       .filter(Boolean)

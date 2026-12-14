@@ -1,20 +1,22 @@
 /** Memory (spec section 9): hex + ASCII, formats, go to expression, follow
  * pointer, edit bytes, region info, live updates on every stop. */
+
 import { createEffect, createMemo, createSignal, For, type JSX, on, Show } from 'solid-js';
 import { notify } from '../core/notifications.ts';
+import { mark, tr } from '../i18n/i18n.ts';
 import { debugApi } from './api.ts';
 import { debug, evaluate, isStopped, stopTick } from './session.ts';
 
 type Format = 'hex8' | 'hex16' | 'hex32' | 'hex64' | 'i32' | 'u32' | 'f32' | 'f64';
 const FORMATS: [Format, string, number][] = [
-  ['hex8', 'Hex bytes', 1],
-  ['hex16', 'Hex 16-bit', 2],
-  ['hex32', 'Hex 32-bit', 4],
-  ['hex64', 'Hex 64-bit', 8],
-  ['i32', 'Signed 32-bit', 4],
-  ['u32', 'Unsigned 32-bit', 4],
-  ['f32', 'Float', 4],
-  ['f64', 'Double', 8],
+  ['hex8', mark('Hex bytes'), 1],
+  ['hex16', mark('Hex 16-bit'), 2],
+  ['hex32', mark('Hex 32-bit'), 4],
+  ['hex64', mark('Hex 64-bit'), 8],
+  ['i32', mark('Signed 32-bit'), 4],
+  ['u32', mark('Unsigned 32-bit'), 4],
+  ['f32', mark('Float'), 4],
+  ['f64', mark('Double'), 8],
 ];
 const PAGE = 256;
 const PER_ROW = 16;
@@ -37,12 +39,12 @@ async function goTo(expression: string): Promise<void> {
     else {
       const r = await evaluate(e, 'watch');
       const ref = r.memoryReference ?? /0x[0-9a-f]+/i.exec(r.result)?.[0];
-      if (!ref) throw new Error(`${e} = ${r.result} is not an address`);
+      if (!ref) throw new Error(tr('{0} = {1} is not an address', e, r.result));
       address = BigInt(ref);
     }
     setTarget({ expression: e, address });
   } catch (err) {
-    notify({ message: 'Cannot show that memory', detail: String(err), severity: 'error' });
+    notify({ message: tr('Cannot show that memory'), detail: String(err), severity: 'error' });
   }
 }
 
@@ -108,7 +110,7 @@ export function MemoryView(): JSX.Element {
       for (let i = 0; i < raw.length; i++) arr[i] = raw.charCodeAt(i);
       setPrevious(bytes());
       setBytes(arr);
-      setUnreadable(arr.length < PAGE ? `${PAGE - arr.length} bytes could not be read` : null);
+      setUnreadable(arr.length < PAGE ? tr('{0} bytes could not be read', PAGE - arr.length) : null);
       const reg = await debugApi.request<{ kind: string; section?: string; module?: string; symbol?: string }>(
         'opcode/region',
         { address: `0x${t.address.toString(16)}` },
@@ -116,11 +118,11 @@ export function MemoryView(): JSX.Element {
       setRegion(
         [
           reg.kind === 'stack'
-            ? 'thread stack'
+            ? tr('thread stack')
             : reg.kind === 'module'
-              ? `${reg.section} of ${reg.module?.split(/[\\/]/).pop()}`
-              : 'heap or other memory',
-          reg.symbol ? `near ${reg.symbol}` : '',
+              ? tr('{0} of {1}', reg.section, reg.module?.split(/[\\/]/).pop())
+              : tr('heap or other memory'),
+          reg.symbol ? tr('near {0}', reg.symbol) : '',
         ]
           .filter(Boolean)
           .join(', '),
@@ -160,12 +162,13 @@ export function MemoryView(): JSX.Element {
   const edit = async (offset: number, current: string) => {
     const { showInputBox } = await import('../workbench/palette.ts');
     const v = await showInputBox({
-      prompt: `New bytes at offset ${offset} (hex, e.g. "90 90" or "deadbeef")`,
+      prompt: tr('New bytes at offset {0} (hex, e.g. "90 90" or "deadbeef")', offset),
       value: fmt() === 'hex8' ? current : '',
     });
     if (!v) return;
     const hex = v.replace(/[\s,]/g, '');
-    if (!/^([0-9a-f]{2})+$/i.test(hex)) return notify({ message: 'Enter hex bytes, e.g. 90 90', severity: 'error' });
+    if (!/^([0-9a-f]{2})+$/i.test(hex))
+      return notify({ message: tr('Enter hex bytes, e.g. 90 90'), severity: 'error' });
     const data = new Uint8Array(hex.length / 2);
     for (let i = 0; i < data.length; i++) data[i] = Number.parseInt(hex.slice(i * 2, i * 2 + 2), 16);
     try {
@@ -176,7 +179,7 @@ export function MemoryView(): JSX.Element {
       });
       await load();
     } catch (e) {
-      notify({ message: 'Writing memory failed', detail: String(e), severity: 'error' });
+      notify({ message: tr('Writing memory failed'), detail: String(e), severity: 'error' });
     }
   };
 
@@ -199,21 +202,21 @@ export function MemoryView(): JSX.Element {
             class="input small mono"
             value={input()}
             onInput={(e) => setInput(e.currentTarget.value)}
-            placeholder="Address or expression"
-            aria-label="Address or expression"
+            placeholder={tr('Address or expression')}
+            aria-label={tr('Address or expression')}
             data-field="memory-address"
           />
           <button type="submit" class="btn-ghost" disabled={!isStopped()}>
-            Go
+            {tr('Go')}
           </button>
         </form>
         <select
           class="select"
           value={fmt()}
           onChange={(e) => setFmt(e.currentTarget.value as Format)}
-          aria-label="Format"
+          aria-label={tr('Format')}
         >
-          <For each={FORMATS}>{([k, l]) => <option value={k}>{l}</option>}</For>
+          <For each={FORMATS}>{([k, l]) => <option value={k}>{tr(l)}</option>}</For>
         </select>
         <button
           type="button"
@@ -236,10 +239,13 @@ export function MemoryView(): JSX.Element {
         </span>
       </div>
       <div class="mem-body panel-scroll">
-        <Show when={isStopped()} fallback={<p class="dbg-empty">Memory can be read while the program is stopped.</p>}>
+        <Show
+          when={isStopped()}
+          fallback={<p class="dbg-empty">{tr('Memory can be read while the program is stopped.')}</p>}
+        >
           <Show
             when={target()}
-            fallback={<p class="dbg-empty">Enter an address or expression (e.g. $rsp, &amp;values[0]).</p>}
+            fallback={<p class="dbg-empty">{tr('Enter an address or expression (e.g. $rsp, &values[0]).')}</p>}
           >
             <Show when={unreadable()}>
               <p class="cv-note">{unreadable()}</p>
@@ -257,7 +263,7 @@ export function MemoryView(): JSX.Element {
                               type="button"
                               class="mem-cell"
                               classList={{ changed: r.changed[i()] }}
-                              title="Double-click or Enter to edit; Ctrl+click a pointer (hex 32/64) to follow it"
+                              title={tr('Double-click or Enter to edit; Ctrl+click a pointer (hex 32/64) to follow it')}
                               onDblClick={() => void edit(r.offset + i() * size(), c)}
                               onKeyDown={(e) => e.key === 'Enter' && void edit(r.offset + i() * size(), c)}
                               onClick={(e) => e.ctrlKey && follow(c)}
@@ -275,7 +281,7 @@ export function MemoryView(): JSX.Element {
               </tbody>
             </table>
             <p class="muted small mem-hint">
-              Double-click a value to edit it. Ctrl+click a 32/64-bit hex value to follow the pointer.
+              {tr('Double-click a value to edit it. Ctrl+click a 32/64-bit hex value to follow the pointer.')}
             </p>
           </Show>
         </Show>

@@ -2,8 +2,10 @@
  * Terminal sessions (ConPTY in the core, xterm.js here). Sessions live
  * outside any component, so hiding or moving the panel never kills a shell.
  */
+
 import { FitAddon } from '@xterm/addon-fit';
 import { Terminal } from '@xterm/xterm';
+import { tr } from '../i18n/i18n.ts';
 import '@xterm/xterm/css/xterm.css';
 import { createEffect, createRoot, createSignal } from 'solid-js';
 import { ipc } from '../core/ipc.ts';
@@ -86,7 +88,9 @@ async function listen(): Promise<void> {
 
 function markExited(s: Session, code: number | null): void {
   s.exited = true;
-  s.term.write(`\r\n\x1b[2m[process exited${code === null ? '' : ` with code ${code}`}]\x1b[0m\r\n`);
+  s.term.write(
+    `\r\n\x1b[2m[${code === null ? tr('process exited') : tr('process exited with code {0}', code)}]\x1b[0m\r\n`,
+  );
   setList([...sessions.values()]);
 }
 
@@ -126,7 +130,7 @@ export async function createTerminal(opts: TerminalOptions = {}): Promise<Sessio
     );
   } catch (e) {
     term.dispose();
-    notify({ message: 'Could not start a terminal', detail: String(e), severity: 'error' });
+    notify({ message: tr('Could not start a terminal'), detail: String(e), severity: 'error' });
     return undefined;
   }
   term.onData((d) => void ipc.terminalWrite(id, d).catch(() => {}));
@@ -141,6 +145,11 @@ export async function createTerminal(opts: TerminalOptions = {}): Promise<Sessio
   if (missed && missed.exit !== undefined) markExited(s, missed.exit);
   setActive(id);
   return s;
+}
+
+/** Everything but the line with the prompt. */
+export function clearTerminal(): void {
+  getSession(active())?.term.clear();
 }
 
 export function killTerminal(id: number): void {

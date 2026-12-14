@@ -1,4 +1,5 @@
 import { createMemo, For, type JSX, Match, onMount, Show, Switch } from 'solid-js';
+import { tr } from '../i18n/i18n.ts';
 import { Icon } from '../ui/Icon.tsx';
 import { type EnvReport, envArch, type ProbeResult, type ToolReport, toolchainApi } from './api.ts';
 import {
@@ -18,16 +19,16 @@ import {
 } from './setup.ts';
 
 function toolState(t: ToolReport, skipped: boolean): { label: string; cls: string } {
-  if (skipped) return { label: 'Skipped', cls: 'skip' };
+  if (skipped) return { label: tr('Skipped'), cls: 'skip' };
   switch (t.state) {
     case 'found':
-      return { label: t.version ?? 'Found', cls: 'ok' };
+      return { label: t.version ?? tr('Found'), cls: 'ok' };
     case 'missing':
-      return { label: 'Missing', cls: 'missing' };
+      return { label: tr('Missing'), cls: 'missing' };
     case 'tooOld':
-      return { label: `${t.version} (needs ${t.min}+)`, cls: 'broken' };
+      return { label: tr('{0} (needs {1}+)', t.version, t.min), cls: 'broken' };
     case 'broken':
-      return { label: 'Broken', cls: 'broken' };
+      return { label: tr('Broken'), cls: 'broken' };
   }
 }
 
@@ -47,17 +48,17 @@ function EnvCard(props: { report: EnvReport }): JSX.Element {
         <span class="env-label">{r().environment.label}</span>
         <span class="env-sub">
           {r().missingRequired === 0
-            ? `All ${required()} tools found`
-            : `${required() - r().missingRequired} of ${required()} tools found`}
+            ? tr('All {0} tools found', required())
+            : tr('{0} of {1} tools found', required() - r().missingRequired, required())}
           {r().canInstall
-            ? ' · can install missing tools'
+            ? tr(' · can install missing tools')
             : r().environment.kind === 'standalone'
-              ? ' · standalone (no package manager)'
+              ? tr(' · standalone (no package manager)')
               : ''}
         </span>
       </span>
       <span class={`chip ${r().missingRequired === 0 ? 'ok' : 'missing'}`}>
-        {r().missingRequired === 0 ? 'Complete' : `${r().missingRequired} missing`}
+        {r().missingRequired === 0 ? tr('Complete') : tr('{0} missing', r().missingRequired)}
       </span>
     </button>
   );
@@ -75,7 +76,7 @@ function ToolRow(props: { tool: ToolReport; env: EnvReport }): JSX.Element {
       <td class="tool-name">
         {t().name}
         <Show when={!t().required}>
-          <span class="muted"> (optional)</span>
+          <span class="muted"> {tr('(optional)')}</span>
         </Show>
       </td>
       <td class={`tool-state ${st().cls}`}>{st().label}</td>
@@ -85,11 +86,11 @@ function ToolRow(props: { tool: ToolReport; env: EnvReport }): JSX.Element {
           <Match when={t().path}>
             {t().path}
             <Show when={t().source === 'override'}>
-              <span class="pill">your choice</span>
+              <span class="pill">{tr('your choice')}</span>
             </Show>
           </Match>
           <Match when={t().package && props.env.canInstall}>
-            <span class="muted">package {t().package}</span>
+            <span class="muted">{tr('package {0}', t().package)}</span>
           </Match>
         </Switch>
       </td>
@@ -102,16 +103,16 @@ function ToolRow(props: { tool: ToolReport; env: EnvReport }): JSX.Element {
               disabled={setup.phase !== 'idle'}
               onClick={() => installMissing([t().id])}
             >
-              {t().state === 'tooOld' ? 'Upgrade' : 'Install'}
+              {t().state === 'tooOld' ? tr('Upgrade') : tr('Install')}
             </button>
           </Show>
           <button type="button" class="btn-ghost" disabled={setup.phase !== 'idle'} onClick={() => pointToTool(t().id)}>
-            Point to…
+            {tr('Point to…')}
           </button>
         </Show>
         <Show when={t().state !== 'found' || skipped()}>
           <button type="button" class="btn-link" onClick={() => toggleSkip(t().id)}>
-            {skipped() ? 'Use' : 'Skip'}
+            {skipped() ? tr('Use') : tr('Skip')}
           </button>
         </Show>
       </td>
@@ -142,7 +143,7 @@ function ProbeRow(props: { id: string; title: string }): JSX.Element {
             </Match>
           </Switch>
         </span>
-        <span class="probe-title">{props.title}</span>
+        <span class="probe-title">{tr(props.title)}</span>
         <Show when={result()}>
           {(res) => (
             <span class="muted">
@@ -162,11 +163,15 @@ function ProbeRow(props: { id: string; title: string }): JSX.Element {
                 <div class="probe-cmd">
                   <code>{s.command}</code>
                   <button type="button" class="btn-link" onClick={() => navigator.clipboard.writeText(s.command)}>
-                    Copy
+                    {tr('Copy')}
                   </button>
                 </div>
                 <div class="muted">
-                  {s.spawnError ? `could not start: ${s.spawnError}` : s.timedOut ? 'timed out' : `exit code ${s.code}`}
+                  {s.spawnError
+                    ? tr('could not start: {0}', s.spawnError)
+                    : s.timedOut
+                      ? tr('timed out')
+                      : tr('exit code {0}', s.code)}
                 </div>
                 <Show when={(s.stderr || s.stdout).trim()}>
                   <pre class="probe-output">{(s.stderr || s.stdout).trim().slice(-4000)}</pre>
@@ -183,9 +188,9 @@ function ProbeRow(props: { id: string; title: string }): JSX.Element {
                 onClick={() => applyFix(fix())}
               >
                 <Switch>
-                  <Match when={fix().kind === 'installTools'}>Install the missing tools</Match>
-                  <Match when={fix().kind === 'pickPath'}>Choose the program…</Match>
-                  <Match when={fix().kind === 'redetect'}>Detect again</Match>
+                  <Match when={fix().kind === 'installTools'}>{tr('Install the missing tools')}</Match>
+                  <Match when={fix().kind === 'pickPath'}>{tr('Choose the program…')}</Match>
+                  <Match when={fix().kind === 'redetect'}>{tr('Detect again')}</Match>
                 </Switch>
               </button>
             )}
@@ -216,10 +221,11 @@ export function SetupWizard(): JSX.Element {
       <div class="setup-inner">
         <header class="setup-header">
           <div>
-            <h1>Toolchain Setup</h1>
+            <h1>{tr('Toolchain Setup')}</h1>
             <p class="muted">
-              GCC, GAS, GDB, NASM, CMake and Ninja from MSYS2 (or a MinGW-w64 folder), checked by building, running and
-              debugging real programs.
+              {tr(
+                'GCC, GAS, GDB, NASM, CMake and Ninja from MSYS2 (or a MinGW-w64 folder), checked by building, running and debugging real programs.',
+              )}
             </p>
           </div>
           <span
@@ -227,12 +233,12 @@ export function SetupWizard(): JSX.Element {
             data-status={status()}
           >
             {ready()
-              ? 'Ready'
+              ? tr('Ready')
               : status() === 'stale'
-                ? 'Needs re-validation'
+                ? tr('Needs re-validation')
                 : status() === 'incomplete'
-                  ? 'Not ready'
-                  : 'Not configured'}
+                  ? tr('Not ready')
+                  : tr('Not configured')}
           </span>
         </header>
 
@@ -240,33 +246,35 @@ export function SetupWizard(): JSX.Element {
         <section class="setup-card">
           <div class="setup-card-head">
             <h2>
-              <span class="step-no">1</span>Environment
+              <span class="step-no">1</span>
+              {tr('Environment')}
             </h2>
             <div class="row-gap">
               <button type="button" class="btn-ghost" disabled={busy()} onClick={() => detect()} data-action="detect">
-                <Icon name="refresh" size={13} /> Detect again
+                <Icon name="refresh" size={13} /> {tr('Detect again')}
               </button>
               <button type="button" class="btn-ghost" disabled={busy()} onClick={() => pointToFolder()}>
-                <Icon name="folder" size={13} /> I have it, point to it…
+                <Icon name="folder" size={13} /> {tr('I have it, point to it…')}
               </button>
             </div>
           </div>
           <Show when={setup.phase === 'detecting' && setup.reports.length === 0}>
             <p class="muted">
-              <span class="spinner" /> Looking for MSYS2 and MinGW-w64…
+              <span class="spinner" /> {tr('Looking for MSYS2 and MinGW-w64…')}
             </p>
           </Show>
           <Show when={setup.phase !== 'detecting' && setup.reports.length === 0}>
             <div class="setup-empty">
               <Icon name="chip" size={22} />
               <div>
-                <strong>No toolchain found.</strong>
+                <strong>{tr('No toolchain found.')}</strong>
                 <p class="muted">
-                  Install MSYS2 with GCC, GDB, NASM, CMake, Ninja and clangd. No administrator rights needed; installed
-                  packages are never reinstalled.
+                  {tr(
+                    'Install MSYS2 with GCC, GDB, NASM, CMake, Ninja and clangd. No administrator rights needed; installed packages are never reinstalled.',
+                  )}
                 </p>
                 <label class="field">
-                  <span>Install location</span>
+                  <span>{tr('Install location')}</span>
                   <input
                     class="input"
                     value={setup.installRoot}
@@ -281,7 +289,7 @@ export function SetupWizard(): JSX.Element {
                   onClick={() => installEverything()}
                   data-action="install-all"
                 >
-                  Install automatically
+                  {tr('Install automatically')}
                 </button>
               </div>
             </div>
@@ -296,17 +304,17 @@ export function SetupWizard(): JSX.Element {
                 checked={setup.preferences.architectures.includes('x86')}
                 onChange={(e) => setPreference('architectures', e.currentTarget.checked ? ['x64', 'x86'] : ['x64'])}
               />
-              Also 32-bit (x86, MSYS2 MINGW32, installed on demand)
+              {tr('Also 32-bit (x86, MSYS2 MINGW32, installed on demand)')}
             </label>
             <label class="field inline">
-              <span>New GAS files use</span>
+              <span>{tr('New GAS files use')}</span>
               <select
                 class="select"
                 value={setup.preferences.gasSyntax}
                 onChange={(e) => setPreference('gasSyntax', e.currentTarget.value as 'intel' | 'att')}
               >
-                <option value="intel">Intel syntax</option>
-                <option value="att">AT&T syntax</option>
+                <option value="intel">{tr('Intel syntax')}</option>
+                <option value="att">{tr('AT&T syntax')}</option>
               </select>
             </label>
           </div>
@@ -318,7 +326,8 @@ export function SetupWizard(): JSX.Element {
             <section class="setup-card">
               <div class="setup-card-head">
                 <h2>
-                  <span class="step-no">2</span>Tools
+                  <span class="step-no">2</span>
+                  {tr('Tools')}
                 </h2>
                 <Show when={missing().length > 0 && e().canInstall}>
                   <button
@@ -328,7 +337,7 @@ export function SetupWizard(): JSX.Element {
                     onClick={() => installMissing()}
                     data-action="install-missing"
                   >
-                    Install {missing().length} missing
+                    {tr('Install {0} missing', missing().length)}
                   </button>
                 </Show>
               </div>
@@ -353,11 +362,11 @@ export function SetupWizard(): JSX.Element {
                   >
                     <span class="spinner" />
                   </Show>
-                  Installation
+                  {tr('Installation')}
                 </h2>
                 <Show when={setup.phase === 'installing'}>
                   <button type="button" class="btn-ghost" onClick={() => toolchainApi.cancelInstall()}>
-                    Cancel
+                    {tr('Cancel')}
                   </button>
                 </Show>
               </div>
@@ -368,7 +377,7 @@ export function SetupWizard(): JSX.Element {
                       <span
                         class={`dot ${s.status === 'done' || s.status === 'skip' ? 'ok' : s.status === 'fail' ? 'broken' : 'pending'}`}
                       />
-                      {s.title}
+                      {tr(s.title)}
                       <span class="muted">
                         {' '}
                         {s.status === 'skip' ? `skipped: ${s.message ?? ''}` : (s.message ?? '')}
@@ -382,7 +391,7 @@ export function SetupWizard(): JSX.Element {
               </Show>
               <pre class="install-log">{inst().log.slice(-14).join('\n')}</pre>
               <Show when={inst().logFile}>
-                <p class="muted small">Full log: {inst().logFile}</p>
+                <p class="muted small">{tr('Full log: {0}', inst().logFile)}</p>
               </Show>
             </section>
           )}
@@ -393,7 +402,8 @@ export function SetupWizard(): JSX.Element {
           <section class="setup-card">
             <div class="setup-card-head">
               <h2>
-                <span class="step-no">3</span>Validate
+                <span class="step-no">3</span>
+                {tr('Validate')}
               </h2>
               <button
                 type="button"
@@ -402,12 +412,13 @@ export function SetupWizard(): JSX.Element {
                 onClick={() => validate()}
                 data-action="validate"
               >
-                {setup.phase === 'validating' ? 'Validating…' : 'Validate'}
+                {setup.phase === 'validating' ? tr('Validating…') : tr('Validate')}
               </button>
             </div>
             <p class="muted small">
-              Builds, runs and debugs small programs in a scratch folder. Nothing is saved as ready unless every check
-              passes or the tool was skipped.
+              {tr(
+                'Builds, runs and debugs small programs in a scratch folder. Nothing is saved as ready unless every check passes or the tool was skipped.',
+              )}
             </p>
             <ul class="probe-list">
               <For each={probes()}>{(p) => <ProbeRow id={p.id} title={p.title} />}</For>
@@ -417,8 +428,8 @@ export function SetupWizard(): JSX.Element {
                 <div class={`setup-result ${v().ok ? 'ok' : 'broken'}`} data-result={v().ok ? 'ready' : 'not-ready'}>
                   <Icon name={v().ok ? 'success' : 'warning'} size={18} />
                   {v().ok
-                    ? `Ready. Saved to ${setup.status?.file ?? 'toolchains.json'}.`
-                    : 'Not ready. Fix the problems above (or skip tools you do not need) and validate again.'}
+                    ? tr('Ready. Saved to {0}.', setup.status?.file ?? 'toolchains.json')
+                    : tr('Not ready. Fix the problems above (or skip tools you do not need) and validate again.')}
                 </div>
               )}
             </Show>

@@ -1,4 +1,5 @@
 /** Open folder, file opening into editor tabs, and file operations. */
+
 import { createSignal } from 'solid-js';
 import { ipc, type WorkspaceInfo } from '../core/ipc.ts';
 import { log } from '../core/log.ts';
@@ -6,6 +7,7 @@ import { notify } from '../core/notifications.ts';
 import { closeDocument, getDoc, isDirty, onFilesChanged, openDocument, saveDocument } from '../editor/documents.ts';
 import { EditorView } from '../editor/EditorView.tsx';
 import { forgetViewState, revealWhenShown } from '../editor/editorHost.ts';
+import { tr } from '../i18n/i18n.ts';
 import { layoutActions } from '../workbench/layoutStore.ts';
 import { showQuickPick } from '../workbench/palette.ts';
 import { registerPanelFactory } from '../workbench/panels.ts';
@@ -51,11 +53,11 @@ async function confirmClose(path: string): Promise<boolean> {
   if (!isDirty(path)) return true;
   const choice = await showQuickPick(
     [
-      { id: 'save', label: 'Save', value: 'save' },
-      { id: 'discard', label: "Don't Save", value: 'discard' },
-      { id: 'cancel', label: 'Cancel', value: 'cancel' },
+      { id: 'save', label: tr('Save'), value: 'save' },
+      { id: 'discard', label: tr("Don't Save"), value: 'discard' },
+      { id: 'cancel', label: tr('Cancel'), value: 'cancel' },
     ],
-    { placeholder: `${basename(path)} has unsaved changes` },
+    { placeholder: tr('{0} has unsaved changes', basename(path)) },
   );
   if (!choice || choice.value === 'cancel') return false;
   if (choice.value === 'save') return saveDocument(path);
@@ -97,7 +99,7 @@ export async function openFile(
   try {
     await openDocument(path);
   } catch (e) {
-    if (!opts.quiet) notify({ message: `Cannot open ${basename(path)}`, detail: String(e), severity: 'error' });
+    if (!opts.quiet) notify({ message: tr('Cannot open {0}', basename(path)), detail: String(e), severity: 'error' });
     return false;
   }
   if (at) revealWhenShown(path, at.line, at.column, at.endColumn);
@@ -110,7 +112,7 @@ export async function openFolder(path: string): Promise<void> {
     setWorkspace(await ipc.workspaceOpen(path));
     layoutActions.reveal('explorer');
   } catch (e) {
-    notify({ message: 'Cannot open folder', detail: String(e), severity: 'error' });
+    notify({ message: tr('Cannot open folder'), detail: String(e), severity: 'error' });
   }
 }
 
@@ -137,10 +139,10 @@ export async function pickAndOpenFile(): Promise<void> {
     defaultPath: workspace()?.root,
     filters: [
       {
-        name: 'Source',
+        name: tr('Source'),
         extensions: ['c', 'h', 'cpp', 'cc', 'cxx', 'hpp', 'hh', 'asm', 'inc', 's', 'S', 'txt', 'md', 'json', 'cmake'],
       },
-      { name: 'All files', extensions: ['*'] },
+      { name: tr('All files'), extensions: ['*'] },
     ],
   });
   if (typeof picked === 'string') await openFile(picked);

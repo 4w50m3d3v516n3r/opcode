@@ -1,5 +1,7 @@
 /** A small line diff (LCS) for showing what Claude changed in a plugin. */
 
+import { trn } from '../i18n/i18n.ts';
+
 export type DiffLine = { op: ' ' | '+' | '-'; text: string };
 
 export function lineDiff(oldText: string, newText: string): DiffLine[] {
@@ -51,11 +53,11 @@ export function hunks(lines: DiffLine[], context = 3): (DiffLine | { op: '…'; 
   let skipped = 0;
   lines.forEach((l, k) => {
     if (keep[k]) {
-      if (skipped) out.push({ op: '…', text: `${skipped} unchanged line${skipped === 1 ? '' : 's'}` });
+      if (skipped) out.push({ op: '…', text: trn(skipped, '{0} unchanged line', '{0} unchanged lines') });
       skipped = 0;
       out.push(l);
     } else skipped++;
   });
-  if (skipped) out.push({ op: '…', text: `${skipped} unchanged line${skipped === 1 ? '' : 's'}` });
+  if (skipped) out.push({ op: '…', text: trn(skipped, '{0} unchanged line', '{0} unchanged lines') });
   return out;
 }

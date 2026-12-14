@@ -86,7 +86,8 @@ export async function launch(prepare, { args = [], home: fixedHome } = {}) {
   // (C:\Users\RUNNER~1), while the app reports paths in their long form.
   const home = fixedHome ?? mkdtempSync(join(realpathSync.native(tmpdir()), 'opcode-e2e-'));
   // Fresh profiles would open Toolchain Setup over the Welcome page; suites opt in.
-  writeSettings(home, { 'toolchains.showSetupOnStartup': false });
+  // English, also on a German Windows: the suites look for English texts.
+  writeSettings(home, { 'toolchains.showSetupOnStartup': false, 'ui.language': 'en' });
   prepare?.(home);
   args = typeof args === 'function' ? args(home) : args;
   const env = { ...process.env, OPCODE_HOME: home, OPCODE_BUNDLED_PLUGINS: join(repo, 'plugins') };
@@ -224,6 +225,38 @@ export async function pointer(driver, x, y, button, double = false) {
       },
     ],
   });
+  await driver.cmd('DELETE', '/actions');
+}
+
+/** The middle of the first element for `css`. */
+export async function centerOf(driver, css) {
+  const p = await driver.execute((q) => {
+    const r = document.querySelector(q)?.getBoundingClientRect();
+    return r && { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) };
+  }, css);
+  if (!p) throw new Error(`no ${css}`);
+  return p;
+}
+
+/** Drag with the mouse from a point to where `to()` says once the drag shows
+ *  its targets. With `cancel`, press Escape there before letting go. */
+export async function drag(driver, from, to, { cancel = false } = {}) {
+  const mouse = (actions) =>
+    driver.cmd('POST', '/actions', {
+      actions: [{ type: 'pointer', id: 'mouse', parameters: { pointerType: 'mouse' }, actions }],
+    });
+  const move = (x, y, duration) => ({ type: 'pointerMove', origin: 'viewport', duration, x, y });
+  await mouse([move(from.x, from.y, 0), { type: 'pointerDown', button: 0 }, move(from.x + 12, from.y - 12, 100)]);
+  const p = await to();
+  await mouse([move(p.x, p.y, 100)]);
+  if (cancel) {
+    const keys = [
+      { type: 'keyDown', value: Keys.Escape },
+      { type: 'keyUp', value: Keys.Escape },
+    ];
+    await driver.cmd('POST', '/actions', { actions: [{ type: 'key', id: 'kbd', actions: keys }] });
+  }
+  await mouse([{ type: 'pointerUp', button: 0 }]);
   await driver.cmd('DELETE', '/actions');
 }
 

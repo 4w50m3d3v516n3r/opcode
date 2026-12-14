@@ -79,6 +79,10 @@ pub fn core_schema() -> Map<String, Value> {
             "type": "number", "minimum": 50, "maximum": 300, "default": 100,
             "description": "UI zoom in percent."
         },
+        "ui.language": {
+            "enum": ["system", "en", "de"], "default": "system",
+            "description": "Language of the interface. 'system' follows Windows; texts without a translation stay English."
+        },
         "ui.fontFamily": {
             "type": "string", "default": "\"Segoe UI Variable Text\", \"Segoe UI\", system-ui, sans-serif",
             "description": "Font used for the IDE's interface."

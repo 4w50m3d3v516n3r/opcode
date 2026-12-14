@@ -1,5 +1,6 @@
 import { For, type JSX, Show } from 'solid-js';
 import { dismiss, toasts } from '../core/notifications.ts';
+import { tr } from '../i18n/i18n.ts';
 import { Icon } from './Icon.tsx';
 
 export function Notifications(): JSX.Element {
@@ -18,7 +19,7 @@ export function Notifications(): JSX.Element {
                 <div class="toast-source">{t.source}</div>
               </Show>
             </div>
-            <button type="button" class="icon-btn" aria-label="Dismiss" onClick={() => dismiss(t.id)}>
+            <button type="button" class="icon-btn" aria-label={tr('Dismiss')} onClick={() => dismiss(t.id)}>
               <Icon name="close" size={13} />
             </button>
           </div>

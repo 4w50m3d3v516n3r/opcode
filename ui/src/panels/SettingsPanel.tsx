@@ -1,17 +1,14 @@
 import type { SettingSchema } from '@opcode/api';
 import { createMemo, createSignal, For, type JSX, Match, Show, Switch } from 'solid-js';
 import { fuzzyMatch } from '../core/fuzzy.ts';
+import { sectionOf, titleOf } from '../core/settingNames.ts';
 import { settings } from '../core/settings.ts';
+import { mark, tr } from '../i18n/i18n.ts';
 
-function titleOf(key: string): string {
-  const last = key.split('.').pop() ?? key;
-  return last.replace(/([a-z])([A-Z])/g, '$1 $2').replace(/^./, (c) => c.toUpperCase());
-}
-
-function sectionOf(key: string): string {
-  const first = key.split('.')[0] ?? key;
-  return first.charAt(0).toUpperCase() + first.slice(1);
-}
+/** Names for values that say little by themselves. */
+const VALUE_NAMES: Record<string, Record<string, string>> = {
+  'ui.language': { system: mark('Like Windows'), en: 'English', de: 'Deutsch' },
+};
 
 function Control(props: { key: string; schema: SettingSchema; onError: (e: string | null) => void }): JSX.Element {
   const value = () => settings.state.values[props.key];
@@ -28,7 +25,9 @@ function Control(props: { key: string; schema: SettingSchema; onError: (e: strin
     <Switch fallback={<code class="setting-json">{JSON.stringify(value())}</code>}>
       <Match when={props.schema.enum}>
         <select id={id} class="select" value={String(value())} onChange={(e) => commit(e.currentTarget.value)}>
-          <For each={props.schema.enum as unknown[]}>{(o) => <option value={String(o)}>{String(o)}</option>}</For>
+          <For each={props.schema.enum as unknown[]}>
+            {(o) => <option value={String(o)}>{tr(VALUE_NAMES[props.key]?.[String(o)] ?? String(o))}</option>}
+          </For>
         </select>
       </Match>
       <Match when={props.schema.type === 'boolean'}>
@@ -68,8 +67,19 @@ export function SettingsPanel(): JSX.Element {
 
   const groups = createMemo(() => {
     const q = query().trim();
+    // The English texts too: people look for what they read in English help.
+    const texts = (key: string, s: SettingSchema) => [titleOf(key), s.description ?? ''];
     const entries = Object.entries(settings.state.schema).filter(
-      ([key, s]) => !s['x-hidden'] && (!q || fuzzyMatch(q, `${key} ${s.description ?? ''}`)),
+      ([key, s]) =>
+        !s['x-hidden'] &&
+        (!q ||
+          fuzzyMatch(
+            q,
+            `${key} ${texts(key, s)
+              .map((t) => tr(t))
+              .join(' ')}`,
+          ) ||
+          fuzzyMatch(q, `${key} ${texts(key, s).join(' ')}`)),
     );
     const map = new Map<string, [string, SettingSchema][]>();
     for (const e of entries.sort(([a], [b]) => a.localeCompare(b))) {
@@ -88,14 +98,14 @@ export function SettingsPanel(): JSX.Element {
         <input
           class="input settings-search"
           type="search"
-          placeholder="Search settings"
-          aria-label="Search settings"
+          placeholder={tr('Search settings')}
+          aria-label={tr('Search settings')}
           value={query()}
           onInput={(e) => setQuery(e.currentTarget.value)}
         />
         <Show when={settings.state.diagnostics.length}>
           <div class="settings-diag" role="alert">
-            <strong>Some settings in settings.json were ignored:</strong>
+            <strong>{tr('Some settings in settings.json were ignored:')}</strong>
             <ul>
               <For each={settings.state.diagnostics}>
                 {(d) => (
@@ -110,17 +120,17 @@ export function SettingsPanel(): JSX.Element {
         <For each={groups()}>
           {([section, items]) => (
             <section class="settings-section">
-              <h2>{section}</h2>
+              <h2>{tr(section)}</h2>
               <For each={items}>
                 {([key, schema]) => (
                   <div class="setting" classList={{ modified: isModified(key, schema) }}>
                     <div class="setting-text">
                       <label class="setting-title" for={`setting-${key}`}>
-                        <span class="setting-section">{sectionOf(key)}: </span>
-                        {titleOf(key)}
+                        <span class="setting-section">{tr(sectionOf(key))}: </span>
+                        {tr(titleOf(key))}
                       </label>
                       <Show when={schema.description}>
-                        <p class="setting-desc">{schema.description}</p>
+                        <p class="setting-desc">{tr(schema.description ?? '')}</p>
                       </Show>
                       <code class="setting-key">{key}</code>
                       <Show when={errors()[key]}>
@@ -135,7 +145,7 @@ export function SettingsPanel(): JSX.Element {
                       />
                       <Show when={isModified(key, schema)}>
                         <button type="button" class="btn-link" onClick={() => settings.set(key, undefined)}>
-                          Reset
+                          {tr('Reset')}
                         </button>
                       </Show>
                     </div>

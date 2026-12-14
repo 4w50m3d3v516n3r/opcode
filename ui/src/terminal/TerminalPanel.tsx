@@ -1,5 +1,8 @@
 import { createEffect, For, type JSX, on, onCleanup, onMount, Show } from 'solid-js';
+import { run } from '../core/commands.ts';
+import { tr } from '../i18n/i18n.ts';
 import { Icon } from '../ui/Icon.tsx';
+import { createOutputMenu } from '../ui/outputMenu.tsx';
 import {
   activeTerminal,
   createTerminal,
@@ -11,6 +14,11 @@ import {
 
 export function TerminalPanel(): JSX.Element {
   let host!: HTMLDivElement;
+  const menu = createOutputMenu(
+    tr('Terminal'),
+    'terminal.clear',
+    () => getSession(activeTerminal())?.term.getSelection() ?? '',
+  );
   const ro = new ResizeObserver(() => fitActive());
 
   function fitActive(): void {
@@ -65,8 +73,8 @@ export function TerminalPanel(): JSX.Element {
         <button
           type="button"
           class="icon-btn"
-          title="New Terminal"
-          aria-label="New Terminal"
+          title={tr('New Terminal')}
+          aria-label={tr('New Terminal')}
           onClick={() => createTerminal()}
         >
           <Icon name="newFile" size={14} />
@@ -75,15 +83,26 @@ export function TerminalPanel(): JSX.Element {
           <button
             type="button"
             class="icon-btn"
-            title="Kill Terminal"
-            aria-label="Kill Terminal"
+            title={tr('Clear Terminal')}
+            aria-label={tr('Clear Terminal')}
+            onClick={() => run('terminal.clear')}
+          >
+            <Icon name="clearAll" size={14} />
+          </button>
+          <button
+            type="button"
+            class="icon-btn"
+            title={tr('Kill Terminal')}
+            aria-label={tr('Kill Terminal')}
             onClick={() => killTerminal(activeTerminal() as number)}
           >
             <Icon name="close" size={14} />
           </button>
         </Show>
       </div>
-      <div class="terminal-body" ref={host} />
+      {/* biome-ignore lint/a11y/noStaticElementInteractions: the menu's commands are in the palette and on the button */}
+      <div class="terminal-body" ref={host} onContextMenu={menu.onContextMenu} />
+      {menu.view()}
     </div>
   );
 }

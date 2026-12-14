@@ -1,6 +1,8 @@
 /** Object/PE information (objdump/nm): headers, sections, imports, exports, symbols. */
+
 import { createMemo, createSignal, For, type JSX, Show } from 'solid-js';
 import { createStore } from 'solid-js/store';
+import { mark, tr } from '../i18n/i18n.ts';
 import { layoutActions } from '../workbench/layoutStore.ts';
 import { basename } from '../workspace/workspace.ts';
 import { buildApi, type PeInfo } from './api.ts';
@@ -31,24 +33,24 @@ export function PeInfoView(): JSX.Element {
   const outputs = createMemo(() => (build.info?.targets ?? []).filter((t) => t.output).map((t) => t.output as string));
   const match = (s: string) => s.toLowerCase().includes(filter().toLowerCase());
   const tabs: [Tab, string][] = [
-    ['headers', 'Headers'],
-    ['sections', 'Sections'],
-    ['imports', 'Imports'],
-    ['exports', 'Exports'],
-    ['symbols', 'Symbols'],
+    ['headers', mark('Headers')],
+    ['sections', mark('Sections')],
+    ['imports', mark('Imports')],
+    ['exports', mark('Exports')],
+    ['symbols', mark('Symbols')],
   ];
   return (
     <div class="pe-view">
       <div class="cv-toolbar">
         <span class="cv-title">
-          Object info: <strong>{pe.file ? basename(pe.file) : 'none'}</strong>
+          {tr('Object info:')} <strong>{pe.file ? basename(pe.file) : tr('none')}</strong>
         </span>
         <Show when={outputs().length > 1}>
           <select
             class="select"
             value={pe.file ?? ''}
             onChange={(e) => void showPeInfo(e.currentTarget.value)}
-            aria-label="Built file"
+            aria-label={tr('Built file')}
           >
             <For each={outputs()}>{(o) => <option value={o}>{basename(o)}</option>}</For>
           </select>
@@ -56,10 +58,10 @@ export function PeInfoView(): JSX.Element {
         <span class="bl-spacer" />
         <input
           class="input small"
-          placeholder="Filter"
+          placeholder={tr('Filter')}
           value={filter()}
           onInput={(e) => setFilter(e.currentTarget.value)}
-          aria-label="Filter"
+          aria-label={tr('Filter')}
         />
       </div>
       <div class="bl-tabs pe-tabs" role="tablist">
@@ -72,7 +74,7 @@ export function PeInfoView(): JSX.Element {
               classList={{ active: tab() === id }}
               onClick={() => setTab(id)}
             >
-              {label}
+              {tr(label)}
               <Show when={pe.info}>
                 {(i) => (
                   <span class="muted">
@@ -96,7 +98,7 @@ export function PeInfoView(): JSX.Element {
       <div class="pe-body panel-scroll">
         <Show when={pe.loading}>
           <p class="cv-note">
-            <span class="spinner" /> Reading…
+            <span class="spinner" /> {tr('Reading…')}
           </p>
         </Show>
         <Show when={pe.error}>
@@ -123,11 +125,11 @@ export function PeInfoView(): JSX.Element {
                 <table class="pe-table">
                   <thead>
                     <tr>
-                      <th>Name</th>
-                      <th class="num">Size</th>
-                      <th>VMA</th>
-                      <th class="num">File offset</th>
-                      <th>Flags</th>
+                      <th>{tr('Name')}</th>
+                      <th class="num">{tr('Size')}</th>
+                      <th>{tr('VMA')}</th>
+                      <th class="num">{tr('File offset')}</th>
+                      <th>{tr('Flags')}</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -162,7 +164,7 @@ export function PeInfoView(): JSX.Element {
                 </For>
               </Show>
               <Show when={tab() === 'exports'}>
-                <Show when={info().exports.length} fallback={<p class="bl-empty">No exports.</p>}>
+                <Show when={info().exports.length} fallback={<p class="bl-empty">{tr('No exports.')}</p>}>
                   <ul class="pe-list mono">
                     <For each={info().exports.filter(match)}>{(e) => <li>{e}</li>}</For>
                   </ul>

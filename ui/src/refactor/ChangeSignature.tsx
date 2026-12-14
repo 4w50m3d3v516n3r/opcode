@@ -2,8 +2,10 @@
  * a new one's value at the calls), the return type and the qualifiers.
  * Keyboard: Tab between fields, Alt+Up/Down moves the current parameter,
  * Alt+A adds, Alt+R removes, Enter previews, Escape cancels. */
+
 import { createMemo, createSignal, For, type JSX, onMount, Show } from 'solid-js';
 import { createStore, produce } from 'solid-js/store';
+import { tr, trn } from '../i18n/i18n.ts';
 import {
   type Draft,
   draftOf,
@@ -79,24 +81,26 @@ function Dialog(props: { session: SignatureSession }): JSX.Element {
 
   onMount(() => (draft.rows.length ? focusRow(0) : returnType.focus()));
 
-  const hierarchy = d.functions.length > 1 ? `${d.functions.length} functions in the hierarchy, ` : '';
+  const hierarchy = d.functions.length > 1 ? `${tr('{0} functions in the hierarchy', d.functions.length)}, ` : '';
   return (
     // biome-ignore lint/a11y/noStaticElementInteractions: the keys of the whole dialog
     <div class="sig-backdrop" onKeyDown={onKey}>
-      <div class="sig-dialog" role="dialog" aria-modal="true" aria-label="Change Signature">
+      <div class="sig-dialog" role="dialog" aria-modal="true" aria-label={tr('Change Signature')}>
         <div class="sig-head">
-          <span class="sig-title">Change Signature: {d.qualifiedName}</span>
+          <span class="sig-title">
+            {tr('Change Signature')}: {d.qualifiedName}
+          </span>
           <span class="sig-meta">
             {hierarchy}
-            {d.calls} call{d.calls === 1 ? '' : 's'} found
+            {trn(d.calls, '{0} call found', '{0} calls found')}
           </span>
         </div>
         <label class="sig-field">
-          <span>Return type</span>
+          <span>{tr('Return type')}</span>
           <input
             ref={returnType}
             class="input"
-            aria-label="Return type"
+            aria-label={tr('Return type')}
             value={draft.returnType}
             onInput={(e) => setDraft('returnType', e.currentTarget.value)}
             spellcheck={false}
@@ -105,12 +109,12 @@ function Dialog(props: { session: SignatureSession }): JSX.Element {
         <table class="sig-table">
           <thead>
             <tr>
-              <th>Name</th>
-              <th>Type</th>
+              <th>{tr('Name')}</th>
+              <th>{tr('Type')}</th>
               <Show when={cxx}>
-                <th>Default</th>
+                <th>{tr('Default')}</th>
               </Show>
-              <th>Value at calls</th>
+              <th>{tr('Value at calls')}</th>
             </tr>
           </thead>
           <tbody ref={table}>
@@ -120,7 +124,7 @@ function Dialog(props: { session: SignatureSession }): JSX.Element {
                   <td>
                     <input
                       class="input"
-                      aria-label={`Name of parameter ${i() + 1}`}
+                      aria-label={tr('Name of parameter {0}', i() + 1)}
                       value={row.name}
                       onInput={(e) => setDraft('rows', i(), 'name', e.currentTarget.value)}
                       spellcheck={false}
@@ -129,7 +133,7 @@ function Dialog(props: { session: SignatureSession }): JSX.Element {
                   <td>
                     <input
                       class="input"
-                      aria-label={`Type of parameter ${i() + 1}`}
+                      aria-label={tr('Type of parameter {0}', i() + 1)}
                       value={row.type}
                       onInput={(e) => setDraft('rows', i(), 'type', e.currentTarget.value)}
                       spellcheck={false}
@@ -139,7 +143,7 @@ function Dialog(props: { session: SignatureSession }): JSX.Element {
                     <td>
                       <input
                         class="input"
-                        aria-label={`Default of parameter ${i() + 1}`}
+                        aria-label={tr('Default of parameter {0}', i() + 1)}
                         value={row.def}
                         onInput={(e) => setDraft('rows', i(), 'def', e.currentTarget.value)}
                         spellcheck={false}
@@ -147,24 +151,24 @@ function Dialog(props: { session: SignatureSession }): JSX.Element {
                     </td>
                   </Show>
                   <td>
-                    <Show when={row.from === undefined} fallback={<span class="sig-kept">as passed now</span>}>
+                    <Show when={row.from === undefined} fallback={<span class="sig-kept">{tr('as passed now')}</span>}>
                       <div class="sig-value">
                         <select
                           class="input"
-                          aria-label={`Value of parameter ${i() + 1} at the calls`}
+                          aria-label={tr('Value of parameter {0} at the calls', i() + 1)}
                           value={row.value}
                           onChange={(e) => setDraft('rows', i(), 'value', e.currentTarget.value as Row['value'])}
                         >
                           <Show when={cxx}>
-                            <option value="default">its default</option>
+                            <option value="default">{tr('its default')}</option>
                           </Show>
-                          <option value="literal">this value:</option>
-                          <option value="todo">a TODO marker</option>
+                          <option value="literal">{tr('this value:')}</option>
+                          <option value="todo">{tr('a TODO marker')}</option>
                         </select>
                         <Show when={row.value === 'literal'}>
                           <input
                             class="input"
-                            aria-label={`Value of parameter ${i() + 1}`}
+                            aria-label={tr('Value of parameter {0}', i() + 1)}
                             value={row.literal}
                             onInput={(e) => setDraft('rows', i(), 'literal', e.currentTarget.value)}
                             spellcheck={false}
@@ -180,22 +184,28 @@ function Dialog(props: { session: SignatureSession }): JSX.Element {
         </table>
         <div class="sig-rowbuttons">
           <button type="button" class="btn-ghost" onClick={add} title="Alt+A">
-            <u>A</u>dd
+            {tr('Add')}
           </button>
           <button type="button" class="btn-ghost" onClick={remove} disabled={!draft.rows.length} title="Alt+R">
-            <u>R</u>emove
+            {tr('Remove')}
           </button>
-          <button type="button" class="btn-ghost" onClick={() => move(-1)} disabled={current() === 0} title="Alt+Up">
-            Up
+          <button
+            type="button"
+            class="btn-ghost"
+            onClick={() => move(-1)}
+            disabled={current() === 0}
+            title={tr('Alt+Up')}
+          >
+            {tr('Up')}
           </button>
           <button
             type="button"
             class="btn-ghost"
             onClick={() => move(1)}
             disabled={current() >= draft.rows.length - 1}
-            title="Alt+Down"
+            title={tr('Alt+Down')}
           >
-            Down
+            {tr('Down')}
           </button>
         </div>
         <div class="sig-checks">
@@ -228,7 +238,7 @@ function Dialog(props: { session: SignatureSession }): JSX.Element {
             [[nodiscard]]
           </label>
         </div>
-        <output class="sig-preview" aria-label="New signature">
+        <output class="sig-preview" aria-label={tr('New signature')}>
           {preview(d, draft)}
         </output>
         <div class="sig-error" role="status">
@@ -236,10 +246,10 @@ function Dialog(props: { session: SignatureSession }): JSX.Element {
         </div>
         <div class="sig-actions">
           <button type="button" class="btn-primary" onClick={submit} disabled={!!error()}>
-            Preview
+            {tr('Preview')}
           </button>
           <button type="button" class="btn-ghost" onClick={cancel}>
-            Cancel
+            {tr('Cancel')}
           </button>
         </div>
       </div>

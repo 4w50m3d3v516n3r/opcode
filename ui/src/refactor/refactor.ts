@@ -3,6 +3,7 @@
  * edit, turn it into a plan in the core, show it in the Refactoring Preview,
  * apply it as one step, undo/redo it across files.
  */
+
 import type * as Monaco from 'monaco-editor/editor/editor.api.js';
 import { createStore } from 'solid-js/store';
 import type { BuildSummary } from '../build/api.ts';
@@ -21,6 +22,7 @@ import {
   saveDocument,
 } from '../editor/documents.ts';
 import { activeDoc } from '../editor/editorHost.ts';
+import { mark, tr, trn } from '../i18n/i18n.ts';
 import type { LspClient, LspPosition, LspRange } from '../lsp/client.ts';
 import { captureEdits, lspDiagnosticsFor, lspFileUri, pathFromUri, serversFor } from '../lsp/manager.ts';
 import { layoutActions } from '../workbench/layoutStore.ts';
@@ -96,8 +98,9 @@ const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 /** Known problems of the language server's refactorings (golden tests, ADR-018). */
 const KNOWN_DEFECTS: Record<string, string> = {
-  'clangd.ExpandDeducedType':
+  'clangd.ExpandDeducedType': mark(
     'clangd 22 can drop namespace qualifiers here (geo::Point becomes Point): check the written type.',
+  ),
 };
 
 /** Open editor buffers among `paths` (all open ones when `paths` is absent). */
@@ -124,7 +127,8 @@ function editPaths(edit: unknown): string[] {
 
 /** Plan an edit and show it in the preview; then run the parse check. */
 export async function planAndPreview(request: PlanRequest, edit: unknown): Promise<void> {
-  const defect = KNOWN_DEFECTS[request.kind];
+  const known = KNOWN_DEFECTS[request.kind];
+  const defect = known && tr(known);
   const warnings: Note[] = [...(request.warnings ?? [])];
   if (defect) warnings.push({ code: 'knownDefect', message: defect, path: null });
   origin = activeDoc()?.path ?? origin;
@@ -294,10 +298,10 @@ export async function applyPreview(): Promise<void> {
     closePreview();
     const n = paths.length;
     notify({
-      message: `${applied.title}: ${n} file${n === 1 ? '' : 's'} changed`,
-      detail: 'Edit > Undo Refactoring reverts all of it.',
+      message: `${applied.title}: ${trn(n, '{0} file changed', '{0} files changed')}`,
+      detail: tr('Edit > Undo Refactoring reverts all of it.'),
       severity: 'info',
-      source: 'Refactoring',
+      source: tr('Refactoring'),
     });
     void verifyApplied(plan, before);
   } catch (e) {
@@ -317,15 +321,20 @@ async function checkpoint(plan: RefactorPlan): Promise<boolean> {
     [
       {
         id: 'stash',
-        label: 'Save a stash entry and continue',
-        description: 'Your changes stay in the working tree; git stash apply restores them',
+        label: tr('Save a stash entry and continue'),
+        description: tr('Your changes stay in the working tree; git stash apply restores them'),
         value: 'stash',
       },
-      { id: 'commit', label: 'Commit the changes (WIP) and continue', value: 'commit' },
-      { id: 'none', label: 'Continue without a checkpoint', value: 'none' },
+      { id: 'commit', label: tr('Commit the changes (WIP) and continue'), value: 'commit' },
+      { id: 'none', label: tr('Continue without a checkpoint'), value: 'none' },
     ],
     {
-      placeholder: `${n} uncommitted file${n === 1 ? '' : 's'}: make a git checkpoint before changing ${plan.files.length} files?`,
+      placeholder: trn(
+        n,
+        '{0} uncommitted file: make a git checkpoint before changing {1} files?',
+        '{0} uncommitted files: make a git checkpoint before changing {1} files?',
+        plan.files.length,
+      ),
     },
   );
   if (!pick) return false;
@@ -333,14 +342,19 @@ async function checkpoint(plan: RefactorPlan): Promise<boolean> {
   try {
     const id = await refactorApi.gitCheckpoint(pick.value, `Before refactoring: ${plan.title}`);
     notify({
-      message: pick.value === 'stash' ? 'Saved a git stash entry' : 'Committed the changes (WIP)',
-      detail: `${id.slice(0, 10)}: before ${plan.title}`,
+      message: pick.value === 'stash' ? tr('Saved a git stash entry') : tr('Committed the changes (WIP)'),
+      detail: tr('{0}: before {1}', id.slice(0, 10), plan.title),
       severity: 'info',
-      source: 'Refactoring',
+      source: tr('Refactoring'),
     });
     return true;
   } catch (e) {
-    notify({ message: 'No git checkpoint was made', detail: message(e), severity: 'warning', source: 'Refactoring' });
+    notify({
+      message: tr('No git checkpoint was made'),
+      detail: message(e),
+      severity: 'warning',
+      source: tr('Refactoring'),
+    });
     return false;
   }
 }
@@ -356,30 +370,30 @@ async function verifyApplied(plan: RefactorPlan, before: BuildSummary | null): P
   const summary = await runBuild(level === 'test' ? 'test' : 'build');
   if (!summary || summary.cancelled || (!summary.ok && summary.message)) {
     notify({
-      message: `${plan.title}: not verified`,
-      detail: summary?.message ?? 'The build did not run.',
+      message: tr('{0}: not verified', plan.title),
+      detail: summary?.message ?? tr('The build did not run.'),
       severity: 'info',
-      source: 'Refactoring',
+      source: tr('Refactoring'),
     });
     return;
   }
   const failures = newFailures(before, summary, level === 'test');
   if (failures.length === 0) {
     notify({
-      message: `${plan.title}: verified`,
-      detail: level === 'test' ? 'The build and the tests pass as before.' : 'The build has no new errors.',
+      message: tr('{0}: verified', plan.title),
+      detail: level === 'test' ? tr('The build and the tests pass as before.') : tr('The build has no new errors.'),
       severity: 'info',
-      source: 'Refactoring',
+      source: tr('Refactoring'),
     });
     return;
   }
   if (preview.plan && !preview.applied) {
     // Another refactoring is being previewed: do not replace it.
     notify({
-      message: `${plan.title}: ${failures.length} new failure${failures.length === 1 ? '' : 's'}`,
-      detail: `${failures.slice(0, 5).join('\n')}\nEdit > Refactor > Undo Refactoring reverts it.`,
+      message: `${plan.title}: ${trn(failures.length, '{0} new failure', '{0} new failures')}`,
+      detail: tr('{0}\nEdit > Refactor > Undo Refactoring reverts it.', failures.slice(0, 5).join('\n')),
       severity: 'warning',
-      source: 'Refactoring',
+      source: tr('Refactoring'),
     });
     return;
   }
@@ -404,7 +418,7 @@ export async function rollbackApplied(): Promise<void> {
   if (!plan || !preview.applied || preview.verify?.rollingBack) return;
   const h = await refactorApi.history();
   if (h.undo !== plan.title) {
-    setPreview('error', 'Another refactoring was applied after this one: undo that one first.');
+    setPreview('error', tr('Another refactoring was applied after this one: undo that one first.'));
     return;
   }
   setPreview('verify', 'rollingBack', true);
@@ -436,10 +450,10 @@ export async function applyPlan(plan: RefactorPlan): Promise<void> {
   void verifyApplied(plan, before);
   const n = paths.length;
   notify({
-    message: `${applied.title}: ${n} file${n === 1 ? '' : 's'} changed`,
-    detail: 'Ctrl+Z or Edit > Undo Refactoring reverts all of it.',
+    message: `${applied.title}: ${trn(n, '{0} file changed', '{0} files changed')}`,
+    detail: tr('Ctrl+Z or Edit > Undo Refactoring reverts all of it.'),
     severity: 'info',
-    source: 'Refactoring',
+    source: tr('Refactoring'),
   });
 }
 
@@ -474,21 +488,29 @@ export async function undoRefactoring(redo = false): Promise<boolean> {
   const h = await refactorApi.history();
   const paths = redo ? h.redoPaths : h.undoPaths;
   if (!(redo ? h.redo : h.undo)) {
-    notify({ message: `Nothing to ${redo ? 'redo' : 'undo'}`, severity: 'info', source: 'Refactoring' });
+    notify({
+      message: redo ? tr('Nothing to redo') : tr('Nothing to undo'),
+      severity: 'info',
+      source: tr('Refactoring'),
+    });
     return false;
   }
   try {
     const r = redo ? await refactorApi.redo(buffersFor(paths)) : await refactorApi.undo(buffersFor(paths));
     if (!r) return false;
     applyOutcome(r, redo);
-    notify({ message: `${redo ? 'Redid' : 'Undid'}: ${r.title}`, severity: 'info', source: 'Refactoring' });
+    notify({
+      message: redo ? tr('Redid: {0}', r.title) : tr('Undid: {0}', r.title),
+      severity: 'info',
+      source: tr('Refactoring'),
+    });
     return true;
   } catch (e) {
     notify({
-      message: `Could not ${redo ? 'redo' : 'undo'} the refactoring`,
+      message: redo ? tr('Could not redo the refactoring') : tr('Could not undo the refactoring'),
       detail: message(e),
       severity: 'warning',
-      source: 'Refactoring',
+      source: tr('Refactoring'),
     });
     return false;
   }
@@ -569,9 +591,10 @@ export async function runCodeAction(doc: Doc, action: LspCodeAction): Promise<vo
       client.request('workspace/executeCommand', { command: cmd.command, arguments: cmd.arguments }),
     );
     edit = r.edits[0];
-    if (!edit) throw new Error(r.error ? message(r.error) : `${action.title}: the language server made no change`);
+    if (!edit)
+      throw new Error(r.error ? message(r.error) : tr('{0}: the language server made no change', action.title));
   }
-  if (!edit) throw new Error(`${action.title}: the language server made no change`);
+  if (!edit) throw new Error(tr('{0}: the language server made no change', action.title));
   await planAndPreview(
     {
       kind,
@@ -633,7 +656,10 @@ export async function renameAt(
     comments: options.comments ?? false,
     strings: options.strings ?? false,
   };
-  const task = startTask({ title: `Rename '${oldName}'`, message: `Checking ${files.length || 'the'} files…` });
+  const task = startTask({
+    title: tr("Rename '{0}'", oldName),
+    message: tr('Checking {0} files…', files.length || 'the'),
+  });
   try {
     origin = activeDoc()?.path ?? origin;
     const plan = await refactorApi.rename(request, buffersFor());
@@ -649,15 +675,20 @@ export async function renameAt(
     task.finish('done');
   }
   lastRename = null;
-  if (!client) throw new Error('No language server can rename symbols in this file.');
+  if (!client) throw new Error(tr('No language server can rename symbols in this file.'));
   const edit = await client.request('textDocument/rename', {
     textDocument: { uri: lspFileUri(doc.path) },
     position: { line, character },
     newName,
   });
-  if (!edit) throw new Error(`'${oldName}' cannot be renamed here.`);
+  if (!edit) throw new Error(tr("'{0}' cannot be renamed here.", oldName));
   await planAndPreview(
-    { kind: 'rename', title: `Rename '${oldName}' to '${newName}'`, source: 'clangd', params: { oldName, newName } },
+    {
+      kind: 'rename',
+      title: tr("Rename '{0}' to '{1}'", oldName, newName),
+      source: 'clangd',
+      params: { oldName, newName },
+    },
     edit,
   );
   return preview.plan;
@@ -681,7 +712,7 @@ async function referencingFiles(doc: Doc, line: number, character: number): Prom
  * the symbol, or (when anything uses it) is blocked and lists the uses. It
  * is always shown in the preview. */
 export async function deleteAt(doc: Doc, line: number, character: number, name: string): Promise<void> {
-  const task = startTask({ title: `Safe delete '${name}'`, message: 'Looking for uses…' });
+  const task = startTask({ title: tr("Safe delete '{0}'", name), message: tr('Looking for uses…') });
   try {
     origin = activeDoc()?.path ?? origin;
     const files = await referencingFiles(doc, line, character);
@@ -691,7 +722,7 @@ export async function deleteAt(doc: Doc, line: number, character: number, name: 
     await showPlan(plan, false);
   } catch (e) {
     task.finish('failed', message(e));
-    if (message(e) === 'no-engine') throw new Error('Safe delete needs the refactoring engine (opcode-refactord).');
+    if (message(e) === 'no-engine') throw new Error(tr('Safe delete needs the refactoring engine (opcode-refactord).'));
     throw e;
   }
 }
@@ -700,8 +731,10 @@ export async function deleteAt(doc: Doc, line: number, character: number, name: 
  * statements to a function) through the engine: applied at once when it is
  * safe and changes nothing else, else shown in the preview. */
 export async function extractAt(doc: Doc, range: LspRange, name: string, fn = false): Promise<void> {
-  const what = fn ? 'function' : 'variable';
-  const task = startTask({ title: `Extract ${what} '${name}'`, message: 'Checking…' });
+  const task = startTask({
+    title: fn ? tr("Extract function '{0}'", name) : tr("Extract variable '{0}'", name),
+    message: tr('Checking…'),
+  });
   let plan: RefactorPlan;
   try {
     origin = activeDoc()?.path ?? origin;
@@ -711,7 +744,11 @@ export async function extractAt(doc: Doc, range: LspRange, name: string, fn = fa
   } catch (e) {
     task.finish('failed', message(e));
     if (message(e) === 'no-engine')
-      throw new Error(`Extract ${what} needs the refactoring engine; Refactor… offers clangd's Extract to ${what}.`);
+      throw new Error(
+        fn
+          ? tr("Extract function needs the refactoring engine; Refactor… offers clangd's Extract to function.")
+          : tr("Extract variable needs the refactoring engine; Refactor… offers clangd's Extract to variable."),
+      );
     throw e;
   }
   lastRename = null;
@@ -723,7 +760,7 @@ export async function extractAt(doc: Doc, range: LspRange, name: string, fn = fa
  * (without `all`, variables) the use there. Applied at once when Safe and nothing else changes;
  * otherwise the preview opens. */
 export async function inlineAt(doc: Doc, position: LspPosition, name: string, all = true): Promise<void> {
-  const task = startTask({ title: `Inline '${name}'`, message: 'Checking…' });
+  const task = startTask({ title: tr("Inline '{0}'", name), message: tr('Checking…') });
   let plan: RefactorPlan;
   try {
     origin = activeDoc()?.path ?? origin;
@@ -732,7 +769,7 @@ export async function inlineAt(doc: Doc, position: LspPosition, name: string, al
   } catch (e) {
     task.finish('failed', message(e));
     if (message(e) === 'no-engine')
-      throw new Error("Inline needs the refactoring engine; Refactor… offers clangd's inlining.");
+      throw new Error(tr("Inline needs the refactoring engine; Refactor… offers clangd's inlining."));
     throw e;
   }
   lastRename = null;
@@ -743,7 +780,7 @@ export async function inlineAt(doc: Doc, position: LspPosition, name: string, al
 /** Move the function definition at `position` to the matching source or
  * header (ADR-022). Applied at once when Safe; otherwise the preview. */
 export async function moveDefinitionAt(doc: Doc, position: LspPosition, to: 'source' | 'header'): Promise<void> {
-  const task = startTask({ title: `Move definition to ${to}`, message: 'Checking…' });
+  const task = startTask({ title: tr('Move definition to {0}', to), message: tr('Checking…') });
   let plan: RefactorPlan;
   try {
     origin = activeDoc()?.path ?? origin;
@@ -752,7 +789,9 @@ export async function moveDefinitionAt(doc: Doc, position: LspPosition, to: 'sou
   } catch (e) {
     task.finish('failed', message(e));
     if (message(e) === 'no-engine')
-      throw new Error("Moving a definition needs the refactoring engine; Refactor… offers clangd's Define Outline.");
+      throw new Error(
+        tr("Moving a definition needs the refactoring engine; Refactor… offers clangd's Define Outline."),
+      );
     throw e;
   }
   lastRename = null;
@@ -763,7 +802,7 @@ export async function moveDefinitionAt(doc: Doc, position: LspPosition, to: 'sou
 /** Move the function or class at `position` to the header `target`
  * (ADR-022): always shown in the preview, since it changes the users too. */
 export async function moveToFileAt(doc: Doc, position: LspPosition, target: string): Promise<void> {
-  const task = startTask({ title: 'Move to file', message: 'Checking…' });
+  const task = startTask({ title: tr('Move to file'), message: tr('Checking…') });
   let plan: RefactorPlan;
   try {
     origin = activeDoc()?.path ?? origin;
@@ -771,7 +810,8 @@ export async function moveToFileAt(doc: Doc, position: LspPosition, target: stri
     task.finish('done');
   } catch (e) {
     task.finish('failed', message(e));
-    if (message(e) === 'no-engine') throw new Error('Moving a symbol to another file needs the refactoring engine.');
+    if (message(e) === 'no-engine')
+      throw new Error(tr('Moving a symbol to another file needs the refactoring engine.'));
     throw e;
   }
   lastRename = null;
@@ -786,7 +826,7 @@ export async function moveToNamespaceAt(
   name: string,
   namespace: string,
 ): Promise<void> {
-  const task = startTask({ title: 'Move to namespace', message: 'Checking…' });
+  const task = startTask({ title: tr('Move to namespace'), message: tr('Checking…') });
   let plan: RefactorPlan;
   try {
     origin = activeDoc()?.path ?? origin;
@@ -794,7 +834,7 @@ export async function moveToNamespaceAt(
     task.finish('done');
   } catch (e) {
     task.finish('failed', message(e));
-    if (message(e) === 'no-engine') throw new Error('Moving a symbol to a namespace needs the refactoring engine.');
+    if (message(e) === 'no-engine') throw new Error(tr('Moving a symbol to a namespace needs the refactoring engine.'));
     throw e;
   }
   lastRename = null;
@@ -805,13 +845,13 @@ export async function moveToNamespaceAt(
  * ADR-023): describe it, let the user edit it in the dialog, then show the
  * plan in the preview (never applied at once). */
 export async function changeSignatureAt(doc: Doc, position: LspPosition, name: string): Promise<void> {
-  await signatureAt(doc, position, name, 'Change signature', openSignatureDialog);
+  await signatureAt(doc, position, name, tr('Change signature'), openSignatureDialog);
 }
 
 /** Introduce a parameter object for the function at `position` (ADR-023):
  * the chosen parameters become a struct; always shown in the preview. */
 export async function introduceParameterObjectAt(doc: Doc, position: LspPosition, name: string): Promise<void> {
-  await signatureAt(doc, position, name, 'Introduce parameter object', openParameterObjectDialog);
+  await signatureAt(doc, position, name, tr('Introduce parameter object'), openParameterObjectDialog);
 }
 
 /** Make the member function at `position` static or const (ADR-024): the
@@ -823,11 +863,11 @@ export async function qualifyAt(
   name: string,
   what: 'static' | 'const',
 ): Promise<void> {
-  await signatureAt(doc, position, name, what === 'static' ? 'Make static' : 'Make const', async (d) => {
-    if (!d.member && !d.static) throw new Error(`'${d.qualifiedName}' is not a member function.`);
-    if (what === 'static' && d.static) throw new Error(`'${d.qualifiedName}' is static already.`);
-    if (what === 'const' && d.static) throw new Error(`'${d.qualifiedName}' is static: it cannot be const.`);
-    if (what === 'const' && d.const) throw new Error(`'${d.qualifiedName}' is const already.`);
+  await signatureAt(doc, position, name, what === 'static' ? tr('Make static') : tr('Make const'), async (d) => {
+    if (!d.member && !d.static) throw new Error(tr("'{0}' is not a member function.", d.qualifiedName));
+    if (what === 'static' && d.static) throw new Error(tr("'{0}' is static already.", d.qualifiedName));
+    if (what === 'const' && d.static) throw new Error(tr("'{0}' is static: it cannot be const.", d.qualifiedName));
+    if (what === 'const' && d.const) throw new Error(tr("'{0}' is const already.", d.qualifiedName));
     const spec = specOf(d, { ...draftOf(d), isConst: what === 'const' ? true : d.const });
     return what === 'static' ? { ...spec, const: undefined, static: true } : spec;
   });
@@ -836,11 +876,14 @@ export async function qualifyAt(
 /** Add `const` to the pointer parameters of the function at `position` that
  * no definition writes through (ADR-025); the recheck proves it. */
 export async function constPointersAt(doc: Doc, position: LspPosition, name: string): Promise<void> {
-  await signatureAt(doc, position, name, 'Add const to pointer parameters', async (d) => {
+  await signatureAt(doc, position, name, tr('Add const to pointer parameters'), async (d) => {
     const which = d.parameters.flatMap((p, i) => (p.constPointer ? [i] : []));
     if (which.length === 0)
       throw new Error(
-        `No pointer parameter of '${d.qualifiedName}' can be const: each is written through, escapes, or is const already.`,
+        tr(
+          "No pointer parameter of '{0}' can be const: each is written through, escapes, or is const already.",
+          d.qualifiedName,
+        ),
       );
     const spec = specOf(d, draftOf(d));
     return {
@@ -863,11 +906,12 @@ export async function convertAt(doc: Doc, position: LspPosition, name: string, t
     doc,
     position,
     name,
-    to === 'free' ? 'Convert to free function' : 'Convert to member function',
+    to === 'free' ? tr('Convert to free function') : tr('Convert to member function'),
     async (d) => {
-      if (to === 'free' && !d.member && !d.static) throw new Error(`'${d.qualifiedName}' is not a member function.`);
+      if (to === 'free' && !d.member && !d.static)
+        throw new Error(tr("'{0}' is not a member function.", d.qualifiedName));
       if (to === 'member' && (d.member || d.static))
-        throw new Error(`'${d.qualifiedName}' is a member function already.`);
+        throw new Error(tr("'{0}' is a member function already.", d.qualifiedName));
       return to === 'free' ? { toFree: true } : { toMember: true };
     },
   );
@@ -878,7 +922,7 @@ export async function convertAt(doc: Doc, position: LspPosition, name: string, t
 export async function encapsulateFieldAt(doc: Doc, position: LspPosition, name: string): Promise<void> {
   const names = await openFieldDialog(name);
   if (!names) return;
-  const task = startTask({ title: 'Encapsulate field', message: `Finding the uses of ${name}…` });
+  const task = startTask({ title: tr('Encapsulate field'), message: tr('Finding the uses of {0}…', name) });
   let plan: RefactorPlan;
   try {
     origin = activeDoc()?.path ?? origin;
@@ -886,7 +930,7 @@ export async function encapsulateFieldAt(doc: Doc, position: LspPosition, name: 
     task.finish('done');
   } catch (e) {
     task.finish('failed', message(e));
-    if (message(e) === 'no-engine') throw new Error('Encapsulating a field needs the refactoring engine.');
+    if (message(e) === 'no-engine') throw new Error(tr('Encapsulating a field needs the refactoring engine.'));
     throw e;
   }
   lastRename = null;
@@ -896,7 +940,7 @@ export async function encapsulateFieldAt(doc: Doc, position: LspPosition, name: 
 /** Make the definitions of `doc` that no other file uses `static`
  * (ADR-025); always previewed. */
 export async function makeFileLocal(doc: Doc): Promise<void> {
-  const task = startTask({ title: 'Make file-local', message: 'Searching for uses in other files…' });
+  const task = startTask({ title: tr('Make file-local'), message: tr('Searching for uses in other files…') });
   let plan: RefactorPlan;
   try {
     origin = activeDoc()?.path ?? origin;
@@ -904,7 +948,7 @@ export async function makeFileLocal(doc: Doc): Promise<void> {
     task.finish('done');
   } catch (e) {
     task.finish('failed', message(e));
-    if (message(e) === 'no-engine') throw new Error('Making definitions file-local needs the refactoring engine.');
+    if (message(e) === 'no-engine') throw new Error(tr('Making definitions file-local needs the refactoring engine.'));
     throw e;
   }
   lastRename = null;
@@ -916,18 +960,23 @@ export async function makeFileLocal(doc: Doc): Promise<void> {
 export async function opaqueStructAt(doc: Doc, position: LspPosition, name: string): Promise<void> {
   const picked = await showQuickPick(
     [
-      { id: 'plain', value: false, label: 'Move the definition', description: 'The header keeps a declaration' },
+      {
+        id: 'plain',
+        value: false,
+        label: tr('Move the definition'),
+        description: tr('The header keeps a declaration'),
+      },
       {
         id: 'create',
         value: true,
-        label: 'Move it, and add create and destroy functions',
-        description: 'calloc and free, declared in the header',
+        label: tr('Move it, and add create and destroy functions'),
+        description: tr('calloc and free, declared in the header'),
       },
     ],
-    { placeholder: `Make ${name} an opaque handle` },
+    { placeholder: tr('Make {0} an opaque handle', name) },
   );
   if (!picked) return;
-  const task = startTask({ title: 'Opaque handle', message: `Checking the uses of ${name}…` });
+  const task = startTask({ title: tr('Opaque handle'), message: tr('Checking the uses of {0}…', name) });
   let plan: RefactorPlan;
   try {
     origin = activeDoc()?.path ?? origin;
@@ -935,7 +984,7 @@ export async function opaqueStructAt(doc: Doc, position: LspPosition, name: stri
     task.finish('done');
   } catch (e) {
     task.finish('failed', message(e));
-    if (message(e) === 'no-engine') throw new Error('Making a struct opaque needs the refactoring engine.');
+    if (message(e) === 'no-engine') throw new Error(tr('Making a struct opaque needs the refactoring engine.'));
     throw e;
   }
   lastRename = null;
@@ -955,13 +1004,13 @@ export async function convertMacroAt(
     const forms = formsFor(doc.path).filter((f) => f !== 'define');
     const picked = await showQuickPick(
       forms.map((f) => ({ id: f, value: f, label: f })),
-      { placeholder: `Convert ${name} to a constant: the form` },
+      { placeholder: tr('Convert {0} to a constant: the form', name) },
     );
     if (!picked) return;
     form = picked.id;
   }
-  const title = to === 'constant' ? 'Macro to constant' : 'Macro to function';
-  const task = startTask({ title, message: `Finding the uses of ${name}…` });
+  const title = to === 'constant' ? tr('Macro to constant') : tr('Macro to function');
+  const task = startTask({ title, message: tr('Finding the uses of {0}…', name) });
   let plan: RefactorPlan;
   try {
     origin = activeDoc()?.path ?? origin;
@@ -969,7 +1018,7 @@ export async function convertMacroAt(
     task.finish('done');
   } catch (e) {
     task.finish('failed', message(e));
-    if (message(e) === 'no-engine') throw new Error(`${title} needs the refactoring engine.`);
+    if (message(e) === 'no-engine') throw new Error(tr('{0} needs the refactoring engine.', title));
     throw e;
   }
   lastRename = null;
@@ -981,7 +1030,7 @@ export async function convertMacroAt(
 export async function introduceConstantAt(doc: Doc, position: LspPosition, literal: string): Promise<void> {
   const spec = await openConstantDialog(doc.path, literal);
   if (!spec) return;
-  const task = startTask({ title: 'Replace literal with constant', message: `Finding ${literal}…` });
+  const task = startTask({ title: tr('Replace literal with constant'), message: tr('Finding {0}…', literal) });
   let plan: RefactorPlan;
   try {
     origin = activeDoc()?.path ?? origin;
@@ -989,7 +1038,7 @@ export async function introduceConstantAt(doc: Doc, position: LspPosition, liter
     task.finish('done');
   } catch (e) {
     task.finish('failed', message(e));
-    if (message(e) === 'no-engine') throw new Error('Replacing a literal needs the refactoring engine.');
+    if (message(e) === 'no-engine') throw new Error(tr('Replacing a literal needs the refactoring engine.'));
     throw e;
   }
   lastRename = null;
@@ -1006,14 +1055,14 @@ export async function classRefactoringAt(
   mode: ClassMode,
 ): Promise<void> {
   const title = MODE_TITLES[mode];
-  const reading = startTask({ title, message: `Reading the class at ${name}…` });
+  const reading = startTask({ title, message: tr('Reading the class at {0}…', name) });
   let description: ClassDescription;
   try {
     description = await refactorApi.describeClass(doc.path, position, name, buffersFor());
     reading.finish('done');
   } catch (e) {
     reading.finish('failed', message(e));
-    if (message(e) === 'no-engine') throw new Error(`${title} needs the refactoring engine.`);
+    if (message(e) === 'no-engine') throw new Error(tr('{0} needs the refactoring engine.', title));
     throw e;
   }
   const spec = await openClassDialog(description, mode);
@@ -1021,7 +1070,7 @@ export async function classRefactoringAt(
   const search = [description.name, ...spec.members.map((i) => description.members[i]?.name ?? '')].filter(
     (n, i, all) => n && all.indexOf(n) === i,
   );
-  const task = startTask({ title, message: `Changing ${description.name}…` });
+  const task = startTask({ title, message: tr('Changing {0}…', description.name) });
   let plan: RefactorPlan;
   try {
     origin = activeDoc()?.path ?? origin;
@@ -1042,21 +1091,21 @@ async function signatureAt(
   title: string,
   dialog: (d: SignatureDescription) => Promise<SignatureSpec | ParameterObjectSpec | ConvertSpec | undefined>,
 ): Promise<void> {
-  const reading = startTask({ title, message: `Reading the signature of ${name}…` });
+  const reading = startTask({ title, message: tr('Reading the signature of {0}…', name) });
   let description: SignatureDescription;
   try {
     description = await refactorApi.describeSignature(doc.path, position, name, buffersFor());
     reading.finish('done');
   } catch (e) {
     reading.finish('failed', message(e));
-    if (message(e) === 'no-engine') throw new Error(`${title} needs the refactoring engine.`);
+    if (message(e) === 'no-engine') throw new Error(tr('{0} needs the refactoring engine.', title));
     throw e;
   }
   const spec = await dialog(description);
   if (!spec) return;
   const task = startTask({
     title,
-    message: `Changing ${description.calls} call${description.calls === 1 ? '' : 's'}…`,
+    message: trn(description.calls, 'Changing {0} call…', 'Changing {0} calls…'),
   });
   let plan: RefactorPlan;
   try {
@@ -1074,7 +1123,7 @@ async function signatureAt(
 /** Create the matching source or header of `doc` (ADR-022): always shown
  * in the preview, since it creates a file. */
 export async function createMatchingFor(doc: Doc): Promise<void> {
-  const task = startTask({ title: 'Create matching file', message: 'Checking…' });
+  const task = startTask({ title: tr('Create matching file'), message: tr('Checking…') });
   let plan: RefactorPlan;
   try {
     origin = activeDoc()?.path ?? origin;
@@ -1082,7 +1131,7 @@ export async function createMatchingFor(doc: Doc): Promise<void> {
     task.finish('done');
   } catch (e) {
     task.finish('failed', message(e));
-    if (message(e) === 'no-engine') throw new Error('Creating the matching file needs the refactoring engine.');
+    if (message(e) === 'no-engine') throw new Error(tr('Creating the matching file needs the refactoring engine.'));
     throw e;
   }
   lastRename = null;
@@ -1094,7 +1143,7 @@ export async function createMatchingFor(doc: Doc): Promise<void> {
  * Resolves false when the engine is not installed: the caller renames the
  * file plainly. */
 export async function renameFileTo(from: string, to: string): Promise<boolean> {
-  const task = startTask({ title: `Rename ${basename(from)}`, message: 'Finding the includes…' });
+  const task = startTask({ title: tr('Rename {0}', basename(from)), message: tr('Finding the includes…') });
   let plan: RefactorPlan;
   try {
     origin = activeDoc()?.path ?? origin;

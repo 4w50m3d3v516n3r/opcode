@@ -1,7 +1,9 @@
 /** The class refactorings (ADR-024): extract interface, superclass and
  * class, pull members up and push them down. What a class offers, the
  * checks of a choice, and the dialog session. */
+
 import { createSignal } from 'solid-js';
+import { mark, tr } from '../i18n/i18n.ts';
 
 export interface ClassMember {
   name: string;
@@ -33,11 +35,11 @@ export interface ClassSpec {
 }
 
 export const MODE_TITLES: Record<ClassMode, string> = {
-  extractInterface: 'Extract Interface',
-  extractSuperclass: 'Extract Superclass',
-  extractClass: 'Extract Class',
-  pullUp: 'Pull Members Up',
-  pushDown: 'Push Members Down',
+  extractInterface: mark('Extract Interface'),
+  extractSuperclass: mark('Extract Superclass'),
+  extractClass: mark('Extract Class'),
+  pullUp: mark('Pull Members Up'),
+  pushDown: mark('Push Members Down'),
 };
 
 const IDENT = /^[A-Za-z_]\w*$/;
@@ -75,19 +77,19 @@ export function draftFor(d: ClassDescription, mode: ClassMode): Required<ClassSp
 
 /** What is wrong with the choice, or null. */
 export function validateClassSpec(d: ClassDescription, s: ClassSpec): string | null {
-  if (s.members.length === 0) return 'Choose the members.';
+  if (s.members.length === 0) return tr('Choose the members.');
   const names = new Set(d.members.map((m) => m.name));
   if (s.mode === 'extractInterface' || s.mode === 'extractSuperclass' || s.mode === 'extractClass') {
     const name = (s.name ?? '').trim();
-    if (!IDENT.test(name)) return `'${name}' is not a class name.`;
-    if (name === d.name || names.has(name)) return `'${d.name}' already uses the name '${name}'.`;
+    if (!IDENT.test(name)) return tr("'{0}' is not a class name.", name);
+    if (name === d.name || names.has(name)) return tr("'{0}' already uses the name '{1}'.", d.name, name);
   }
   if (s.mode === 'extractClass') {
     const field = (s.field ?? '').trim();
-    if (!IDENT.test(field)) return `'${field}' is not a name for the new data member.`;
-    if (names.has(field) || field === (s.name ?? '').trim()) return `'${field}' is taken.`;
+    if (!IDENT.test(field)) return tr("'{0}' is not a name for the new data member.", field);
+    if (names.has(field) || field === (s.name ?? '').trim()) return tr("'{0}' is taken.", field);
   }
-  if (s.mode === 'pullUp' && projectBases(d).length === 0) return `'${d.name}' has no base class in the project.`;
+  if (s.mode === 'pullUp' && projectBases(d).length === 0) return tr("'{0}' has no base class in the project.", d.name);
   return null;
 }
 

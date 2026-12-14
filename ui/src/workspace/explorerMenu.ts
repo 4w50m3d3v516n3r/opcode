@@ -1,5 +1,7 @@
 /** The Explorer's context menu. */
+
 import type { FsEntry } from '../core/ipc.ts';
+import { tr } from '../i18n/i18n.ts';
 import type { CommandItem, MenuItem } from '../workbench/menus.ts';
 import { dirname } from './workspace.ts';
 
@@ -18,16 +20,16 @@ export function explorerMenuItems(root: string, entry?: FsEntry): MenuItem[] {
   });
   return [
     ...(entry?.kind === 'file' ? [cmd('&Open', 'file.open', { path }, 'enter'), SEP] : []),
-    cmd('New &File…', 'file.newFile', { dir }),
-    cmd('New Fol&der…', 'file.newFolder', { dir }),
+    cmd(tr('New &File…'), 'file.newFile', { dir }),
+    cmd(tr('New Fol&der…'), 'file.newFolder', { dir }),
     SEP,
     ...(entry
-      ? [cmd('&Rename…', 'file.rename', { path }, 'f2'), cmd('De&lete', 'file.delete', { path }, 'delete'), SEP]
+      ? [cmd(tr('&Rename…'), 'file.rename', { path }, 'f2'), cmd('De&lete', 'file.delete', { path }, 'delete'), SEP]
       : []),
-    cmd('&Copy Full Path', 'file.copyPath', { path }),
-    ...(entry ? [cmd('Copy Relative &Path', 'file.copyRelativePath', { path })] : []),
+    cmd(tr('&Copy Full Path'), 'file.copyPath', { path }),
+    ...(entry ? [cmd(tr('Copy Relative &Path'), 'file.copyRelativePath', { path })] : []),
     SEP,
-    cmd('Open in File E&xplorer', 'file.reveal', { path }),
-    cmd('Open in &Terminal', 'terminal.new', { cwd: dir }),
+    cmd(tr('Open in File E&xplorer'), 'file.reveal', { path }),
+    cmd(tr('Open in &Terminal'), 'terminal.new', { cwd: dir }),
   ];
 }

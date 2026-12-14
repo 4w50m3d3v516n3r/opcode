@@ -1,10 +1,12 @@
 /** Monaco providers backed by the running language servers for a language. */
+
 import type * as Monaco from 'monaco-editor/editor/editor.api.js';
 import { ipc } from '../core/ipc.ts';
 import { notify } from '../core/notifications.ts';
 import { settings } from '../core/settings.ts';
 import { docForModel, getDoc, openDocument } from '../editor/documents.ts';
 import type { MonacoApi } from '../editor/monaco.ts';
+import { tr } from '../i18n/i18n.ts';
 import { openFile } from '../workspace/workspace.ts';
 import type { LspClient, LspPosition, LspRange } from './client.ts';
 import { lspFileUri, pathFromUri, serversFor } from './manager.ts';
@@ -300,7 +302,7 @@ export function registerLspProviders(m: MonacoApi, languages: string[]): void {
             // Monaco reduces the whole-text edit to the lines that changed.
             if (formatted !== null) return [{ range: model.getFullModelRange(), text: formatted }];
           } catch (e) {
-            notify({ message: 'Format Document failed', detail: String(e), severity: 'warning', source: 'C/C++' });
+            notify({ message: tr('Format Document failed'), detail: String(e), severity: 'warning', source: 'C/C++' });
             return [];
           }
         }

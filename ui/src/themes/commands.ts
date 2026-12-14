@@ -1,9 +1,11 @@
 /** Theme commands: edit (live), import VS Code / TextMate themes. */
+
 import type { ThemeFile } from '@opcode/api/theme-tokens';
 import type { UiCommand } from '../core/commands.ts';
 import { ipc, pluginUrl } from '../core/ipc.ts';
 import { notify } from '../core/notifications.ts';
 import { currentThemeFile } from '../core/theme.ts';
+import { tr } from '../i18n/i18n.ts';
 import { layoutActions } from '../workbench/layoutStore.ts';
 import { fromTmTheme, fromVsCode } from './convert.ts';
 
@@ -51,7 +53,7 @@ export const themeCommands: UiCommand[] = [
         const { open } = await import('@tauri-apps/plugin-dialog');
         const picked = await open({
           multiple: false,
-          filters: [{ name: 'Themes', extensions: ['json', 'jsonc', 'tmTheme', 'xml'] }],
+          filters: [{ name: tr('Themes'), extensions: ['json', 'jsonc', 'tmTheme', 'xml'] }],
         });
         if (typeof picked !== 'string') return null;
         path = picked;
@@ -62,13 +64,13 @@ export const themeCommands: UiCommand[] = [
         editTheme(theme);
         layoutActions.reveal('theme-editor');
         notify({
-          message: `Imported "${theme.name}"`,
-          detail: 'Adjust it in the Theme Editor, then export it as a theme plugin.',
+          message: tr('Imported "{0}"', theme.name),
+          detail: tr('Adjust it in the Theme Editor, then export it as a theme plugin.'),
           severity: 'info',
         });
         return theme.name;
       } catch (e) {
-        notify({ message: 'Could not import the theme', detail: String(e), severity: 'error' });
+        notify({ message: tr('Could not import the theme'), detail: String(e), severity: 'error' });
         return null;
       }
     },

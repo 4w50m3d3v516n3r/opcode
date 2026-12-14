@@ -1,5 +1,6 @@
 import { createEffect, createMemo, createSignal, For, type JSX, on, Show } from 'solid-js';
 import { fuzzyFilter } from '../core/fuzzy.ts';
+import { tr } from '../i18n/i18n.ts';
 import { paletteSession, type QuickPickItem, type QuickPickSession } from '../workbench/palette.ts';
 
 function Highlighted(props: { text: string; positions: number[]; offset: number }): JSX.Element {
@@ -104,11 +105,11 @@ function Palette(props: { session: QuickPickSession }): JSX.Element {
         />
         <Show when={props.session.input}>
           <div class="palette-hint" classList={{ error: !!inputError() }}>
-            {inputError() ?? 'Press Enter to confirm or Escape to cancel'}
+            {inputError() ?? tr('Press Enter to confirm or Escape to cancel')}
           </div>
         </Show>
         <div class="palette-list" id="palette-list" role="listbox" ref={list} hidden={!!props.session.input}>
-          <For each={results()} fallback={<div class="palette-empty">No matching results</div>}>
+          <For each={results()} fallback={<div class="palette-empty">{tr('No matching results')}</div>}>
             {(r, i) => (
               // biome-ignore lint/a11y/useFocusableInteractive: listbox options stay unfocusable; focus is on the combobox (aria-activedescendant)
               <div

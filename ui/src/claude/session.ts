@@ -3,9 +3,11 @@
  * stream-json events, approvals (Claude Code's permission prompts and
  * Opcode's mutating MCP tools), and per-session grants.
  */
+
 import { createStore, produce } from 'solid-js/store';
 import { log } from '../core/log.ts';
 import { notify } from '../core/notifications.ts';
+import { tr } from '../i18n/i18n.ts';
 import { layoutActions } from '../workbench/layoutStore.ts';
 import { claudeApi, type StartArgs } from './api.ts';
 
@@ -131,7 +133,7 @@ export async function startSession(opts: {
     patch(id, { status: 'working' });
   } catch (e) {
     patch(id, { status: 'failed' });
-    push(id, { kind: 'note', text: `Could not start Claude Code: ${e}`, tone: 'error' });
+    push(id, { kind: 'note', text: tr('Could not start Claude Code: {0}', String(e)), tone: 'error' });
   }
   return id;
 }
@@ -140,7 +142,7 @@ export async function send(id: string, text: string): Promise<void> {
   const s = session(id);
   if (!s) return;
   if (s.status === 'ended' || s.status === 'failed') {
-    push(id, { kind: 'note', text: 'This session has ended. Start a new one.', tone: 'error' });
+    push(id, { kind: 'note', text: tr('This session has ended. Start a new one.'), tone: 'error' });
     return;
   }
   push(id, { kind: 'user', text });
@@ -218,7 +220,7 @@ export function onEvent(id: string, ev: Record<string, unknown>): void {
         const opcode = servers.find((m) => m.name === 'opcode');
         patch(id, { claudeSession: ev.session_id as string, model: ev.model as string });
         if (opcode && opcode.status !== 'connected')
-          push(id, { kind: 'note', text: `Opcode's MCP server: ${opcode.status}`, tone: 'error' });
+          push(id, { kind: 'note', text: tr("Opcode's MCP server: {0}", opcode.status), tone: 'error' });
       }
       return;
     case 'stream_event': {
@@ -252,7 +254,7 @@ export function onEvent(id: string, ev: Record<string, unknown>): void {
       const cost = typeof ev.total_cost_usd === 'number' ? ev.total_cost_usd : 0;
       patch(id, { status: 'idle', partial: '', costUsd: cost });
       if (ev.is_error)
-        push(id, { kind: 'note', text: `Claude stopped: ${String(ev.result ?? ev.subtype)}`, tone: 'error' });
+        push(id, { kind: 'note', text: tr('Claude stopped: {0}', String(ev.result ?? ev.subtype)), tone: 'error' });
       return;
     }
     case 'opcode_stderr': {
@@ -269,13 +271,13 @@ export function onEvent(id: string, ev: Record<string, unknown>): void {
         const tail = s.stderr.slice(-5).join('\n');
         push(id, {
           kind: 'note',
-          text: `Claude Code exited (code ${code}).${tail ? `\n${tail}` : ''}`,
+          text: `${tr('Claude Code exited (code {0}).', code)}${tail ? `\n${tail}` : ''}`,
           tone: 'error',
         });
         if (/log ?in|login|auth|api key/i.test(tail))
           notify({
-            message: 'Claude Code needs you to sign in',
-            detail: 'Run "Claude: Sign In" and follow Claude Code\'s instructions.',
+            message: tr('Claude Code needs you to sign in'),
+            detail: tr('Run "Claude: Sign In" and follow Claude Code\'s instructions.'),
             severity: 'warning',
           });
       }

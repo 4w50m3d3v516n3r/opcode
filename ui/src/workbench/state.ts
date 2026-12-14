@@ -1,9 +1,11 @@
 /** Reactive plugin set, plus the one function that applies a new set everywhere. */
+
 import { createSignal, lazy } from 'solid-js';
 import type { DiscoveredPlugin, PluginProblem, PluginsPayload } from '../core/ipc.ts';
 import { log } from '../core/log.ts';
 import { setAvailableThemes } from '../core/theme.ts';
 import { setLanguageContributions } from '../editor/monaco.ts';
+import { tr } from '../i18n/i18n.ts';
 import { setLanguageServers } from '../lsp/manager.ts';
 import { panelId } from '../plugins/bridge.ts';
 import { pluginHost } from '../plugins/host.ts';
@@ -56,7 +58,7 @@ function registerPluginPanels(list: DiscoveredPlugin[]): void {
                 page: panel.webview as string,
                 title: panel.title,
               })
-          : () => MarkdownPanel({ id, empty: `${p.manifest.name} has nothing to show yet.` }),
+          : () => MarkdownPanel({ id, empty: tr('{0} has nothing to show yet.', p.manifest.name) }),
       });
     }
   }

@@ -1,15 +1,25 @@
 /** "New Plugin with Claude" (spec section 10): the prompt dialog. */
+
 import { createSignal, For, type JSX, Show } from 'solid-js';
+import { mark, tr } from '../i18n/i18n.ts';
 import { layoutActions } from '../workbench/layoutStore.ts';
 import { startPluginSession } from './flows.ts';
 
 const EXAMPLES = [
-  "Show a live x64 calling-convention cheat-sheet panel that highlights the current function's register usage",
-  'Add a 6502 assembler language mode with ca65/ACME syntax highlighting and a build task that runs cc65',
-  'A panel that shows the PE imports of the current build output',
+  mark("Show a live x64 calling-convention cheat-sheet panel that highlights the current function's register usage"),
+  mark('Add a 6502 assembler language mode with ca65/ACME syntax highlighting and a build task that runs cc65'),
+  mark('A panel that shows the PE imports of the current build output'),
 ];
 
-const KINDS = ['panel', 'command', 'language', 'toolchain', 'template', 'status bar item', 'hover/completion'];
+const KINDS = [
+  mark('panel'),
+  mark('command'),
+  mark('language'),
+  mark('toolchain'),
+  mark('template'),
+  mark('status bar item'),
+  mark('hover/completion'),
+];
 
 export function suggestName(text: string): string {
   const stop = new Set(['a', 'an', 'the', 'that', 'with', 'and', 'of', 'for', 'to', 'show', 'add', 'live', 'current']);
@@ -34,7 +44,7 @@ export function NewPlugin(): JSX.Element {
   const effectiveName = () => (nameEdited() ? name() : suggestName(prompt()));
   const start = async () => {
     setError(null);
-    if (!prompt().trim()) return setError('Describe the plugin you want.');
+    if (!prompt().trim()) return setError(tr('Describe the plugin you want.'));
     setBusy(true);
     try {
       await startPluginSession({
@@ -57,16 +67,17 @@ export function NewPlugin(): JSX.Element {
       <div class="setup-inner">
         <header class="setup-header">
           <div>
-            <h1>New Plugin with Claude</h1>
+            <h1>{tr('New Plugin with Claude')}</h1>
             <p class="muted">
-              Claude Code builds the plugin in its own workspace, loads it into Opcode and fixes it until it runs
-              cleanly. You watch the progress, try the plugin, then keep, revise or discard it.
+              {tr(
+                'Claude Code builds the plugin in its own workspace, loads it into Opcode and fixes it until it runs cleanly. You watch the progress, try the plugin, then keep, revise or discard it.',
+              )}
             </p>
           </div>
         </header>
         <section class="setup-card">
           <label class="field">
-            <span>What should the plugin do?</span>
+            <span>{tr('What should the plugin do?')}</span>
             <textarea
               class="input"
               rows={4}
@@ -76,17 +87,17 @@ export function NewPlugin(): JSX.Element {
             />
           </label>
           <div class="np-examples">
-            <span class="muted small">Examples:</span>
+            <span class="muted small">{tr('Examples:')}</span>
             <For each={EXAMPLES}>
               {(ex) => (
-                <button type="button" class="link-btn small" onClick={() => setPrompt(ex)}>
-                  {ex}
+                <button type="button" class="link-btn small" onClick={() => setPrompt(tr(ex))}>
+                  {tr(ex)}
                 </button>
               )}
             </For>
           </div>
           <label class="field">
-            <span>Plugin id (folder name)</span>
+            <span>{tr('Plugin id (folder name)')}</span>
             <input
               class="input"
               value={effectiveName()}
@@ -99,7 +110,7 @@ export function NewPlugin(): JSX.Element {
             />
           </label>
           <div class="field">
-            <span>Contribution types (optional)</span>
+            <span>{tr('Contribution types (optional)')}</span>
             <div class="np-essentials">
               <For each={KINDS}>
                 {(k) => (
@@ -111,7 +122,7 @@ export function NewPlugin(): JSX.Element {
                         setKinds((c) => (e.currentTarget.checked ? [...c, k] : c.filter((x) => x !== k)))
                       }
                     />
-                    {k}
+                    {tr(k)}
                   </label>
                 )}
               </For>
@@ -119,10 +130,10 @@ export function NewPlugin(): JSX.Element {
           </div>
           <label class="check">
             <input type="checkbox" checked={autoLoad()} onChange={(e) => setAutoLoad(e.currentTarget.checked)} />
-            Let Claude load, reload and test this plugin without asking each time (this session only)
+            {tr('Let Claude load, reload and test this plugin without asking each time (this session only)')}
           </label>
           <p class="muted small">
-            The plugin's permissions (files, programs, network…) still need your approval before it first runs.
+            {tr("The plugin's permissions (files, programs, network…) still need your approval before it first runs.")}
           </p>
           <Show when={error()}>
             <p class="probe-hint error" data-error>
@@ -138,7 +149,7 @@ export function NewPlugin(): JSX.Element {
               onClick={() => void start()}
               data-action="start-plugin"
             >
-              {busy() ? 'Starting…' : 'Build it with Claude'}
+              {busy() ? tr('Starting…') : tr('Build it with Claude')}
             </button>
           </div>
         </section>

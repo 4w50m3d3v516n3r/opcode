@@ -1,8 +1,10 @@
 /** Packages: one search over MSYS2, vcpkg and the essentials (C/C++), and the
  *  assembly package registry with "Search GitHub" (spec section 8). */
+
 import { createEffect, createResource, createSignal, For, type JSX, on, Show } from 'solid-js';
 import { build } from '../build/build.ts';
 import { notify } from '../core/notifications.ts';
+import { tr } from '../i18n/i18n.ts';
 import { Icon } from '../ui/Icon.tsx';
 import { layoutActions } from '../workbench/layoutStore.ts';
 import { type AsmEntry, type GithubRepo, type Info, packagesApi, type Row, type Source } from './api.ts';
@@ -14,7 +16,7 @@ function projectRoot(): string | null {
 }
 
 function NoProject(): JSX.Element {
-  return <p class="muted small pkg-hint">Open a CMake project to add packages to it.</p>;
+  return <p class="muted small pkg-hint">{tr('Open a CMake project to add packages to it.')}</p>;
 }
 
 function CppTab(): JSX.Element {
@@ -47,7 +49,7 @@ function CppTab(): JSX.Element {
     try {
       setInfo(await packagesApi.info(r.source, r.package));
     } catch (e) {
-      notify({ message: `No details for ${r.name}`, detail: String(e), severity: 'warning' });
+      notify({ message: tr('No details for {0}', r.name), detail: String(e), severity: 'warning' });
     }
   };
   const add = (r: Row) => {
@@ -67,7 +69,7 @@ function CppTab(): JSX.Element {
       <div class="pkg-search">
         <input
           class="input"
-          placeholder="Search MSYS2 and vcpkg (e.g. json, boost, sqlite)"
+          placeholder={tr('Search MSYS2 and vcpkg (e.g. json, boost, sqlite)')}
           spellcheck={false}
           onInput={(e) => onInput(e.currentTarget.value)}
           onKeyDown={(e) => e.key === 'Enter' && setQuery(e.currentTarget.value)}
@@ -77,9 +79,9 @@ function CppTab(): JSX.Element {
           class="select"
           value={source()}
           onChange={(e) => setSource(e.currentTarget.value as 'all' | Source)}
-          aria-label="Source"
+          aria-label={tr('Source')}
         >
-          <option value="all">All</option>
+          <option value="all">{tr('All')}</option>
           <option value="msys2">MSYS2</option>
           <option value="vcpkg">vcpkg</option>
         </select>
@@ -92,9 +94,9 @@ function CppTab(): JSX.Element {
       </Show>
       <Show when={(result() && !result()?.vcpkg.installed) || (catalog() && !catalog()?.vcpkg)}>
         <div class="pkg-hint row-gap">
-          <span class="muted small">vcpkg is not installed (needed for ports MSYS2 lacks).</span>
+          <span class="muted small">{tr('vcpkg is not installed (needed for ports MSYS2 lacks).')}</span>
           <button type="button" class="btn-ghost" disabled={!!pkg.busy} onClick={() => void setupVcpkg()}>
-            Install vcpkg
+            {tr('Install vcpkg')}
           </button>
         </div>
       </Show>
@@ -103,7 +105,7 @@ function CppTab(): JSX.Element {
         fallback={
           <>
             <div class="panel-toolbar">
-              <span class="panel-caption">Essentials</span>
+              <span class="panel-caption">{tr('Essentials')}</span>
             </div>
             <ul class="plugin-list">
               <For each={catalog()?.entries ?? []}>
@@ -111,9 +113,9 @@ function CppTab(): JSX.Element {
                   <li class="plugin-card pkg-row" data-catalog={c.id}>
                     <div class="plugin-head">
                       <span class="plugin-name">{c.title}</span>
-                      <span class="pill">{c.source || 'unavailable'}</span>
+                      <span class="pill">{c.source || tr('unavailable')}</span>
                       <Show when={c.heavy}>
-                        <span class="pill warn">large</span>
+                        <span class="pill warn">{tr('large')}</span>
                       </Show>
                       <span class="bl-spacer" />
                       <button
@@ -123,10 +125,10 @@ function CppTab(): JSX.Element {
                         onClick={() => addCatalog(c.id, c.title)}
                         data-action="add"
                       >
-                        Add
+                        {tr('Add')}
                       </button>
                     </div>
-                    <p class="plugin-desc">{c.description}</p>
+                    <p class="plugin-desc">{tr(c.description)}</p>
                     <div class="plugin-meta">
                       <code>{c.msys2Package ?? c.vcpkg}</code>
                       <span>{c.license}</span>
@@ -140,7 +142,7 @@ function CppTab(): JSX.Element {
       >
         <Show when={result.loading}>
           <p class="muted small pkg-hint">
-            <span class="spinner" /> Searching…
+            <span class="spinner" /> {tr('Searching…')}
           </p>
         </Show>
         <ul class="plugin-list">
@@ -154,10 +156,10 @@ function CppTab(): JSX.Element {
                   <span class="plugin-version">{r.version}</span>
                   <span class="pill">{r.source === 'msys2' ? 'MSYS2' : 'vcpkg'}</span>
                   <Show when={r.installed}>
-                    <span class="pill ok">installed</span>
+                    <span class="pill ok">{tr('installed')}</span>
                   </Show>
                   <Show when={r.catalogId}>
-                    <span class="pill">essential</span>
+                    <span class="pill">{tr('essential')}</span>
                   </Show>
                   <span class="bl-spacer" />
                   <button
@@ -167,7 +169,7 @@ function CppTab(): JSX.Element {
                     onClick={() => add(r)}
                     data-action="add"
                   >
-                    Add
+                    {tr('Add')}
                   </button>
                 </div>
                 <p class="plugin-desc">{r.description}</p>
@@ -175,17 +177,17 @@ function CppTab(): JSX.Element {
                   <Show when={info()} fallback={<span class="spinner" />}>
                     {(i) => (
                       <dl class="pkg-info">
-                        <dt>License</dt>
-                        <dd>{i().license || 'unknown'}</dd>
-                        <dt>Size</dt>
+                        <dt>{tr('License')}</dt>
+                        <dd>{i().license || tr('unknown')}</dd>
+                        <dt>{tr('Size')}</dt>
                         <dd>
                           {i().installSize}
-                          {i().downloadSize ? ` (download ${i().downloadSize})` : ''}
+                          {i().downloadSize ? tr(' (download {0})', i().downloadSize) : ''}
                         </dd>
-                        <dt>Depends on</dt>
-                        <dd>{i().dependencies.join(', ') || 'nothing'}</dd>
+                        <dt>{tr('Depends on')}</dt>
+                        <dd>{i().dependencies.join(', ') || tr('nothing')}</dd>
                         <Show when={i().homepage}>
-                          <dt>Homepage</dt>
+                          <dt>{tr('Homepage')}</dt>
                           <dd>
                             <code>{i().homepage}</code>
                           </dd>
@@ -199,7 +201,7 @@ function CppTab(): JSX.Element {
           </For>
         </ul>
         <Show when={result() && !result()?.rows.length}>
-          <p class="muted small pkg-hint">No packages match.</p>
+          <p class="muted small pkg-hint">{tr('No packages match.')}</p>
         </Show>
       </Show>
     </>
@@ -219,23 +221,23 @@ function AsmTab(): JSX.Element {
     if (!root) return;
     try {
       if (!e.installed) {
-        setBusy(`Downloading ${e.name} ${e.version} (SHA-256 checked)…`);
+        setBusy(tr('Downloading {0} {1} (SHA-256 checked)…', e.name, e.version));
         await packagesApi.asmInstall(e.name, e.version);
       }
       await addPackages(root, [{ source: 'asm', package: e.name, version: e.version }], { title: e.name });
     } catch (err) {
-      notify({ message: `Could not add ${e.name}`, detail: String(err), severity: 'error' });
+      notify({ message: tr('Could not add {0}', e.name), detail: String(err), severity: 'error' });
     } finally {
       setBusy(null);
     }
   };
   const searchGithub = async () => {
     const q = query().trim() || 'win64 macros';
-    setBusy(`Searching GitHub for “${q}”…`);
+    setBusy(tr('Searching GitHub for “{0}”…', q));
     try {
       setGithub(await packagesApi.githubSearch(q));
     } catch (e) {
-      notify({ message: 'GitHub search failed', detail: String(e), severity: 'error' });
+      notify({ message: tr('GitHub search failed'), detail: String(e), severity: 'error' });
     } finally {
       setBusy(null);
     }
@@ -244,11 +246,11 @@ function AsmTab(): JSX.Element {
     const root = projectRoot();
     if (!root) return;
     try {
-      setBusy(`Downloading ${r.fullName} (unvetted)…`);
+      setBusy(tr('Downloading {0} (unvetted)…', r.fullName));
       const e = await packagesApi.githubInstall(r.fullName);
       await addPackages(root, [{ source: 'asm', package: e.name, version: e.version }], { title: r.fullName });
     } catch (err) {
-      notify({ message: `Could not add ${r.fullName}`, detail: String(err), severity: 'error' });
+      notify({ message: tr('Could not add {0}', r.fullName), detail: String(err), severity: 'error' });
     } finally {
       setBusy(null);
     }
@@ -258,7 +260,7 @@ function AsmTab(): JSX.Element {
       <div class="pkg-search">
         <input
           class="input"
-          placeholder="Search the asm registry (macros, win32, seh)"
+          placeholder={tr('Search the asm registry (macros, win32, seh)')}
           spellcheck={false}
           onInput={(e) => setQuery(e.currentTarget.value)}
           data-field="asm-query"
@@ -267,9 +269,9 @@ function AsmTab(): JSX.Element {
           class="select"
           value={assembler()}
           onChange={(e) => setAssembler(e.currentTarget.value)}
-          aria-label="Assembler"
+          aria-label={tr('Assembler')}
         >
-          <option value="">All</option>
+          <option value="">{tr('All')}</option>
           <option value="nasm">NASM</option>
           <option value="gas">GAS</option>
         </select>
@@ -288,19 +290,19 @@ function AsmTab(): JSX.Element {
                 <Show
                   when={!e.unvetted}
                   fallback={
-                    <span class="pill warn" title="From GitHub: nobody checked that it assembles and links">
-                      unvetted
+                    <span class="pill warn" title={tr('From GitHub: nobody checked that it assembles and links')}>
+                      {tr('unvetted')}
                     </span>
                   }
                 >
                   <Show when={e.verified}>
                     <span class="pill ok" title={`${e.verified?.assembler}; ${e.verified?.linker}`}>
-                      verified
+                      {tr('verified')}
                     </span>
                   </Show>
                 </Show>
                 <Show when={e.installed}>
-                  <span class="pill ok">installed</span>
+                  <span class="pill ok">{tr('installed')}</span>
                 </Show>
                 <span class="bl-spacer" />
                 <button
@@ -310,7 +312,7 @@ function AsmTab(): JSX.Element {
                   onClick={() => void add(e)}
                   data-action="add"
                 >
-                  Add
+                  {tr('Add')}
                 </button>
               </div>
               <p class="plugin-desc">{e.description}</p>
@@ -337,12 +339,14 @@ function AsmTab(): JSX.Element {
           onClick={() => void searchGithub()}
           data-action="github"
         >
-          Search GitHub
+          {tr('Search GitHub')}
         </button>
       </div>
       <Show when={github()}>
         <p class="muted small pkg-hint">
-          Unvetted: these repositories are not in a registry. Check the license and the code before you use them.
+          {tr(
+            'Unvetted: these repositories are not in a registry. Check the license and the code before you use them.',
+          )}
         </p>
         <ul class="plugin-list">
           <For each={github() ?? []}>
@@ -351,23 +355,23 @@ function AsmTab(): JSX.Element {
                 <div class="plugin-head">
                   <span class="plugin-name">{r.fullName}</span>
                   <span class="plugin-version">★ {r.stars}</span>
-                  <span class="pill warn">unvetted</span>
+                  <span class="pill warn">{tr('unvetted')}</span>
                   <span class="bl-spacer" />
                   <button
                     type="button"
                     class="btn-ghost"
                     disabled={!projectRoot() || !!pkg.busy || !r.license}
-                    title={r.license ? '' : 'No license: you may not use this code'}
+                    title={r.license ? '' : tr('No license: you may not use this code')}
                     onClick={() => void installGithub(r)}
                   >
-                    Add
+                    {tr('Add')}
                   </button>
                 </div>
                 <p class="plugin-desc">{r.description}</p>
                 <div class="plugin-meta">
-                  <span>{r.license ?? 'no license'}</span>
+                  <span>{r.license ?? tr('no license')}</span>
                   <span>{r.language}</span>
-                  <span>updated {r.pushedAt}</span>
+                  <span>{tr('updated {0}', r.pushedAt)}</span>
                 </div>
               </li>
             )}
@@ -401,15 +405,15 @@ export function PackagesPanel(): JSX.Element {
             onClick={() => setTab('asm')}
             data-tab="asm"
           >
-            Assembly
+            {tr('Assembly')}
           </button>
         </div>
         <span class="bl-spacer" />
         <button
           type="button"
           class="icon-btn"
-          title="Include Paths & Libraries"
-          aria-label="Include Paths & Libraries"
+          title={tr('Include Paths & Libraries')}
+          aria-label={tr('Include Paths & Libraries')}
           onClick={() => layoutActions.reveal('include-paths')}
         >
           <Icon name="folder" size={14} />
@@ -417,8 +421,8 @@ export function PackagesPanel(): JSX.Element {
         <button
           type="button"
           class="icon-btn"
-          title="Restore the project's packages"
-          aria-label="Restore packages"
+          title={tr("Restore the project's packages")}
+          aria-label={tr('Restore packages')}
           disabled={!projectRoot() || !!pkg.busy}
           onClick={() => {
             const r = projectRoot();
