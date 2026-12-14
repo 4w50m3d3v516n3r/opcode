@@ -4,8 +4,10 @@
  * plugin-owned commands, and executes everything through the core so every
  * caller (keyboard, palette, plugins, later MCP) takes the same path.
  */
+
 import type { CommandInfo } from '@opcode/api';
 import { createSignal } from 'solid-js';
+import { tr } from '../i18n/i18n.ts';
 import { ipc } from './ipc.ts';
 import { log } from './log.ts';
 import { notify } from './notifications.ts';
@@ -68,7 +70,7 @@ export async function run(id: string, args?: unknown): Promise<unknown> {
   } catch (e) {
     const msg = message(e);
     log.error(`command '${id}' failed: ${msg}`);
-    notify({ message: `Command failed: ${id}`, detail: msg, severity: 'error' });
+    notify({ message: tr('Command failed: {0}', id), detail: msg, severity: 'error' });
     return undefined;
   }
 }

@@ -1,8 +1,10 @@
 /** The dialog of the class refactorings (ADR-024): the members to move,
  * and the new class's name, the new data member's or the base. Space
  * toggles a member, Enter previews, Escape cancels. */
+
 import { createMemo, For, type JSX, onMount, Show } from 'solid-js';
 import { createStore } from 'solid-js/store';
+import { tr } from '../i18n/i18n.ts';
 import {
   type ClassSession,
   classSession,
@@ -39,28 +41,28 @@ function Dialog(props: { session: ClassSession }): JSX.Element {
   onMount(() => queueMicrotask(() => (named ? first?.select() : first?.focus())));
   const legend =
     mode === 'extractInterface'
-      ? 'Member functions the interface declares'
+      ? tr('Member functions the interface declares')
       : mode === 'pushDown'
-        ? 'Members that move to the derived classes'
-        : 'Members that move';
+        ? tr('Members that move to the derived classes')
+        : tr('Members that move');
   return (
     // biome-ignore lint/a11y/noStaticElementInteractions: the keys of the whole dialog
     <div class="sig-backdrop" onKeyDown={onKey}>
-      <div class="sig-dialog" role="dialog" aria-modal="true" aria-label={MODE_TITLES[mode]}>
+      <div class="sig-dialog" role="dialog" aria-modal="true" aria-label={tr(MODE_TITLES[mode])}>
         <div class="sig-head">
           <span class="sig-title">
-            {MODE_TITLES[mode]}: {d.qualifiedName}
+            {tr(MODE_TITLES[mode])}: {d.qualifiedName}
           </span>
         </div>
         <Show when={named}>
           <label class="sig-field">
-            <span>{mode === 'extractInterface' ? 'Interface' : 'Class'}</span>
+            <span>{mode === 'extractInterface' ? tr('Interface') : tr('Class')}</span>
             <input
               ref={(el) => {
                 first = el;
               }}
               class="input"
-              aria-label="Class name"
+              aria-label={tr('Class name')}
               value={draft.name}
               onInput={(e) => setDraft('name', e.currentTarget.value)}
               spellcheck={false}
@@ -69,10 +71,10 @@ function Dialog(props: { session: ClassSession }): JSX.Element {
         </Show>
         <Show when={mode === 'extractClass'}>
           <label class="sig-field">
-            <span>Data member</span>
+            <span>{tr('Data member')}</span>
             <input
               class="input"
-              aria-label="Data member"
+              aria-label={tr('Data member')}
               value={draft.field}
               onInput={(e) => setDraft('field', e.currentTarget.value)}
               spellcheck={false}
@@ -81,10 +83,10 @@ function Dialog(props: { session: ClassSession }): JSX.Element {
         </Show>
         <Show when={mode === 'pullUp' && projectBases(d).length > 1}>
           <label class="sig-field">
-            <span>Base</span>
+            <span>{tr('Base')}</span>
             <select
               class="input"
-              aria-label="Base"
+              aria-label={tr('Base')}
               value={draft.base}
               onChange={(e) => setDraft('base', e.currentTarget.value)}
             >
@@ -120,10 +122,10 @@ function Dialog(props: { session: ClassSession }): JSX.Element {
         </div>
         <div class="sig-actions">
           <button type="button" class="btn-primary" onClick={submit} disabled={!!error()}>
-            Preview
+            {tr('Preview')}
           </button>
           <button type="button" class="btn-ghost" onClick={() => props.session.resolve(undefined)}>
-            Cancel
+            {tr('Cancel')}
           </button>
         </div>
       </div>

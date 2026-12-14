@@ -3,6 +3,7 @@
  * Lazy activation, permission checks on every RPC, crash isolation with
  * backoff restart, and hot reload without reloading the UI.
  */
+
 import type { BuildResult, CursorEvent, DebugState, Permission, TestResult } from '@opcode/api';
 import type { DocRef, HostToWorker, PluginEvent, ProviderResult, RpcMethod, WorkerToHost } from '@opcode/api/protocol';
 import { createEffect, createRoot, on } from 'solid-js';
@@ -16,6 +17,7 @@ import { startTask, type TaskHandle } from '../core/tasks.ts';
 import { currentTheme } from '../core/theme.ts';
 import { onDocClosed, onDocOpened, onDocSaved } from '../editor/documents.ts';
 import { onCursor } from '../editor/editorHost.ts';
+import { tr } from '../i18n/i18n.ts';
 import { clearOwner, setFileProblems } from '../problems/problems.ts';
 import { layoutActions } from '../workbench/layoutStore.ts';
 import { showInputBox, showQuickPick } from '../workbench/palette.ts';
@@ -181,7 +183,7 @@ function initialStatus(p: DiscoveredPlugin): Pick<PluginView, 'status' | 'error'
   if (!permissionsGranted(p))
     return {
       status: 'needs-approval',
-      error: `Requests ${p.manifest.permissions.join(', ')}. Approve the permissions to activate it.`,
+      error: tr('Requests {0}. Approve the permissions to activate it.', p.manifest.permissions.join(', ')),
     };
   return { status: 'inactive' };
 }
@@ -547,7 +549,7 @@ async function startWorker(rec: Record_): Promise<void> {
     stopWorker(rec, 'activation failed');
     setView(id, { status: 'failed', error: msg });
     append(channel(id), 'error', `activation failed: ${msg}`);
-    notify({ message: `Plugin '${manifest.name}' failed to activate`, detail: msg, severity: 'error' });
+    notify({ message: tr("Plugin '{0}' failed to activate", manifest.name), detail: msg, severity: 'error' });
     throw e;
   }
 }
@@ -589,15 +591,15 @@ function onCrash(rec: Record_, error: string): void {
   const delay = RESTART_BACKOFF_MS[attempt];
   if (wasActive && delay !== undefined) {
     notify({
-      message: `Plugin '${rec.plugin.manifest.name}' crashed. Restarting…`,
+      message: tr("Plugin '{0}' crashed. Restarting…", rec.plugin.manifest.name),
       detail: error,
       severity: 'warning',
     });
     rec.restartTimer = setTimeout(() => void pluginHost.activate(id).catch(() => {}), delay);
   } else {
     notify({
-      message: `Plugin '${rec.plugin.manifest.name}' crashed and was stopped`,
-      detail: `${error}\nUse "Plugins: Reload Plugin" to try again.`,
+      message: tr("Plugin '{0}' crashed and was stopped", rec.plugin.manifest.name),
+      detail: tr('{0}\nUse "Plugins: Reload Plugin" to try again.', error),
       severity: 'error',
     });
   }
@@ -768,7 +770,7 @@ async function handleRpc(rec: Record_, msg: Extract<WorkerToHost, { type: 'rpc' 
           label: i.label,
           ...(i.description ? { description: i.description } : {}),
         })),
-        { placeholder: msg.params.placeholder ?? 'Select an item' },
+        { placeholder: msg.params.placeholder ?? tr('Select an item') },
       );
       return picked?.id ?? null;
     }
@@ -857,7 +859,7 @@ async function handleRpc(rec: Record_, msg: Extract<WorkerToHost, { type: 'rpc' 
           for (const l of r.stderr.split(/\r?\n/).filter(Boolean)) append(ch, r.code === 0 ? 'warn' : 'error', l);
           append(ch, r.code === 0 ? 'info' : 'error', `exit code ${r.code} (${r.durationMs} ms)`);
         }
-        handle.finish(r.code === 0 ? 'done' : 'failed', `exit code ${r.code}`);
+        handle.finish(r.code === 0 ? 'done' : 'failed', tr('exit code {0}', r.code));
         return r;
       } catch (e) {
         handle.finish('failed', String(e));

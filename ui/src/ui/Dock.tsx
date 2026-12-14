@@ -1,50 +1,28 @@
-import { createSignal, For, type JSX, Show } from 'solid-js';
+import { For, type JSX, Show } from 'solid-js';
 import { Dynamic } from 'solid-js/web';
 import type { GroupState, ZoneId } from '../core/layout.ts';
-import { dragging, layout, layoutActions, setDragging } from '../workbench/layoutStore.ts';
-import { panel } from '../workbench/panels.ts';
+import { mark, tr } from '../i18n/i18n.ts';
+import { dragging, layout, layoutActions } from '../workbench/layoutStore.ts';
+import { panel, titleOf } from '../workbench/panels.ts';
+import { dragPoint, dropTarget, pressTab } from './dockDrag.ts';
 import { Icon } from './Icon.tsx';
 
-const MIME = 'application/x-opcode-panel';
-
 const ZONE_LABEL: Record<ZoneId, string> = {
-  left: 'Left dock',
-  center: 'Documents',
-  right: 'Right dock',
-  bottom: 'Bottom dock',
+  left: mark('Left dock'),
+  center: mark('Documents'),
+  right: mark('Right dock'),
+  bottom: mark('Bottom dock'),
 };
 
 function Tabs(props: { zone: ZoneId; group: GroupState }): JSX.Element {
-  const [dropIndex, setDropIndex] = createSignal<number | null>(null);
   const doc = () => props.zone === 'center';
-
-  const indexAt = (e: DragEvent) => {
-    const tabs = [...(e.currentTarget as HTMLElement).querySelectorAll<HTMLElement>('[data-tab]')];
-    const i = tabs.findIndex((t) => {
-      const r = t.getBoundingClientRect();
-      return e.clientX < r.left + r.width / 2;
-    });
-    return i < 0 ? tabs.length : i;
+  const dropIndex = () => {
+    const t = dropTarget();
+    return t?.kind === 'tab' && t.group === props.group.id ? t.index : null;
   };
 
   return (
-    <div
-      class="dock-tabs"
-      role="tablist"
-      onDragOver={(e) => {
-        if (!dragging()) return;
-        e.preventDefault();
-        setDropIndex(indexAt(e));
-      }}
-      onDragLeave={() => setDropIndex(null)}
-      onDrop={(e) => {
-        const id = e.dataTransfer?.getData(MIME);
-        const at = indexAt(e);
-        setDropIndex(null);
-        setDragging(null);
-        if (id) layoutActions.move(id, { zone: props.zone, group: props.group.id, index: at });
-      }}
-    >
+    <div class="dock-tabs" role="tablist">
       <For each={props.group.panels}>
         {(id, i) => {
           const p = panel(id);
@@ -58,22 +36,16 @@ function Tabs(props: { zone: ZoneId; group: GroupState }): JSX.Element {
               class="dock-tab"
               classList={{ active: active(), 'drop-before': dropIndex() === i(), dirty: !!p?.dirty?.() }}
               role="presentation"
-              title={p?.tooltip ?? p?.title}
+              title={p?.tooltip ?? titleOf(id)}
             >
               {/* The label fills the tab: it takes clicks, middle-clicks and drags. */}
               <span
                 class="dock-tab-label"
                 role="tab"
                 tabIndex={0}
-                aria-label={p?.title}
+                aria-label={titleOf(id)}
                 aria-selected={active()}
-                draggable={true}
-                onDragStart={(e) => {
-                  e.dataTransfer?.setData(MIME, id);
-                  if (e.dataTransfer) e.dataTransfer.effectAllowed = 'move';
-                  setDragging(id);
-                }}
-                onDragEnd={() => setDragging(null)}
+                onPointerDown={(e) => pressTab(e, id)}
                 onMouseDown={(e) => {
                   if (e.button === 1) {
                     e.preventDefault();
@@ -88,14 +60,14 @@ function Tabs(props: { zone: ZoneId; group: GroupState }): JSX.Element {
                 }}
               >
                 <Show when={p}>{(pp) => <Icon name={pp().icon} size={doc() ? 13 : 14} />}</Show>
-                <span>{p?.title ?? id}</span>
+                <span>{titleOf(id) ?? id}</span>
               </span>
               <button
                 type="button"
                 class="dock-tab-close"
                 tabIndex={-1}
                 aria-hidden="true"
-                title={`${p?.closable ? 'Close' : 'Hide'} ${p?.title} (Delete)`}
+                title={p?.closable ? tr('Close {0} (Delete)', titleOf(id)) : tr('Hide {0} (Delete)', titleOf(id))}
                 onClick={(e) => {
                   e.stopPropagation();
                   void layoutActions.requestClose(id);
@@ -115,12 +87,17 @@ function Tabs(props: { zone: ZoneId; group: GroupState }): JSX.Element {
 
 function Group(props: { zone: ZoneId; group: GroupState; style?: JSX.CSSProperties }): JSX.Element {
   const active = () => (props.group.active ? panel(props.group.active) : undefined);
+  const dropHere = () => {
+    const t = dropTarget();
+    return t?.kind === 'group' && t.group === props.group.id;
+  };
   return (
     <section
       class="dock-group"
+      classList={{ 'drop-here': dropHere() }}
       style={props.style}
       data-group={props.group.id}
-      aria-label={active()?.title ?? ZONE_LABEL[props.zone]}
+      aria-label={titleOf(props.group.active ?? '') ?? tr(ZONE_LABEL[props.zone])}
     >
       <header class="dock-header">
         <Tabs zone={props.zone} group={props.group} />
@@ -181,7 +158,13 @@ function GroupSash(props: { zone: ZoneId; index: number }): JSX.Element {
 function Zone(props: { zone: ZoneId; style?: JSX.CSSProperties }): JSX.Element {
   const z = () => layout[props.zone];
   return (
-    <div class={`dock-zone dock-${props.zone}`} style={props.style} role="region" aria-label={ZONE_LABEL[props.zone]}>
+    <div
+      class={`dock-zone dock-${props.zone}`}
+      style={props.style}
+      role="region"
+      aria-label={tr(ZONE_LABEL[props.zone])}
+      data-zone={props.zone}
+    >
       <For each={z().groups}>
         {(g, i) => (
           <>
@@ -246,39 +229,35 @@ function Sash(props: { zone: 'left' | 'right' | 'bottom' }): JSX.Element {
   );
 }
 
-/** Dock guide shown while dragging a tab: drop on a target to dock the window there as a new group. */
+/** Shown while a tab is dragged: the dock guide, whose buttons dock the window there as a new group. */
 function DockGuide(): JSX.Element {
-  const [hover, setHover] = createSignal<ZoneId | null>(null);
-  const target = (zone: ZoneId, label: string) => (
-    // biome-ignore lint/a11y/noStaticElementInteractions: drop target; the keyboard path is Window > Move Window…
-    <div
-      class={`guide-btn guide-${zone}`}
-      classList={{ hover: hover() === zone }}
-      onDragOver={(e) => {
-        e.preventDefault();
-        setHover(zone);
-      }}
-      onDragLeave={() => setHover(null)}
-      onDrop={(e) => {
-        e.preventDefault();
-        const id = e.dataTransfer?.getData(MIME);
-        setHover(null);
-        setDragging(null);
-        if (id) layoutActions.move(id, { zone, newGroup: true });
-      }}
-      title={`Dock ${label}`}
-    >
+  const hover = () => {
+    const t = dropTarget();
+    return t?.kind === 'guide' ? t.zone : null;
+  };
+  // The keyboard path is Window > Move Window…
+  const target = (zone: ZoneId) => (
+    <div class={`guide-btn guide-${zone}`} classList={{ hover: hover() === zone }} data-guide={zone}>
       <span class="guide-glyph" />
     </div>
   );
+  const dragged = () => panel(dragging() ?? '');
   return (
     <div class="dock-guide-layer">
       <Show when={hover()}>{(z) => <div class={`guide-preview preview-${z()}`} />}</Show>
       <div class="dock-guide">
-        {target('left', 'left')}
-        {target('center', 'as a document')}
-        {target('right', 'right')}
-        {target('bottom', 'bottom')}
+        {target('left')}
+        {target('center')}
+        {target('right')}
+        {target('bottom')}
+      </div>
+      <div
+        class="dock-ghost"
+        classList={{ 'no-target': !dropTarget() }}
+        style={{ transform: `translate(${dragPoint().x + 12}px, ${dragPoint().y + 14}px)` }}
+      >
+        <Show when={dragged()}>{(p) => <Icon name={p().icon} size={14} />}</Show>
+        <span>{titleOf(dragging() ?? '')}</span>
       </div>
     </div>
   );

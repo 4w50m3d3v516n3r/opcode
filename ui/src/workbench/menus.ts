@@ -10,8 +10,9 @@ import { CENTER_GROUP, isShowing } from '../core/layout.ts';
 import { settings } from '../core/settings.ts';
 import { debug, isActive } from '../debug/session.ts';
 import { activeDoc } from '../editor/editorHost.ts';
+import { mark, tr } from '../i18n/i18n.ts';
 import { layout } from './layoutStore.ts';
-import { panel } from './panels.ts';
+import { titleOf } from './panels.ts';
 import { toolbarVisible } from './toolbars.ts';
 
 export interface CommandItem {
@@ -47,20 +48,21 @@ export interface Menu {
 
 const SEP = { kind: 'separator' } as const;
 
+// The labels of these three are translated here; those of submenus where they are written.
 const cmd = (label: string, command: string, extra: Partial<CommandItem> = {}): CommandItem => ({
-  label,
+  label: tr(label),
   command,
   ...extra,
 });
 const editor = (label: string, id: string, key?: string): CommandItem => ({
-  label,
+  label: tr(label),
   command: 'editor.action',
   args: { id },
   key,
   enabled: () => !!activeDoc(),
 });
 const showWindow = (label: string, id: string, extra: Partial<CommandItem> = {}): CommandItem => ({
-  label,
+  label: tr(label),
   command: 'workbench.revealPanel',
   args: { panel: id },
   ...extra,
@@ -73,9 +75,13 @@ const building = () => !!build.running;
 
 function enumItems(key: string, command: string): MenuItem[] {
   const values = (settings.state.schema[key]?.enum ?? []) as string[];
-  return values.map((v) =>
-    cmd(v, command, { args: { value: v }, radio: true, checked: () => settings.state.values[key] === v }),
-  );
+  return values.map((v) => ({
+    label: v,
+    command,
+    args: { value: v },
+    radio: true,
+    checked: () => settings.state.values[key] === v,
+  }));
 }
 
 function runProfileItems(): MenuItem[] {
@@ -93,16 +99,16 @@ function runProfileItems(): MenuItem[] {
 }
 
 const DEBUG_WINDOWS: [string, string, string][] = [
-  ['&Breakpoints', 'debug.showBreakpoints', 'breakpoints'],
-  ['&Variables', 'debug.showVariables', 'variables'],
-  ['&Watch', 'debug.showWatch', 'watch'],
-  ['&Call Stack', 'debug.showCallStack', 'callstack'],
-  ['&Modules', 'debug.showModules', 'modules'],
-  ['&Registers', 'debug.showRegisters', 'registers'],
-  ['&Disassembly', 'debug.showDisassembly', 'disassembly'],
-  ['M&emory', 'debug.showMemory', 'memory'],
-  ['Raw &Stack', 'debug.showRawStack', 'raw-stack'],
-  ['Debug C&onsole', 'debug.showConsole', 'debug-console'],
+  [mark('&Breakpoints'), 'debug.showBreakpoints', 'breakpoints'],
+  [mark('&Variables'), 'debug.showVariables', 'variables'],
+  [mark('&Watch'), 'debug.showWatch', 'watch'],
+  [mark('&Call Stack'), 'debug.showCallStack', 'callstack'],
+  [mark('&Modules'), 'debug.showModules', 'modules'],
+  [mark('&Registers'), 'debug.showRegisters', 'registers'],
+  [mark('&Disassembly'), 'debug.showDisassembly', 'disassembly'],
+  [mark('M&emory'), 'debug.showMemory', 'memory'],
+  [mark('Raw &Stack'), 'debug.showRawStack', 'raw-stack'],
+  [mark('Debug C&onsole'), 'debug.showConsole', 'debug-console'],
 ];
 
 export function debugWindowItems(): MenuItem[] {
@@ -121,14 +127,14 @@ function pluginItems(): MenuItem[] {
   }
   return [...groups.entries()]
     .sort(([a], [b]) => a.localeCompare(b))
-    .map(([name, items]) => ({ kind: 'submenu', label: name, items: () => items }));
+    .map(([name, items]) => ({ kind: 'submenu', label: tr(name), items: () => items }));
 }
 
 function documentItems(): MenuItem[] {
   const center = layout.center.groups.find((g) => g.id === CENTER_GROUP) ?? layout.center.groups[0];
   const docs = center?.panels ?? [];
   return docs.slice(0, 20).map((id, i) => ({
-    label: `${i < 9 ? `&${i + 1} ` : ''}${panel(id)?.title ?? id}`,
+    label: `${i < 9 ? `&${i + 1} ` : ''}${titleOf(id) ?? id}`,
     command: 'workbench.revealPanel',
     args: { panel: id },
     checked: () => center?.active === id,
@@ -138,7 +144,7 @@ function documentItems(): MenuItem[] {
 export const MENUS: Menu[] = [
   {
     id: 'file',
-    label: '&File',
+    label: mark('&File'),
     items: () => [
       cmd('New &Project…', 'project.new'),
       cmd('&New File…', 'file.newFile'),
@@ -162,7 +168,7 @@ export const MENUS: Menu[] = [
   },
   {
     id: 'edit',
-    label: '&Edit',
+    label: mark('&Edit'),
     items: () => [
       editor('&Undo', 'undo', 'ctrl+z'),
       editor('&Redo', 'redo', 'ctrl+y'),
@@ -178,7 +184,7 @@ export const MENUS: Menu[] = [
       SEP,
       {
         kind: 'submenu',
-        label: 'Re&factor',
+        label: tr('Re&factor'),
         items: () => [
           cmd('&Refactor…', 'refactor.quickActions', { enabled: hasDoc }),
           cmd('Re&name Symbol…', 'refactor.renameInline', { enabled: hasDoc, key: 'f2' }),
@@ -192,7 +198,7 @@ export const MENUS: Menu[] = [
           cmd('Introduce Parameter O&bject…', 'refactor.introduceParameterObject', { enabled: hasDoc }),
           {
             kind: 'submenu',
-            label: 'C&lass Members',
+            label: tr('C&lass Members'),
             items: () => [
               cmd('Make &Static', 'refactor.makeStatic', { enabled: hasDoc }),
               cmd('Make &Const', 'refactor.makeConst', { enabled: hasDoc }),
@@ -209,7 +215,7 @@ export const MENUS: Menu[] = [
           },
           {
             kind: 'submenu',
-            label: 'Macros and C Lin&kage',
+            label: tr('Macros and C Lin&kage'),
             items: () => [
               cmd('Macro to C&onstant…', 'refactor.macroToConstant', { enabled: hasDoc }),
               cmd('Macro to &Function', 'refactor.macroToFunction', { enabled: hasDoc }),
@@ -238,7 +244,7 @@ export const MENUS: Menu[] = [
       SEP,
       {
         kind: 'submenu',
-        label: 'Ad&vanced',
+        label: tr('Ad&vanced'),
         enabled: hasDoc,
         items: () => [
           editor('&Format Document', 'editor.action.formatDocument'),
@@ -253,7 +259,7 @@ export const MENUS: Menu[] = [
   },
   {
     id: 'view',
-    label: '&View',
+    label: mark('&View'),
     items: () => [
       cmd('&Explorer', 'workbench.showExplorer'),
       cmd('&Search', 'workbench.showSearch'),
@@ -265,11 +271,11 @@ export const MENUS: Menu[] = [
       cmd('&Build Log', 'build.showLog'),
       cmd('Error &List (Problems)', 'workbench.showProblems'),
       showWindow('&Terminal', 'terminal', { keyCommand: 'terminal.toggle' }),
-      { kind: 'submenu', label: 'Debu&g Windows', items: debugWindowItems },
+      { kind: 'submenu', label: tr('Debu&g Windows'), items: debugWindowItems },
       SEP,
       {
         kind: 'submenu',
-        label: 'Tool&bars',
+        label: tr('Tool&bars'),
         items: () => [
           cmd('&Standard', 'workbench.toggleToolbar', {
             args: { toolbar: 'standard' },
@@ -302,14 +308,14 @@ export const MENUS: Menu[] = [
   },
   {
     id: 'project',
-    label: '&Project',
+    label: mark('&Project'),
     items: () => [
       cmd('New &Project…', 'project.new'),
       SEP,
       cmd('&Configure', 'build.configure', { enabled: () => !building() }),
       cmd('Configure (&Fresh)', 'build.configureFresh', { enabled: () => !building() }),
       SEP,
-      { kind: 'submenu', label: '&Run Profile', items: runProfileItems },
+      { kind: 'submenu', label: tr('&Run Profile'), items: runProfileItems },
       cmd('Program &Arguments…', 'debug.setProgramArguments'),
       SEP,
       cmd('Manage Pac&kages…', 'packages.show'),
@@ -320,7 +326,7 @@ export const MENUS: Menu[] = [
   },
   {
     id: 'build',
-    label: '&Build',
+    label: mark('&Build'),
     items: () => [
       cmd('&Build', 'build.build', { enabled: () => !building() }),
       cmd('&Rebuild', 'build.rebuild', { enabled: () => !building() }),
@@ -330,12 +336,12 @@ export const MENUS: Menu[] = [
       SEP,
       {
         kind: 'submenu',
-        label: 'C&onfiguration',
+        label: tr('C&onfiguration'),
         items: () => enumItems('build.configuration', 'workbench.selectConfiguration'),
       },
       {
         kind: 'submenu',
-        label: '&Platform',
+        label: tr('&Platform'),
         items: () => enumItems('build.architecture', 'workbench.selectArchitecture'),
       },
       SEP,
@@ -350,9 +356,9 @@ export const MENUS: Menu[] = [
   },
   {
     id: 'debug',
-    label: '&Debug',
+    label: mark('&Debug'),
     items: () => [
-      { kind: 'submenu', label: '&Windows', items: debugWindowItems },
+      { kind: 'submenu', label: tr('&Windows'), items: debugWindowItems },
       SEP,
       isActive() ? cmd('&Continue', 'debug.continue', { enabled: stopped }) : cmd('&Start Debugging', 'debug.start'),
       cmd('Start and Stop at &main', 'debug.startAtMain', { enabled: notDebugging }),
@@ -379,7 +385,7 @@ export const MENUS: Menu[] = [
   },
   {
     id: 'tools',
-    label: '&Tools',
+    label: mark('&Tools'),
     items: () => {
       const plugins = pluginItems();
       return [
@@ -389,7 +395,7 @@ export const MENUS: Menu[] = [
         SEP,
         {
           kind: 'submenu',
-          label: '&Claude',
+          label: tr('&Claude'),
           items: () => [
             cmd('&Show Claude', 'claude.show'),
             cmd('&New Chat', 'claude.newChat'),
@@ -408,7 +414,7 @@ export const MENUS: Menu[] = [
         },
         {
           kind: 'submenu',
-          label: '&Plugins',
+          label: tr('&Plugins'),
           items: () => [
             cmd('&Manage Plugins', 'workbench.showPlugins'),
             SEP,
@@ -440,7 +446,7 @@ export const MENUS: Menu[] = [
   },
   {
     id: 'window',
-    label: '&Window',
+    label: mark('&Window'),
     items: () => {
       const docs = documentItems();
       return [
@@ -456,7 +462,7 @@ export const MENUS: Menu[] = [
   },
   {
     id: 'help',
-    label: '&Help',
+    label: mark('&Help'),
     items: () => [
       cmd('&Welcome', 'workbench.showWelcome'),
       cmd('&Keyboard Shortcuts', 'keybindings.open'),

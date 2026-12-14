@@ -1,10 +1,12 @@
 /** Disassembly (spec section 9): instructions around the current PC with the
  * source lines interleaved, symbol names, jump arrows, breakpoints on any
  * instruction, an Intel/AT&T toggle and "set next statement here". */
+
 import { createEffect, createMemo, createSignal, For, type JSX, on, Show } from 'solid-js';
 import { ipc } from '../core/ipc.ts';
 import { notify } from '../core/notifications.ts';
 import { settings } from '../core/settings.ts';
+import { tr } from '../i18n/i18n.ts';
 import { Icon } from '../ui/Icon.tsx';
 import { basename, openFile } from '../workspace/workspace.ts';
 import { debugApi, type Instruction } from './api.ts';
@@ -42,7 +44,7 @@ async function setFlavor(f: 'intel' | 'att'): Promise<void> {
     await settings.set('debug.disassemblyFlavor', f);
     setFlavorTick((n) => n + 1);
   } catch (e) {
-    notify({ message: 'Could not change the syntax', detail: String(e), severity: 'error' });
+    notify({ message: tr('Could not change the syntax'), detail: String(e), severity: 'error' });
   }
 }
 
@@ -113,7 +115,7 @@ export function DisassemblyView(): JSX.Element {
     <div class="dis-view" data-disassembly>
       <div class="cv-toolbar">
         <span class="cv-title">
-          Disassembly
+          {tr('Disassembly')}
           <Show when={currentFrame()}>
             {(f) => (
               <>
@@ -122,7 +124,7 @@ export function DisassemblyView(): JSX.Element {
             )}
           </Show>
         </span>
-        <div class="cv-seg" role="group" aria-label="Syntax">
+        <div class="cv-seg" role="group" aria-label={tr('Syntax')}>
           <button type="button" classList={{ active: flavor() === 'intel' }} onClick={() => void setFlavor('intel')}>
             Intel
           </button>
@@ -130,18 +132,21 @@ export function DisassemblyView(): JSX.Element {
             AT&T
           </button>
         </div>
-        <label class="check small" title="F10/F11 step one instruction instead of one line">
+        <label class="check small" title={tr('F10/F11 step one instruction instead of one line')}>
           <input
             type="checkbox"
             checked={debug.instructionStepping}
             onChange={(e) => setInstructionStepping(e.currentTarget.checked)}
             data-action="instruction-stepping"
           />
-          Step by instruction
+          {tr('Step by instruction')}
         </label>
       </div>
       <div class="dis-body panel-scroll" ref={body}>
-        <Show when={isStopped()} fallback={<p class="dbg-empty">The disassembly appears when the program stops.</p>}>
+        <Show
+          when={isStopped()}
+          fallback={<p class="dbg-empty">{tr('The disassembly appears when the program stops.')}</p>}
+        >
           <div class="dis-grid" style={{ position: 'relative' }}>
             <svg class="dis-arrows" width="56" height={(data()?.length ?? 0) * ROW} aria-hidden="true">
               <For each={arrows()}>
@@ -185,7 +190,7 @@ export function DisassemblyView(): JSX.Element {
                       type="button"
                       class="dis-bp"
                       classList={{ on: bpSet().has(r.addr) }}
-                      aria-label={`Breakpoint at ${r.insn.address}`}
+                      aria-label={tr('Breakpoint at {0}', r.insn.address)}
                       onClick={() => toggleInstructionBreakpoint(r.insn.address)}
                     />
                     <span class="dis-pc">{r.addr === current() ? '▶' : ''}</span>
@@ -196,8 +201,8 @@ export function DisassemblyView(): JSX.Element {
                     <button
                       type="button"
                       class="icon-btn dis-setpc"
-                      title="Set next statement here"
-                      aria-label="Set next statement here"
+                      title={tr('Set next statement here')}
+                      aria-label={tr('Set next statement here')}
                       onClick={() => void setNextStatement({ address: r.insn.address })}
                     >
                       <Icon name="play" size={10} />

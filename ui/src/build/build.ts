@@ -1,4 +1,5 @@
 /** Build & run controller: log sections, Problems, run profiles, tasks. */
+
 import { batch } from 'solid-js';
 import { createStore } from 'solid-js/store';
 import { log } from '../core/log.ts';
@@ -7,6 +8,7 @@ import { settings } from '../core/settings.ts';
 import { startTask, type TaskHandle } from '../core/tasks.ts';
 import { saveAll } from '../editor/documents.ts';
 import { activeDoc } from '../editor/editorHost.ts';
+import { mark, tr, trn } from '../i18n/i18n.ts';
 import { clearOwner, type Problem, setFileProblems } from '../problems/problems.ts';
 import { layoutActions } from '../workbench/layoutStore.ts';
 import { workspace } from '../workspace/workspace.ts';
@@ -135,12 +137,12 @@ function activeFile(): string | undefined {
 }
 
 const TITLES: Record<BuildAction, string> = {
-  configure: 'Configure',
-  build: 'Build',
-  rebuild: 'Rebuild',
-  clean: 'Clean',
-  buildFile: 'Build file',
-  test: 'Build and test',
+  configure: mark('Configure'),
+  build: mark('Build'),
+  rebuild: mark('Rebuild'),
+  clean: mark('Clean'),
+  buildFile: mark('Build file'),
+  test: mark('Build and test'),
 };
 
 /** Run a build action; resolves with the summary (or null if it could not start). */
@@ -154,7 +156,7 @@ export function onBuildFinished(l: (s: BuildSummary) => void): () => void {
 
 export async function runBuild(action: BuildAction, opts: { fresh?: boolean } = {}): Promise<BuildSummary | null> {
   if (state.running) {
-    notify({ message: 'A build is already running.', severity: 'info' });
+    notify({ message: tr('A build is already running.'), severity: 'info' });
     return null;
   }
   await saveAll();
@@ -162,30 +164,27 @@ export async function runBuild(action: BuildAction, opts: { fresh?: boolean } = 
   const file = activeFile();
   if (info?.project?.kind !== 'cmake' && info?.project?.kind !== 'makefile' && !file) {
     notify({
-      message: 'Nothing to build',
-      detail: 'Open a CMake folder, or open a C, C++, NASM or GAS file to build it on its own.',
+      message: tr('Nothing to build'),
+      detail: tr('Open a CMake folder, or open a C, C++, NASM or GAS file to build it on its own.'),
       severity: 'info',
     });
     return null;
   }
   layoutActions.reveal('build-log');
   task = startTask({
-    title: TITLES[action],
+    title: tr(TITLES[action]),
     message: `${settings.get<string>('build.architecture')} ${settings.get<string>('build.configuration')}`,
     onCancel: () => void buildApi.cancel(),
   });
   try {
     const summary = await buildApi.run({ action, file, fresh: opts.fresh });
-    const what = TITLES[action];
+    const what = tr(TITLES[action]);
     if (summary.cancelled) task.finish('cancelled', 'cancelled');
     else if (summary.ok)
-      task.finish(
-        'done',
-        summary.warnings ? `${summary.warnings} warning${summary.warnings === 1 ? '' : 's'}` : 'succeeded',
-      );
+      task.finish('done', summary.warnings ? trn(summary.warnings, '{0} warning', '{0} warnings') : tr('succeeded'));
     else {
-      task.finish('failed', summary.errors ? `${summary.errors} error${summary.errors === 1 ? '' : 's'}` : 'failed');
-      if (summary.message) notify({ message: `${what} failed`, detail: summary.message, severity: 'error' });
+      task.finish('failed', summary.errors ? trn(summary.errors, '{0} error', '{0} errors') : tr('failed'));
+      if (summary.message) notify({ message: tr('{0} failed', what), detail: summary.message, severity: 'error' });
       else if (summary.errors) layoutActions.reveal('problems');
     }
     void refreshInfo();
@@ -194,7 +193,7 @@ export async function runBuild(action: BuildAction, opts: { fresh?: boolean } = 
   } catch (e) {
     task.finish('failed', String(e));
     setState('running', null);
-    notify({ message: `${TITLES[action]} could not start`, detail: String(e), severity: 'error' });
+    notify({ message: tr('{0} could not start', tr(TITLES[action])), detail: String(e), severity: 'error' });
     return null;
   } finally {
     task = null;
@@ -237,7 +236,7 @@ export async function startBefore(spec: RunSpec): Promise<'started' | 'running' 
   const old = getSession(beforeSessions.get(key) ?? null);
   if (old && !old.exited) return 'running';
   const id = await startProgram(b);
-  if (id === undefined) throw new Error(`Could not start '${b.title}'.`);
+  if (id === undefined) throw new Error(tr("Could not start '{0}'.", b.title));
   beforeSessions.set(key, id);
   // Give it a moment to start listening before the client connects.
   await new Promise((r) => setTimeout(r, 600));
@@ -258,7 +257,7 @@ export async function runProgram(opts: { build: boolean }): Promise<void> {
     await startBefore(spec);
     await startProgram(spec);
   } catch (e) {
-    notify({ message: 'Cannot run', detail: String(e), severity: 'error' });
+    notify({ message: tr('Cannot run'), detail: String(e), severity: 'error' });
   }
 }
 

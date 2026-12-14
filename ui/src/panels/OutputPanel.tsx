@@ -1,5 +1,9 @@
 import { createEffect, For, type JSX, on } from 'solid-js';
+import { run } from '../core/commands.ts';
 import { activeChannel, channels, setActiveChannel } from '../core/log.ts';
+import { tr } from '../i18n/i18n.ts';
+import { Icon } from '../ui/Icon.tsx';
+import { createOutputMenu } from '../ui/outputMenu.tsx';
 
 function time(t: number): string {
   const d = new Date(t);
@@ -9,6 +13,7 @@ function time(t: number): string {
 
 export function OutputPanel(): JSX.Element {
   let scroller!: HTMLDivElement;
+  const menu = createOutputMenu(tr('Output'), 'output.clear');
   const lines = () => channels[activeChannel()] ?? [];
   createEffect(
     on(
@@ -25,14 +30,24 @@ export function OutputPanel(): JSX.Element {
       <div class="panel-toolbar">
         <select
           class="select"
-          aria-label="Output channel"
+          aria-label={tr('Output channel')}
           value={activeChannel()}
           onChange={(e) => setActiveChannel(e.currentTarget.value)}
         >
           <For each={Object.keys(channels)}>{(c) => <option value={c}>{c}</option>}</For>
         </select>
+        <span class="bl-spacer" />
+        <button
+          type="button"
+          class="icon-btn"
+          title={tr('Clear Output')}
+          aria-label={tr('Clear Output')}
+          onClick={() => run('output.clear')}
+        >
+          <Icon name="clearAll" size={14} />
+        </button>
       </div>
-      <div class="output-lines" ref={scroller} role="log">
+      <div class="output-lines" ref={scroller} role="log" onContextMenu={menu.onContextMenu}>
         <For each={lines()}>
           {(l) => (
             <div class={`out-line out-${l.level}`}>
@@ -42,6 +57,7 @@ export function OutputPanel(): JSX.Element {
           )}
         </For>
       </div>
+      {menu.view()}
     </div>
   );
 }

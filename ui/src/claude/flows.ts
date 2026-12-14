@@ -1,9 +1,11 @@
 /** Claude flows and commands: chat, context actions ("Ask Claude about…"),
  *  New Plugin with Claude, installing Claude Code and signing in. */
+
 import type { UiCommand } from '../core/commands.ts';
 import { ipc } from '../core/ipc.ts';
 import { notify } from '../core/notifications.ts';
 import { settings } from '../core/settings.ts';
+import { language, tr } from '../i18n/i18n.ts';
 import { activeDocument } from '../plugins/bridge.ts';
 import { debugState } from '../plugins/host.ts';
 import { problems } from '../problems/problems.ts';
@@ -44,7 +46,7 @@ export async function startPluginSession(opts: {
     'docs/PLUGIN_GUIDE.md and three reference plugins in reference/. When the plugin validates, loads without ' +
     'errors and its tests pass, give me a short summary of what it does and how to try it.';
   return startSession({
-    title: `Plugin: ${ws.id}`,
+    title: tr('Plugin: {0}', ws.id),
     kind: 'plugin',
     plugin: ws.id,
     cwd: ws.dir,
@@ -61,7 +63,9 @@ function cwd(): string {
 }
 
 function chat(title: string, prompt: string): Promise<string> {
-  return startSession({ title, kind: 'chat', cwd: cwd(), prompt });
+  // Claude answers in the language it is asked in.
+  const answer = language() === 'de' ? '\n\nAntworte auf Deutsch.' : '';
+  return startSession({ title, kind: 'chat', cwd: cwd(), prompt: prompt + answer, displayPrompt: prompt });
 }
 
 function fence(lang: string, text: string): string {
@@ -84,15 +88,15 @@ function selectionOrLine(): { path: string; lang: string; text: string; line: nu
 }
 
 function needEditor(): never {
-  throw new Error('Open a file and select some code first.');
+  throw new Error(tr('Open a file and select some code first.'));
 }
 
 async function askSelection(): Promise<void> {
   const s = selectionOrLine() ?? needEditor();
-  const q = await showInputBox({ prompt: 'Ask Claude about the selection (empty: explain it)' });
+  const q = await showInputBox({ prompt: tr('Ask Claude about the selection (empty: explain it)') });
   if (q === undefined) return;
   await chat(
-    'Selection',
+    tr('Selection'),
     `${q.trim() || 'Explain this code.'}\n\nFrom ${s.path} (line ${s.line}):\n${fence(s.lang, s.text)}`,
   );
 }
@@ -107,13 +111,13 @@ async function askError(): Promise<void> {
     all.find((x) => x.line === at) ??
     all.find((x) => x.severity === 'error');
   if (!p) {
-    notify({ message: 'No compiler error in this file', severity: 'info' });
+    notify({ message: tr('No compiler error in this file'), severity: 'info' });
     return;
   }
   const lines = d.text.split(/\r?\n/);
   const ctx = lines.slice(Math.max(0, p.line - 8), p.line + 4).join('\n');
   await chat(
-    'Compiler error',
+    tr('Compiler error'),
     `Why does this ${p.source ?? 'compiler'} error happen, and how do I fix it?\n\n` +
       `${d.path}:${p.line}:${p.column}: ${p.severity}: ${p.message}\n\n${fence(d.languageId, ctx)}`,
   );
@@ -123,8 +127,8 @@ async function askCrash(): Promise<void> {
   const st = await debugState();
   if (st.status !== 'stopped') {
     notify({
-      message: 'The debugger is not stopped',
-      detail: 'Ask about a crash when the program has stopped.',
+      message: tr('The debugger is not stopped'),
+      detail: tr('Ask about a crash when the program has stopped.'),
       severity: 'info',
     });
     return;
@@ -137,7 +141,7 @@ async function askCrash(): Promise<void> {
     .join('\n');
   const dis = st.disassembly.map((i) => `${i.address}  ${i.instruction}`).join('\n');
   await chat(
-    'Crash',
+    tr('Crash'),
     `My ${st.arch} program stopped (${st.stopReason ?? 'stopped'}). What went wrong?\n\n` +
       `Call stack:\n${fence('text', stack)}\n\nRegisters:\n${fence('text', regs)}\n\n` +
       `Disassembly around the instruction pointer:\n${fence('asm', dis)}`,
@@ -147,7 +151,7 @@ async function askCrash(): Promise<void> {
 async function explainInstructions(): Promise<void> {
   const s = selectionOrLine() ?? needEditor();
   await chat(
-    'Explain instructions',
+    tr('Explain instructions'),
     `Explain this instruction sequence step by step: what each instruction does, which registers and flags it ` +
       `reads and writes, and what the sequence computes as a whole.\n\n${fence(s.lang, s.text)}`,
   );
@@ -161,7 +165,7 @@ async function convertAsm(): Promise<void> {
       ? `GNU as (GAS) ${gasSyntax === 'att' ? 'AT&T syntax' : 'Intel syntax with .intel_syntax noprefix'}`
       : 'NASM';
   await chat(
-    'Convert assembly',
+    tr('Convert assembly'),
     `Convert this ${s.lang === 'nasm' ? 'NASM' : 'GAS'} code to ${to} for x86-64 Windows. Keep labels, comments ` +
       `and behaviour; translate directives and data definitions too. Reply with the converted code only, then a ` +
       `short list of anything that has no direct equivalent.\n\n${fence(s.lang, s.text)}`,
@@ -177,13 +181,13 @@ async function installClaude(): Promise<void> {
       args: ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command', 'irm https://claude.ai/install.ps1 | iex'],
       cwd: cwd(),
       env: {},
-      title: 'Install Claude Code',
+      title: tr('Install Claude Code'),
     },
   });
   layoutActions.reveal('terminal');
   notify({
-    message: 'Installing Claude Code',
-    detail: 'When it finishes, run "Claude: Sign In" to log in to your Claude account.',
+    message: tr('Installing Claude Code'),
+    detail: tr('When it finishes, run "Claude: Sign In" to log in to your Claude account.'),
     severity: 'info',
   });
 }
@@ -192,19 +196,19 @@ async function signIn(): Promise<void> {
   const st = await claudeApi.status();
   if (!st.found || !st.path) {
     notify({
-      message: 'Claude Code is not installed',
-      detail: 'Run "Claude: Install Claude Code" first.',
+      message: tr('Claude Code is not installed'),
+      detail: tr('Run "Claude: Install Claude Code" first.'),
       severity: 'warning',
     });
     return;
   }
   const { createTerminal } = await import('../terminal/terminals.ts');
   // Claude Code's own interactive sign-in; Opcode never handles credentials.
-  await createTerminal({ program: { path: st.path, args: [], cwd: cwd(), env: {}, title: 'Claude Code' } });
+  await createTerminal({ program: { path: st.path, args: [], cwd: cwd(), env: {}, title: tr('Claude Code') } });
   layoutActions.reveal('terminal');
   notify({
-    message: 'Sign in in the terminal',
-    detail: 'Type /login if Claude Code does not ask you.',
+    message: tr('Sign in in the terminal'),
+    detail: tr('Type /login if Claude Code does not ask you.'),
     severity: 'info',
   });
 }
@@ -224,7 +228,7 @@ export const claudeCommands: UiCommand[] = [
     title: 'New Chat',
     category: 'Claude',
     handler: guard(async () => {
-      const q = await showInputBox({ prompt: 'Ask Claude' });
+      const q = await showInputBox({ prompt: tr('Ask Claude') });
       if (q?.trim()) await chat(q.trim().slice(0, 40), q.trim());
     }),
   },

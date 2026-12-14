@@ -3,10 +3,12 @@
  * a confidence badge, the changed files with a checkbox per change, and a
  * side-by-side diff. Unchecking a change re-validates the plan in the core.
  */
+
 import type * as Monaco from 'monaco-editor/editor/editor.api.js';
 import { createEffect, For, type JSX, on, onCleanup, onMount, Show } from 'solid-js';
 import { formatKey } from '../core/keybindings.ts';
 import { languageForPath, loadMonaco } from '../editor/monaco.ts';
+import { mark, tr } from '../i18n/i18n.ts';
 import { keyFor } from '../workbench/keys.ts';
 import { basename, relativePath } from '../workspace/workspace.ts';
 import type { Confidence, FileChange, Note, RefactorPlan, RenameOptions } from './api.ts';
@@ -23,9 +25,9 @@ import {
 } from './refactor.ts';
 
 const CONFIDENCE: Record<Confidence, string> = {
-  safe: 'Safe',
-  needsReview: 'Needs review',
-  unsafe: 'Unsafe',
+  safe: mark('Safe'),
+  needsReview: mark('Needs review'),
+  unsafe: mark('Unsafe'),
 };
 
 function selectedSet(plan: RefactorPlan): Set<number> {
@@ -43,15 +45,15 @@ function toggle(plan: RefactorPlan, ids: number[], on: boolean): void {
 }
 
 function fileTag(f: FileChange): string | undefined {
-  if (f.renamedFrom) return `renamed from ${basename(f.renamedFrom)}`;
-  if (f.before === null) return 'new file';
+  if (f.renamedFrom) return tr('renamed from {0}', basename(f.renamedFrom));
+  if (f.before === null) return tr('new file');
   if (f.after === null) return 'deleted';
   return undefined;
 }
 
 function snippet(text: string): string {
   const one = text.replace(/\s+/g, ' ').trim();
-  if (!one) return 'remove text';
+  if (!one) return tr('remove text');
   return one.length > 60 ? `${one.slice(0, 57)}…` : one;
 }
 
@@ -82,7 +84,7 @@ function FileRow(props: { plan: RefactorPlan; file: FileChange }): JSX.Element {
         <input
           ref={box}
           type="checkbox"
-          aria-label={`Apply the changes in ${basename(props.file.path)}`}
+          aria-label={tr('Apply the changes in {0}', basename(props.file.path))}
           checked={ids().length === 0 || count() > 0}
           disabled={ids().length === 0 || preview.applied}
           onChange={(e) => toggle(props.plan, ids(), e.currentTarget.checked)}
@@ -92,8 +94,8 @@ function FileRow(props: { plan: RefactorPlan; file: FileChange }): JSX.Element {
           <span class="rf-dir">{relativePath(props.file.path)}</span>
           <Show when={fileTag(props.file)}>{(t) => <span class="pill">{t()}</span>}</Show>
           <Show when={props.file.origin === 'buffer'}>
-            <span class="pill" title="Open in the editor: the change stays unsaved">
-              open
+            <span class="pill" title={tr('Open in the editor: the change stays unsaved')}>
+              {tr('open')}
             </span>
           </Show>
         </button>
@@ -106,12 +108,12 @@ function FileRow(props: { plan: RefactorPlan; file: FileChange }): JSX.Element {
                 <input
                   type="checkbox"
                   disabled={preview.applied}
-                  aria-label={`Apply the change at line ${e.range.start.line + 1}`}
+                  aria-label={tr('Apply the change at line {0}', e.range.start.line + 1)}
                   checked={sel().has(e.id)}
                   onChange={(ev) => toggle(props.plan, [e.id], ev.currentTarget.checked)}
                 />
                 <button type="button" onClick={() => showFile(props.file.path, e.range.start.line + 1)}>
-                  <span class="rf-line">Line {e.range.start.line + 1}</span> {snippet(e.newText)}
+                  <span class="rf-line">{tr('Line {0}', e.range.start.line + 1)}</span> {snippet(e.newText)}
                   <Show when={e.label}>{(l) => <span class="pill rf-flag">{l()}</span>}</Show>
                 </button>
               </li>
@@ -196,9 +198,9 @@ function RenameOptionsBar(): JSX.Element {
   );
   return (
     <div class="rf-options">
-      {box('overloads', 'Overloads', 'Also rename the other functions of this name in the same scope')}
-      {box('comments', 'Comments', 'Also rename the name in comments')}
-      {box('strings', 'Strings', 'Also rename the name in string literals')}
+      {box('overloads', tr('Overloads'), tr('Also rename the other functions of this name in the same scope'))}
+      {box('comments', tr('Comments'), tr('Also rename the name in comments'))}
+      {box('strings', tr('Strings'), tr('Also rename the name in string literals'))}
     </div>
   );
 }
@@ -214,8 +216,10 @@ export function PreviewPanel(): JSX.Element {
         when={preview.plan}
         fallback={
           <div class="placeholder">
-            <p>No refactoring to preview.</p>
-            <p class="rf-hint">Choose one from Edit &gt; Refactor{key('refactor.quickActions')} or the light bulb.</p>
+            <p>{tr('No refactoring to preview.')}</p>
+            <p class="rf-hint">
+              {tr('Choose one from Edit > Refactor{0} or the light bulb.', key('refactor.quickActions'))}
+            </p>
           </div>
         }
       >
@@ -228,24 +232,24 @@ export function PreviewPanel(): JSX.Element {
                   when={preview.applied}
                   fallback={
                     <span class={`rf-badge rf-${plan().confidence}`} data-confidence={plan().confidence}>
-                      {CONFIDENCE[plan().confidence]}
+                      {tr(CONFIDENCE[plan().confidence])}
                     </span>
                   }
                 >
                   <span class="rf-badge rf-unsafe" data-confidence="applied">
-                    Applied · verification failed
+                    {tr('Applied · verification failed')}
                   </span>
                 </Show>
                 <Show when={plan().source === 'ai'}>
-                  <span class="rf-badge rf-ai">AI-generated</span>
+                  <span class="rf-badge rf-ai">{tr('AI-generated')}</span>
                 </Show>
                 <span class="rf-meta">
                   {preview.applied
                     ? ''
                     : preview.checking
-                      ? 'Checking…'
+                      ? tr('Checking…')
                       : plan().checked
-                        ? 'Parses without new errors'
+                        ? tr('Parses without new errors')
                         : ''}
                 </span>
               </div>
@@ -260,10 +264,10 @@ export function PreviewPanel(): JSX.Element {
                       disabled={plan().blockers.length > 0 || preview.applying || plan().files.length === 0}
                       onClick={() => void applyPreview()}
                     >
-                      {preview.applying ? 'Applying…' : 'Apply'}
+                      {preview.applying ? tr('Applying…') : tr('Apply')}
                     </button>
                     <button type="button" class="btn-ghost" data-action="cancel" onClick={cancelPreview}>
-                      Cancel
+                      {tr('Cancel')}
                     </button>
                   </div>
                 }
@@ -277,10 +281,10 @@ export function PreviewPanel(): JSX.Element {
                       disabled={v().rollingBack}
                       onClick={() => void rollbackApplied()}
                     >
-                      {v().rollingBack ? 'Rolling back…' : 'Roll back'}
+                      {v().rollingBack ? tr('Rolling back…') : tr('Roll back')}
                     </button>
                     <button type="button" class="btn-ghost" data-action="keep" onClick={keepApplied}>
-                      Keep
+                      {tr('Keep')}
                     </button>
                   </div>
                 )}
@@ -290,8 +294,9 @@ export function PreviewPanel(): JSX.Element {
               {(v) => (
                 <ul class="rf-notes rf-verify" data-level={v().level}>
                   <li class="rf-note rf-note-blocker" data-code="verification">
-                    Applied, but the {v().level === 'test' ? 'build or the tests' : 'build'} failed where it did not
-                    before:
+                    {v().level === 'test'
+                      ? tr('Applied, but the build or the tests failed where they did not before:')
+                      : tr('Applied, but the build failed where it did not before:')}
                   </li>
                   <For each={v().failures.slice(0, 20)}>
                     {(f) => <li class="rf-note rf-note-blocker rf-failure">{f}</li>}
@@ -317,7 +322,7 @@ export function PreviewPanel(): JSX.Element {
               </ol>
             </Show>
             <div class="rf-body">
-              <ul class="rf-tree" aria-label="Changed files">
+              <ul class="rf-tree" aria-label={tr('Changed files')}>
                 <For each={plan().files}>{(f) => <FileRow plan={plan()} file={f} />}</For>
               </ul>
               <Diff />

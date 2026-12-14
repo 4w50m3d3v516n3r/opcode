@@ -1,5 +1,6 @@
 /** Assembly (Intel/AT&T) and preprocessed output of a C/C++ file, built with
  * the file's real compile flags (spec section 6). */
+
 import type * as Monaco from 'monaco-editor';
 import { createEffect, createSignal, type JSX, on, onCleanup, onMount, Show } from 'solid-js';
 import { createStore } from 'solid-js/store';
@@ -8,6 +9,7 @@ import { notify } from '../core/notifications.ts';
 import { onCursor } from '../editor/editorHost.ts';
 import type { MonacoApi } from '../editor/monaco.ts';
 import { languageForPath, loadMonaco } from '../editor/monaco.ts';
+import { tr } from '../i18n/i18n.ts';
 import { Icon } from '../ui/Icon.tsx';
 import { layoutActions } from '../workbench/layoutStore.ts';
 import { basename, dirname, joinPath, openFile } from '../workspace/workspace.ts';
@@ -29,7 +31,7 @@ export async function showCodeView(file: string, kind: ViewKind): Promise<void> 
   layoutActions.reveal('code-view');
   try {
     const result = await buildApi.view(file, kind);
-    setView({ result, loading: false, error: result.ok ? null : result.stderr.trim() || 'The compiler failed.' });
+    setView({ result, loading: false, error: result.ok ? null : result.stderr.trim() || tr('The compiler failed.') });
   } catch (e) {
     setView({ result: null, loading: false, error: String(e) });
   }
@@ -63,7 +65,7 @@ export async function saveAsGas(path?: string): Promise<string | undefined> {
   const stem = basename(file).replace(/\.[^.]+$/, '');
   const suggested = joinPath(dirname(file), `${stem}${view.kind === 'asmAtt' ? '_att' : '_intel'}.s`);
   const target =
-    path ?? (await save({ defaultPath: suggested, filters: [{ name: 'GAS source', extensions: ['s', 'S'] }] }));
+    path ?? (await save({ defaultPath: suggested, filters: [{ name: tr('GAS source'), extensions: ['s', 'S'] }] }));
   if (!target) return undefined;
   const header = `/* Generated from ${basename(file)} by GCC (${view.kind === 'asmAtt' ? 'AT&T' : 'Intel'} syntax) in Opcode.\n   ${r.command}\n   This is now an ordinary GAS source file: edit it and add it to the build. */\n`;
   try {
@@ -71,7 +73,7 @@ export async function saveAsGas(path?: string): Promise<string | undefined> {
     await openFile(target);
     return target;
   } catch (e) {
-    notify({ message: 'Could not save the GAS file', detail: String(e), severity: 'error' });
+    notify({ message: tr('Could not save the GAS file'), detail: String(e), severity: 'error' });
     return undefined;
   }
 }
@@ -155,10 +157,11 @@ export function CodeView(): JSX.Element {
     <div class="code-view" data-kind={view.kind}>
       <div class="cv-toolbar">
         <span class="cv-title">
-          {isAsm() ? 'Assembly' : 'Preprocessed'}: <strong>{view.file ? basename(view.file) : 'no file'}</strong>
+          {isAsm() ? tr('Assembly') : tr('Preprocessed')}:{' '}
+          <strong>{view.file ? basename(view.file) : tr('no file')}</strong>
         </span>
         <Show when={isAsm()}>
-          <div class="cv-seg" role="group" aria-label="Syntax">
+          <div class="cv-seg" role="group" aria-label={tr('Syntax')}>
             <button
               type="button"
               classList={{ active: view.kind === 'asmIntel' }}
@@ -180,7 +183,7 @@ export function CodeView(): JSX.Element {
               checked={view.hideDirectives}
               onChange={(e) => setView('hideDirectives', e.currentTarget.checked)}
             />
-            Hide debug directives
+            {tr('Hide debug directives')}
           </label>
         </Show>
         <span class="bl-spacer" />
@@ -190,7 +193,7 @@ export function CodeView(): JSX.Element {
           disabled={!view.file || view.loading}
           onClick={() => view.file && void showCodeView(view.file, view.kind)}
         >
-          <Icon name="refresh" size={13} /> Refresh
+          <Icon name="refresh" size={13} /> {tr('Refresh')}
         </button>
         <Show when={isAsm()}>
           <button
@@ -200,13 +203,13 @@ export function CodeView(): JSX.Element {
             onClick={() => void saveAsGas()}
             data-action="save-gas"
           >
-            Save as GAS file…
+            {tr('Save as GAS file…')}
           </button>
         </Show>
       </div>
       <Show when={view.loading}>
         <p class="cv-note">
-          <span class="spinner" /> Compiling…
+          <span class="spinner" /> {tr('Compiling…')}
         </p>
       </Show>
       <Show when={view.error}>

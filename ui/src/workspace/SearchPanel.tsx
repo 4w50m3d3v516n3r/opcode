@@ -1,6 +1,7 @@
 import { createSignal, For, type JSX, onCleanup, onMount, Show } from 'solid-js';
 import { createStore, produce } from 'solid-js/store';
 import { ipc, type SearchFile, type SearchSummary } from '../core/ipc.ts';
+import { tr } from '../i18n/i18n.ts';
 import { Icon } from '../ui/Icon.tsx';
 import { SearchEvents } from './searchEvents.ts';
 import { openFile, workspace } from './workspace.ts';
@@ -116,8 +117,8 @@ export function SearchPanel(): JSX.Element {
           <input
             ref={input}
             class="input"
-            placeholder={workspace() ? 'Search' : 'Open a folder to search'}
-            aria-label="Search text"
+            placeholder={workspace() ? tr('Search') : tr('Open a folder to search')}
+            aria-label={tr('Search text')}
             disabled={!workspace()}
             value={query()}
             spellcheck={false}
@@ -127,15 +128,15 @@ export function SearchPanel(): JSX.Element {
             }}
           />
           <div class="search-toggles">
-            <Toggle label="Aa" title="Match case" on={matchCase()} set={toggle(setMatchCase)} />
-            <Toggle label="ab" title="Whole word" on={word()} set={toggle(setWord)} />
-            <Toggle label=".*" title="Regular expression" on={regex()} set={toggle(setRegex)} />
+            <Toggle label={tr('Aa')} title={tr('Match case')} on={matchCase()} set={toggle(setMatchCase)} />
+            <Toggle label={tr('ab')} title={tr('Whole word')} on={word()} set={toggle(setWord)} />
+            <Toggle label=".*" title={tr('Regular expression')} on={regex()} set={toggle(setRegex)} />
           </div>
         </div>
         <input
           class="input"
-          placeholder="Files to include (e.g. *.asm, src/**)"
-          aria-label="Files to include"
+          placeholder={tr('Files to include (e.g. *.asm, src/**)')}
+          aria-label={tr('Files to include')}
           value={include()}
           onInput={(e) => {
             setInclude(e.currentTarget.value);
@@ -144,8 +145,8 @@ export function SearchPanel(): JSX.Element {
         />
         <input
           class="input"
-          placeholder="Files to exclude"
-          aria-label="Files to exclude"
+          placeholder={tr('Files to exclude')}
+          aria-label={tr('Files to exclude')}
           value={exclude()}
           onInput={(e) => {
             setExclude(e.currentTarget.value);
@@ -157,16 +158,17 @@ export function SearchPanel(): JSX.Element {
         <Show when={error()}>
           <span class="search-error">{error()}</span>
         </Show>
-        <Show when={running()}>Searching…</Show>
+        <Show when={running()}>{tr('Searching…')}</Show>
         <Show when={summary()}>
           {(s) => (
             <span>
-              {s().matches} results in {s().files} files{s().truncated ? ' (limit reached)' : ''}
+              {tr('{0} results in {1} files', s().matches, s().files)}
+              {s().truncated ? ` ${tr('(limit reached)')}` : ''}
             </span>
           )}
         </Show>
       </div>
-      <section class="search-results" aria-label="Search results">
+      <section class="search-results" aria-label={tr('Search results')}>
         <For each={results.files}>
           {(f) => (
             <div class="search-file">

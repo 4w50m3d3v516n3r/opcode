@@ -5,6 +5,7 @@ import { type FsEntry, ipc } from '../core/ipc.ts';
 import { settings } from '../core/settings.ts';
 import { docState, keyOf } from '../editor/documents.ts';
 import { activeDoc } from '../editor/editorHost.ts';
+import { tr } from '../i18n/i18n.ts';
 import { Icon } from '../ui/Icon.tsx';
 import { PopupMenu } from '../ui/Menu.tsx';
 import type { MenuItem } from '../workbench/menus.ts';
@@ -166,10 +167,10 @@ export function Explorer(): JSX.Element {
         fallback={
           <div class="placeholder">
             <Icon name="folder" size={28} />
-            <h3>No folder open</h3>
-            <p>Open a folder to browse and edit its files.</p>
+            <h3>{tr('No folder open')}</h3>
+            <p>{tr('Open a folder to browse and edit its files.')}</p>
             <button type="button" class="btn-primary" onClick={() => run('file.openFolder')}>
-              Open Folder…
+              {tr('Open Folder…')}
             </button>
           </div>
         }
@@ -183,8 +184,8 @@ export function Explorer(): JSX.Element {
               <button
                 type="button"
                 class="icon-btn"
-                title="New File"
-                aria-label="New File"
+                title={tr('New File')}
+                aria-label={tr('New File')}
                 onClick={() => run('file.newFile')}
               >
                 <Icon name="newFile" size={14} />
@@ -192,8 +193,8 @@ export function Explorer(): JSX.Element {
               <button
                 type="button"
                 class="icon-btn"
-                title="New Folder"
-                aria-label="New Folder"
+                title={tr('New Folder')}
+                aria-label={tr('New Folder')}
                 onClick={() => run('file.newFolder')}
               >
                 <Icon name="folder" size={14} />
@@ -201,8 +202,8 @@ export function Explorer(): JSX.Element {
               <button
                 type="button"
                 class="icon-btn"
-                title="Collapse All"
-                aria-label="Collapse All"
+                title={tr('Collapse All')}
+                aria-label={tr('Collapse All')}
                 onClick={() => setTree('expanded', reconcile({}))}
               >
                 <Icon name="chevronDown" size={14} />
@@ -218,7 +219,7 @@ export function Explorer(): JSX.Element {
                 ev.preventDefault();
                 showMenu(undefined, { x: ev.clientX, y: ev.clientY });
               }}
-              aria-label="Files"
+              aria-label={tr('Files')}
               aria-activedescendant={selected() ? `ex-${keyOf(selected() as string)}` : undefined}
             >
               <For each={visible()}>
@@ -270,7 +271,7 @@ export function Explorer(): JSX.Element {
                   x={m.x}
                   y={m.y}
                   keyboard={m.keyboard}
-                  label="Explorer"
+                  label={tr('Explorer')}
                   onClose={(reason) => {
                     if (reason !== 'left' && reason !== 'right') setMenu(null);
                   }}

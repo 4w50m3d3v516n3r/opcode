@@ -1,7 +1,14 @@
 import { createMemo, createSignal, For, type JSX, Show } from 'solid-js';
+import { run } from '../core/commands.ts';
+import { mark, tr, trn } from '../i18n/i18n.ts';
 import { Icon } from '../ui/Icon.tsx';
+import { createOutputMenu } from '../ui/outputMenu.tsx';
 import { openFile, relativePath } from '../workspace/workspace.ts';
-import { build, cancelBuild, clearLog, type LogLine, toggleSection } from './build.ts';
+import { build, cancelBuild, type LogLine, toggleSection } from './build.ts';
+
+/** The steps of a build; the other sections are named after their target. */
+const STEPS = [mark('Configure'), mark('Build'), mark('Rebuild'), mark('Clean'), mark('Test')];
+const sectionTitle = (name: string) => (STEPS.includes(name) ? tr(name) : name);
 
 function LineView(props: { line: LogLine }): JSX.Element {
   const p = () => props.line.problem;
@@ -11,7 +18,7 @@ function LineView(props: { line: LogLine }): JSX.Element {
         <button
           type="button"
           class={`bl-line bl-link bl-${problem().severity}`}
-          title={`Open ${problem().file}${problem().line ? `:${problem().line}` : ''}`}
+          title={tr('Open {0}', `${problem().file}${problem().line ? `:${problem().line}` : ''}`)}
           onClick={() =>
             void openFile(
               problem().file,
@@ -30,12 +37,15 @@ function Timings(): JSX.Element {
   const rows = createMemo(() => (build.last?.timings ?? []).filter((t) => t.ms > 0).slice(0, 50));
   const max = createMemo(() => Math.max(1, ...rows().map((r) => r.ms)));
   return (
-    <Show when={rows().length} fallback={<p class="bl-empty">Build a project to see per-file compile times.</p>}>
+    <Show
+      when={rows().length}
+      fallback={<p class="bl-empty">{tr('Build a project to see per-file compile times.')}</p>}
+    >
       <table class="bl-timings">
         <thead>
           <tr>
-            <th>File</th>
-            <th class="num">Time</th>
+            <th>{tr('File')}</th>
+            <th class="num">{tr('Time')}</th>
             <th />
           </tr>
         </thead>
@@ -67,14 +77,26 @@ function Timings(): JSX.Element {
 
 export function BuildLog(): JSX.Element {
   const [tab, setTab] = createSignal<'log' | 'timings'>('log');
+  const menu = createOutputMenu(tr('Build Log'), 'build.clearLog');
   const status = () => {
-    if (build.running) return { text: 'Building…', cls: 'running' };
+    if (build.running) return { text: tr('Building…'), cls: 'running' };
     const l = build.last;
-    if (!l) return { text: 'No build yet', cls: 'idle' };
-    if (l.cancelled) return { text: 'Cancelled', cls: 'idle' };
+    if (!l) return { text: tr('No build yet'), cls: 'idle' };
+    if (l.cancelled) return { text: tr('Cancelled'), cls: 'idle' };
     const secs = `${(l.durationMs / 1000).toFixed(1)} s`;
-    if (l.ok) return { text: `Succeeded in ${secs}${l.warnings ? `, ${l.warnings} warning(s)` : ''}`, cls: 'ok' };
-    return { text: `Failed${l.errors ? ` with ${l.errors} error(s)` : ''} (${secs})`, cls: 'failed' };
+    if (l.ok)
+      return {
+        text: l.warnings
+          ? trn(l.warnings, 'Succeeded in {1}, {0} warning', 'Succeeded in {1}, {0} warnings', secs)
+          : tr('Succeeded in {0}', secs),
+        cls: 'ok',
+      };
+    return {
+      text: l.errors
+        ? trn(l.errors, 'Failed with {0} error ({1})', 'Failed with {0} errors ({1})', secs)
+        : tr('Failed ({0})', secs),
+      cls: 'failed',
+    };
   };
   return (
     <div class="build-log" data-build-status={status().cls}>
@@ -87,7 +109,7 @@ export function BuildLog(): JSX.Element {
             classList={{ active: tab() === 'log' }}
             onClick={() => setTab('log')}
           >
-            Log
+            {tr('Log')}
           </button>
           <button
             type="button"
@@ -96,7 +118,7 @@ export function BuildLog(): JSX.Element {
             classList={{ active: tab() === 'timings' }}
             onClick={() => setTab('timings')}
           >
-            Slowest files
+            {tr('Slowest files')}
           </button>
         </div>
         <span class={`bl-status bl-status-${status().cls}`}>
@@ -108,18 +130,25 @@ export function BuildLog(): JSX.Element {
         <span class="bl-spacer" />
         <Show when={build.running}>
           <button type="button" class="btn-ghost" onClick={cancelBuild}>
-            Cancel
+            {tr('Cancel')}
           </button>
         </Show>
-        <button type="button" class="icon-btn" title="Clear" aria-label="Clear the build log" onClick={clearLog}>
-          <Icon name="close" size={13} />
+        <button
+          type="button"
+          class="icon-btn"
+          title={tr('Clear Build Log')}
+          aria-label={tr('Clear Build Log')}
+          onClick={() => run('build.clearLog')}
+        >
+          <Icon name="clearAll" size={14} />
         </button>
       </div>
-      <div class="bl-body panel-scroll">
+      {/* biome-ignore lint/a11y/noStaticElementInteractions: the menu's commands are in the palette and on the button */}
+      <div class="bl-body panel-scroll" onContextMenu={menu.onContextMenu}>
         <Show when={tab() === 'log'} fallback={<Timings />}>
           <Show
             when={build.sections.length}
-            fallback={<p class="bl-empty">Build output appears here (Ctrl+Shift+B builds).</p>}
+            fallback={<p class="bl-empty">{tr('Build output appears here (Ctrl+Shift+B builds).')}</p>}
           >
             <For each={build.sections}>
               {(s) => (
@@ -133,7 +162,7 @@ export function BuildLog(): JSX.Element {
                     <span class="bl-chevron" classList={{ collapsed: s.collapsed }}>
                       <Icon name="chevronDown" size={12} />
                     </span>
-                    <span class="bl-section-name">{s.name}</span>
+                    <span class="bl-section-name">{sectionTitle(s.name)}</span>
                     <Show when={s.errors}>
                       <span class="bl-count error">
                         <Icon name="error" size={12} /> {s.errors}
@@ -156,6 +185,7 @@ export function BuildLog(): JSX.Element {
           </Show>
         </Show>
       </div>
+      {menu.view()}
     </div>
   );
 }

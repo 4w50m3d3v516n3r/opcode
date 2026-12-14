@@ -3,6 +3,7 @@
  * their languages), keeps documents in sync, publishes diagnostics, and
  * restarts crashed servers with backoff (crash isolation, spec §3).
  */
+
 import type { LanguageServerContribution } from '@opcode/api';
 import type * as Monaco from 'monaco-editor/editor/editor.api.js';
 import { createStore } from 'solid-js/store';
@@ -11,6 +12,7 @@ import { log } from '../core/log.ts';
 import { notify } from '../core/notifications.ts';
 import { allDocs, type Doc, onDocClosed, onDocOpened, onDocSaved } from '../editor/documents.ts';
 import { loadMonaco } from '../editor/monaco.ts';
+import { tr } from '../i18n/i18n.ts';
 import { clearOwner, type Problem, setFileProblems } from '../problems/problems.ts';
 import { workspace } from '../workspace/workspace.ts';
 import { LspClient, type LspRange } from './client.ts';
@@ -153,7 +155,12 @@ async function startServer(s: Server): Promise<LspClient | undefined> {
       s.client = undefined;
       setView(s.key, { status: 'error', message: msg });
       log.error(`${name}: ${msg}`);
-      notify({ message: `${name} is not available`, detail: msg, severity: 'warning', source: 'Language servers' });
+      notify({
+        message: tr('{0} is not available', name),
+        detail: msg,
+        severity: 'warning',
+        source: tr('Language servers'),
+      });
       return undefined;
     } finally {
       s.starting = undefined;
@@ -243,7 +250,7 @@ async function onRequest(s: Server, method: string, params: unknown): Promise<un
     case 'workspace/applyEdit': {
       if (captured) {
         captured.push((params as { edit: unknown }).edit);
-        return { applied: false, failureReason: 'Opcode shows a preview first' };
+        return { applied: false, failureReason: tr('Opcode shows a preview first') };
       }
       const { applyWorkspaceEdit } = await import('./providers.ts');
       await applyWorkspaceEdit((params as { edit: unknown }).edit as never);
@@ -298,15 +305,19 @@ function handleExit(key: string, code: number | null): void {
   s.crashes = [...s.crashes.filter((t) => now - t < 60_000), now];
   const delay = [1000, 2000, 4000][s.crashes.length - 1];
   if (delay === undefined) {
-    setView(key, { status: 'error', message: `crashed repeatedly (last exit code ${code})`, progress: undefined });
+    setView(key, {
+      status: 'error',
+      message: tr('crashed repeatedly (last exit code {0})', code),
+      progress: undefined,
+    });
     notify({
-      message: `${name} keeps crashing and was stopped`,
-      detail: `Exit code ${code}. Use "Language Servers: Restart" to try again.`,
+      message: tr('{0} keeps crashing and was stopped', name),
+      detail: tr('Exit code {0}. Use "Language Servers: Restart" to try again.', code),
       severity: 'error',
     });
     return;
   }
-  setView(key, { status: 'starting', message: `restarting after exit code ${code}`, progress: undefined });
+  setView(key, { status: 'starting', message: tr('restarting after exit code {0}', code), progress: undefined });
   log.warn(`${name} exited (code ${code}); restarting in ${delay} ms`);
   setTimeout(() => void startServer(s), delay);
 }

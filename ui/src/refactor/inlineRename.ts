@@ -10,13 +10,15 @@
  * so the plan, the undo history and the saved state only ever see the
  * original text.
  */
+
 import type * as Monaco from 'monaco-editor/editor/editor.api.js';
 import { notify } from '../core/notifications.ts';
 import { type Doc, keepClean, keyOf } from '../editor/documents.ts';
+import { mark, tr, trn } from '../i18n/i18n.ts';
 import { applyPlan, occurrencesAt, previewPlan, renameAt } from './refactor.ts';
 
 const IDENTIFIER = /^[A-Za-z_][A-Za-z0-9_]*$/;
-const HINT = 'Enter to rename, Shift+Enter to preview';
+const HINT = mark('Enter to rename, Shift+Enter to preview');
 
 let active: { close: () => void } | null = null;
 
@@ -63,13 +65,13 @@ export function startInlineRename(
   input.className = 'rf-inline-input';
   input.value = oldName;
   input.spellcheck = false;
-  input.setAttribute('aria-label', `Rename '${oldName}'`);
+  input.setAttribute('aria-label', tr("Rename '{0}'", oldName));
   const count = document.createElement('div');
   count.className = 'rf-inline-count';
   count.textContent = 'Finding uses…';
   const hint = document.createElement('div');
   hint.className = 'rf-inline-hint';
-  hint.textContent = HINT;
+  hint.textContent = tr(HINT);
   node.append(input, count, hint);
 
   const widget: Monaco.editor.IContentWidget = {
@@ -131,7 +133,7 @@ export function startInlineRename(
     count.textContent =
       `${spots.length} in this file` +
       (otherFiles.length
-        ? ` · ${elsewhere} in ${otherFiles.length} other file${otherFiles.length === 1 ? '' : 's'}`
+        ? ` · ${trn(otherFiles.length, '{1} in {0} other file', '{1} in {0} other files', elsewhere)}`
         : '');
     count.dataset.files = String(otherFiles.length);
   });
@@ -164,10 +166,10 @@ export function startInlineRename(
       close();
       ed.focus();
       notify({
-        message: 'Rename failed',
+        message: tr('Rename failed'),
         detail: e instanceof Error ? e.message : String(e),
         severity: 'warning',
-        source: 'Refactoring',
+        source: tr('Refactoring'),
       });
     }
   };
@@ -186,7 +188,7 @@ export function startInlineRename(
   input.addEventListener('input', () => {
     if (input.disabled) return;
     node.classList.remove('invalid');
-    hint.textContent = HINT;
+    hint.textContent = tr(HINT);
     const name = input.value.trim();
     // Only a valid identifier is shown in the file (never an empty name).
     show(IDENTIFIER.test(name) ? name : oldName);

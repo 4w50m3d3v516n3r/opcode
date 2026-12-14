@@ -1,5 +1,6 @@
 /** Live theme editor (spec section 13): change a token and see it everywhere
  *  at once; export the result as a theme plugin. */
+
 import { THEME_TOKENS, type ThemeFile, type ThemeToken } from '@opcode/api/theme-tokens';
 import { createSignal, For, type JSX, Show } from 'solid-js';
 import { createStore, unwrap } from 'solid-js/store';
@@ -9,16 +10,17 @@ import { notify } from '../core/notifications.ts';
 import { appPaths } from '../core/paths.ts';
 import { settings } from '../core/settings.ts';
 import { applyTheme, applyThemeFile, currentTheme, currentThemeFile } from '../core/theme.ts';
+import { mark, tr } from '../i18n/i18n.ts';
 import { effectiveThemeId } from '../workbench/appearance.ts';
 import { slug } from './convert.ts';
 
 const GROUPS: [string, RegExp][] = [
-  ['Surfaces', /^(window|chrome|surface|border|focus|shadow|scrollbar)\./],
-  ['Text', /^text\./],
-  ['Accent', /^accent\./],
-  ['Diagnostics', /^diag\./],
-  ['Syntax', /^syntax\./],
-  ['Assembly', /^asm\./],
+  [mark('Surfaces'), /^(window|chrome|surface|border|focus|shadow|scrollbar)\./],
+  [mark('Text'), /^text\./],
+  [mark('Accent'), /^accent\./],
+  [mark('Diagnostics'), /^diag\./],
+  [mark('Syntax'), /^syntax\./],
+  [mark('Assembly'), /^asm\./],
 ];
 
 /** Tokens drawn on the editor/panel surfaces, which must meet WCAG AA. */
@@ -47,7 +49,7 @@ async function exportPlugin(): Promise<void> {
   const manifest = {
     id,
     name: f.name,
-    description: `${f.name}, made with Opcode's theme editor.`,
+    description: tr("{0}, made with Opcode's theme editor.", f.name),
     version: '1.0.0',
     publisher: 'you',
     engine: '^1.0.0',
@@ -59,9 +61,13 @@ async function exportPlugin(): Promise<void> {
     await ipc.fsWrite(`${dir}\\plugin.json`, `${JSON.stringify(manifest, null, 2)}\n`, 'utf8');
     await ipc.pluginsRescan();
     await settings.set('workbench.colorTheme', id);
-    notify({ message: `Saved theme "${f.name}"`, detail: `As the plugin ${id} in ${dir}.`, severity: 'success' });
+    notify({
+      message: tr('Saved theme "{0}"', f.name),
+      detail: tr('As the plugin {0} in {1}.', id, dir),
+      severity: 'success',
+    });
   } catch (e) {
-    notify({ message: 'Could not save the theme', detail: String(e), severity: 'error' });
+    notify({ message: tr('Could not save the theme'), detail: String(e), severity: 'error' });
   }
 }
 
@@ -87,10 +93,12 @@ export function ThemeEditor(): JSX.Element {
       <div class="setup-inner">
         <header class="setup-header">
           <div>
-            <h1>Theme Editor</h1>
+            <h1>{tr('Theme Editor')}</h1>
             <p class="muted">
-              Changes apply everywhere as you make them. Export saves the theme as a plugin you can share. Started from{' '}
-              {currentTheme()?.label ?? 'the current theme'}.
+              {tr(
+                'Changes apply everywhere as you make them. Export saves the theme as a plugin you can share. Started from: {0}.',
+                currentTheme()?.label ?? tr('the current theme'),
+              )}
             </p>
           </div>
         </header>
@@ -100,7 +108,7 @@ export function ThemeEditor(): JSX.Element {
               <section class="setup-card">
                 <div class="row-gap">
                   <label class="field">
-                    <span>Name</span>
+                    <span>{tr('Name')}</span>
                     <input
                       class="input"
                       value={f().name}
@@ -109,7 +117,7 @@ export function ThemeEditor(): JSX.Element {
                     />
                   </label>
                   <label class="field">
-                    <span>Kind</span>
+                    <span>{tr('Kind')}</span>
                     <select
                       class="select"
                       value={f().kind}
@@ -118,20 +126,20 @@ export function ThemeEditor(): JSX.Element {
                         preview();
                       }}
                     >
-                      <option value="dark">dark</option>
-                      <option value="light">light</option>
-                      <option value="high-contrast">high contrast</option>
+                      <option value="dark">{tr('dark')}</option>
+                      <option value="light">{tr('light')}</option>
+                      <option value="high-contrast">{tr('high contrast')}</option>
                     </select>
                   </label>
                   <label class="field">
-                    <span>Filter</span>
+                    <span>{tr('Filter')}</span>
                     <input class="input" value={filter()} onInput={(e) => setFilter(e.currentTarget.value)} />
                   </label>
                 </div>
                 <div class="row-gap np-actions">
                   <span class="bl-spacer" />
                   <button type="button" class="btn-ghost" onClick={() => void applyTheme(effectiveThemeId())}>
-                    Revert preview
+                    {tr('Revert preview')}
                   </button>
                   <button
                     type="button"
@@ -139,21 +147,21 @@ export function ThemeEditor(): JSX.Element {
                     onClick={() => void exportPlugin()}
                     data-action="export-theme"
                   >
-                    Export as theme plugin
+                    {tr('Export as theme plugin')}
                   </button>
                 </div>
               </section>
               <For each={GROUPS}>
                 {([title, re]) => (
                   <section class="setup-card">
-                    <h2>{title}</h2>
+                    <h2>{tr(title)}</h2>
                     <div class="te-grid">
                       <For each={THEME_TOKENS.filter((k) => re.test(k) && k.includes(filter().trim().toLowerCase()))}>
                         {(k) => (
                           <div class="te-row" data-token={k}>
                             <input
                               type="color"
-                              aria-label={`${k} colour`}
+                              aria-label={tr('{0} colour', k)}
                               value={hex6(f().tokens[k] ?? '')}
                               onInput={(e) => {
                                 const old = f().tokens[k] ?? '';
@@ -164,7 +172,7 @@ export function ThemeEditor(): JSX.Element {
                             <code class="te-name">{k}</code>
                             <input
                               class="input te-hex"
-                              aria-label={`${k} value`}
+                              aria-label={tr('{0} value', k)}
                               value={f().tokens[k] ?? ''}
                               spellcheck={false}
                               onChange={(e) => {
@@ -177,7 +185,7 @@ export function ThemeEditor(): JSX.Element {
                               {(r) => (
                                 <span
                                   class={`pill ${r() >= 4.5 ? 'ok' : 'warn'}`}
-                                  title={`Contrast on ${bg(k)}: ${r().toFixed(2)}:1 (WCAG AA needs 4.5)`}
+                                  title={tr('Contrast on {0}: {1}:1 (WCAG AA needs 4.5)', bg(k), r().toFixed(2))}
                                 >
                                   {r().toFixed(1)}
                                 </span>

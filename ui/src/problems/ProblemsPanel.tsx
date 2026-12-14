@@ -1,4 +1,5 @@
 import { createMemo, For, type JSX, Show } from 'solid-js';
+import { tr } from '../i18n/i18n.ts';
 import { Icon } from '../ui/Icon.tsx';
 import { openFile, relativePath } from '../workspace/workspace.ts';
 import { type Problem, problems } from './problems.ts';
@@ -25,7 +26,7 @@ export function ProblemsPanel(): JSX.Element {
         fallback={
           <div class="placeholder">
             <Icon name="success" size={22} />
-            <p>No problems detected in open files.</p>
+            <p>{tr('No problems detected in open files.')}</p>
           </div>
         }
       >

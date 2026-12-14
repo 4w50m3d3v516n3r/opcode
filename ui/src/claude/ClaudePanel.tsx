@@ -1,16 +1,37 @@
 /** The Claude panel (spec section 10): Claude Code sessions with their
  *  transcript, approvals, and — for plugin sessions — the generated files
  *  and Keep / Revise / Discard. */
+
 import { createEffect, createResource, createSignal, For, type JSX, on, Show } from 'solid-js';
 import { run } from '../core/commands.ts';
 import { ipc } from '../core/ipc.ts';
 import { notify } from '../core/notifications.ts';
+import { mark, tr, trx } from '../i18n/i18n.ts';
 import { pluginHost } from '../plugins/host.ts';
 import { Icon } from '../ui/Icon.tsx';
 import { showInputBox } from '../workbench/palette.ts';
 import { type ClaudeStatus, claudeApi } from './api.ts';
 import { hunks, lineDiff } from './diff.ts';
-import { claude, decide, type Entry, send, session, setActive, setOutcome, stop, stopAndWait } from './session.ts';
+import {
+  claude,
+  decide,
+  type Entry,
+  type Session,
+  send,
+  session,
+  setActive,
+  setOutcome,
+  stop,
+  stopAndWait,
+} from './session.ts';
+
+const STATUS: Record<Session['status'], string> = {
+  starting: mark('Starting…'),
+  working: mark('Working…'),
+  idle: mark('idle'),
+  ended: mark('ended'),
+  failed: mark('failed'),
+};
 
 function brief(v: unknown): string {
   if (v === null || v === undefined) return '';
@@ -59,14 +80,21 @@ function EntryView(props: { e: Entry }): JSX.Element {
       return (
         <div class="cl-approval" data-approval={e.tool} data-state={e.state}>
           <div>
-            <Icon name="warning" size={14} /> Claude wants to use{' '}
-            <code>{e.tool.replace(/^mcp__opcode__/, 'opcode: ')}</code>
+            <Icon name="warning" size={14} />{' '}
+            {trx('Claude wants to use {0}', <code>{e.tool.replace(/^mcp__opcode__/, 'opcode: ')}</code>)}
           </div>
           <pre class="cl-tool-io">{brief(e.input)}</pre>
-          <Show when={e.state === 'pending'} fallback={<span class="muted small">{e.state}</span>}>
+          <Show
+            when={e.state === 'pending'}
+            fallback={
+              <span class="muted small">
+                {e.state === 'allowed' ? tr('allowed') : e.state === 'denied' ? tr('denied') : e.state}
+              </span>
+            }
+          >
             <div class="row-gap">
               <button type="button" class="btn-primary" data-action="allow" onClick={() => decide(e.callId, 'allow')}>
-                Allow
+                {tr('Allow')}
               </button>
               <button
                 type="button"
@@ -74,10 +102,10 @@ function EntryView(props: { e: Entry }): JSX.Element {
                 data-action="allow-session"
                 onClick={() => decide(e.callId, 'allow-session')}
               >
-                Allow for this session
+                {tr('Allow for this session')}
               </button>
               <button type="button" class="btn-ghost" data-action="deny" onClick={() => decide(e.callId, 'deny')}>
-                Deny
+                {tr('Deny')}
               </button>
             </div>
           </Show>
@@ -164,15 +192,15 @@ export function ClaudePanel(): JSX.Element {
       await stopAndWait(s.id);
       await ipc.pluginDevKeep(s.plugin);
       setOutcome(s.id, 'kept');
-      notify({ message: `Kept ${s.plugin}`, detail: 'It is now an installed plugin.', severity: 'success' });
+      notify({ message: tr('Kept {0}', s.plugin), detail: tr('It is now an installed plugin.'), severity: 'success' });
     } catch (e) {
-      notify({ message: 'Keep failed', detail: String(e), severity: 'error' });
+      notify({ message: tr('Keep failed'), detail: String(e), severity: 'error' });
     }
   };
   const revise = async () => {
     const s = current();
     if (!s) return;
-    const feedback = await showInputBox({ prompt: 'What should Claude change?' });
+    const feedback = await showInputBox({ prompt: tr('What should Claude change?') });
     if (feedback) await send(s.id, `Please revise the plugin: ${feedback}`);
   };
   const discard = async () => {
@@ -183,9 +211,9 @@ export function ClaudePanel(): JSX.Element {
     try {
       await ipc.pluginDevDiscard(s.plugin);
       setOutcome(s.id, 'discarded');
-      notify({ message: `Discarded ${s.plugin}`, severity: 'info' });
+      notify({ message: tr('Discarded {0}', s.plugin), severity: 'info' });
     } catch (e) {
-      notify({ message: 'Discard failed', detail: String(e), severity: 'error' });
+      notify({ message: tr('Discard failed'), detail: String(e), severity: 'error' });
     }
   };
   return (
@@ -196,7 +224,7 @@ export function ClaudePanel(): JSX.Element {
             class="select cl-sessions"
             value={claude.active ?? ''}
             onChange={(e) => setActive(e.currentTarget.value)}
-            aria-label="Session"
+            aria-label={tr('Session')}
           >
             <For each={claude.sessions}>{(s) => <option value={s.id}>{s.title}</option>}</For>
           </select>
@@ -205,8 +233,8 @@ export function ClaudePanel(): JSX.Element {
         <button
           type="button"
           class="icon-btn"
-          title="New Plugin with Claude"
-          aria-label="New Plugin with Claude"
+          title={tr('New Plugin with Claude')}
+          aria-label={tr('New Plugin with Claude')}
           onClick={() => run('claude.newPlugin')}
         >
           <Icon name="plugins" size={14} />
@@ -214,8 +242,8 @@ export function ClaudePanel(): JSX.Element {
         <button
           type="button"
           class="icon-btn"
-          title="New chat"
-          aria-label="New chat"
+          title={tr('New chat')}
+          aria-label={tr('New chat')}
           onClick={() => run('claude.newChat')}
         >
           <Icon name="newFile" size={14} />
@@ -223,28 +251,31 @@ export function ClaudePanel(): JSX.Element {
       </div>
       <Show when={status() && !status()?.found}>
         <div class="cl-setup" data-claude-missing>
-          <p>Claude Code is not installed. Opcode uses your own Claude Code; it never sees your credentials.</p>
+          <p>{tr('Claude Code is not installed. Opcode uses your own Claude Code; it never sees your credentials.')}</p>
           <div class="row-gap">
             <button type="button" class="btn-primary" onClick={() => run('claude.install')}>
-              Install Claude Code
+              {tr('Install Claude Code')}
             </button>
             <button type="button" class="btn-ghost" onClick={() => void refetch()}>
-              Check again
+              {tr('Check again')}
             </button>
           </div>
         </div>
       </Show>
       <Show when={status()?.missingFlags?.length}>
         <p class="cl-note cl-error">
-          This Claude Code ({status()?.version}) lacks {status()?.missingFlags?.join(', ')}. Update it with "claude
-          update".
+          {tr(
+            'This Claude Code ({0}) lacks {1}. Update it with "claude update".',
+            status()?.version,
+            status()?.missingFlags?.join(', '),
+          )}
         </p>
       </Show>
       <Show
         when={current()}
         fallback={
           <div class="cl-empty muted">
-            <p>Ask Claude about your code, a compiler error or a crash, or let it build a plugin.</p>
+            <p>{tr('Ask Claude about your code, a compiler error or a crash, or let it build a plugin.')}</p>
             <Show when={status()?.found}>
               <p class="small">
                 {status()?.version} · <code>{status()?.path}</code>
@@ -257,7 +288,7 @@ export function ClaudePanel(): JSX.Element {
           <>
             <div class="cl-head" data-session-status={s().status}>
               <span class={`cl-dot cl-${s().status}`} />
-              <span>{s().status === 'working' ? 'Working…' : s().status}</span>
+              <span>{tr(STATUS[s().status])}</span>
               <Show when={s().model}>
                 <span class="muted small">{s().model}</span>
               </Show>
@@ -267,7 +298,7 @@ export function ClaudePanel(): JSX.Element {
               <span class="bl-spacer" />
               <Show when={s().status === 'working' || s().status === 'starting'}>
                 <button type="button" class="btn-ghost" onClick={() => void stop(s().id)} data-action="stop">
-                  Stop
+                  {tr('Stop')}
                 </button>
               </Show>
             </div>
@@ -280,7 +311,7 @@ export function ClaudePanel(): JSX.Element {
                   classList={{ active: tab() === 'chat' }}
                   onClick={() => setTab('chat')}
                 >
-                  Progress
+                  {tr('Progress')}
                 </button>
                 <button
                   type="button"
@@ -290,7 +321,7 @@ export function ClaudePanel(): JSX.Element {
                   onClick={() => setTab('files')}
                   data-tab="files"
                 >
-                  Files
+                  {tr('Files')}
                 </button>
               </div>
             </Show>
@@ -309,9 +340,7 @@ export function ClaudePanel(): JSX.Element {
             </Show>
             <Show when={s().kind === 'plugin' && !s().outcome}>
               <div class="cl-outcome row-gap">
-                <span class="muted small">
-                  Try <code>{s().plugin}</code> live, then:
-                </span>
+                <span class="muted small">{trx('Try {0} live, then:', <code>{s().plugin}</code>)}</span>
                 <span class="bl-spacer" />
                 <button
                   type="button"
@@ -320,18 +349,20 @@ export function ClaudePanel(): JSX.Element {
                   disabled={s().status === 'working'}
                   onClick={() => void keep()}
                 >
-                  Keep
+                  {tr('Keep')}
                 </button>
                 <button type="button" class="btn-ghost" data-action="revise" onClick={() => void revise()}>
-                  Revise
+                  {tr('Revise')}
                 </button>
                 <button type="button" class="btn-ghost" data-action="discard" onClick={() => void discard()}>
-                  Discard
+                  {tr('Discard')}
                 </button>
               </div>
             </Show>
             <Show when={s().outcome}>
-              <p class="cl-note cl-success">Plugin {s().outcome}.</p>
+              <p class="cl-note cl-success">
+                {s().outcome === 'kept' ? tr('The plugin was kept.') : tr('The plugin was discarded.')}
+              </p>
             </Show>
             <form
               class="cl-input"
@@ -343,7 +374,9 @@ export function ClaudePanel(): JSX.Element {
               <textarea
                 class="input"
                 rows={3}
-                placeholder={s().status === 'ended' ? 'This session has ended.' : 'Message Claude (Ctrl+Enter sends)'}
+                placeholder={
+                  s().status === 'ended' ? tr('This session has ended.') : tr('Message Claude (Ctrl+Enter sends)')
+                }
                 value={text()}
                 onInput={(e) => setText(e.currentTarget.value)}
                 onKeyDown={(e) => {
@@ -356,7 +389,7 @@ export function ClaudePanel(): JSX.Element {
                 data-field="claude-input"
               />
               <button type="submit" class="btn-primary" disabled={!text().trim()}>
-                Send
+                {tr('Send')}
               </button>
             </form>
           </>

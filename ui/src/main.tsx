@@ -9,11 +9,14 @@ import { App } from './App.tsx';
 import { registerUiCommands, setCommands, startCommandListener } from './core/commands.ts';
 import { ipc } from './core/ipc.ts';
 import { log } from './core/log.ts';
+import { notify } from './core/notifications.ts';
 import { setAppPaths } from './core/paths.ts';
 import { settings } from './core/settings.ts';
+import { monacoIfLoaded } from './editor/monaco.ts';
 import { OutputPanel } from './panels/OutputPanel.tsx';
 import './editor/editor.css';
 import './refactor/refactor.css';
+import { language, languageFor, setLanguage, tr } from './i18n/i18n.ts';
 import { initLsp } from './lsp/manager.ts';
 import { PluginsPanel } from './panels/PluginsPanel.tsx';
 import { SettingsPanel } from './panels/SettingsPanel.tsx';
@@ -361,11 +364,29 @@ function registerPanels(): void {
   });
 }
 
+async function changeLanguage(): Promise<void> {
+  const next = languageFor(settings.get('ui.language'));
+  if (next === language()) return;
+  await setLanguage(next);
+  // The editor component takes its texts once, when it loads.
+  if (monacoIfLoaded())
+    notify({
+      message: tr('The language of the interface has changed'),
+      detail: tr('The editor’s own texts (find box, command palette) follow after Help > Reload Window.'),
+      severity: 'info',
+    });
+}
+
 async function boot(): Promise<void> {
   const t0 = performance.now();
   const [, b] = await Promise.all([ipc.webviewReset(), ipc.bootstrap()]);
 
   settings.load(b.settings);
+  await setLanguage(languageFor(settings.get('ui.language')));
+  // Not with the work after the first frame: a covered window may wait long for that.
+  settings.onChange((keys) => {
+    if (keys.includes('ui.language')) void changeLanguage();
+  });
   setAppPaths(b.paths);
   setCommands(b.commands);
   registerPanels();

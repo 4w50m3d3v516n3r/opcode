@@ -9,6 +9,7 @@ import { createEffect, createRoot } from 'solid-js';
 import { type DiscoveredPlugin, pluginUrl } from '../core/ipc.ts';
 import { log } from '../core/log.ts';
 import { currentTheme, currentTokens } from '../core/theme.ts';
+import { language } from '../i18n/i18n.ts';
 
 export type MonacoApi = typeof Monaco;
 
@@ -21,6 +22,8 @@ export function monacoIfLoaded(): MonacoApi | undefined {
 
 export function loadMonaco(): Promise<MonacoApi> {
   monacoPromise ??= (async () => {
+    // Sets a global that Monaco's modules read while they load.
+    if (language() === 'de') await import('monaco-editor/nls/lang/de.js');
     const [api, { default: EditorWorker }] = await Promise.all([
       import('monaco-editor/editor/editor.api.js'),
       import('monaco-editor/editor/editor.worker.js?worker'),

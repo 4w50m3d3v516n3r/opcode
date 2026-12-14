@@ -1,4 +1,5 @@
 import { createSignal, type JSX, onCleanup, onMount, Show } from 'solid-js';
+import { tr } from '../i18n/i18n.ts';
 import { type Doc, getDoc, openDocument } from './documents.ts';
 import { attach, detach } from './editorHost.ts';
 
@@ -20,7 +21,7 @@ export function EditorView(props: { path: string }): JSX.Element {
     <div class="editor-view" ref={host}>
       <Show when={error()}>
         <div class="editor-error" role="alert">
-          <strong>Cannot open this file</strong>
+          <strong>{tr('Cannot open this file')}</strong>
           <p>{error()}</p>
         </div>
       </Show>

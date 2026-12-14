@@ -1,15 +1,26 @@
 /** Build/run/view commands (spec section 6), all on the Command Bus. */
+
 import type { UiCommand } from '../core/commands.ts';
 import { notify } from '../core/notifications.ts';
 import { activeDoc } from '../editor/editorHost.ts';
+import { tr } from '../i18n/i18n.ts';
 import { layoutActions } from '../workbench/layoutStore.ts';
 import { showQuickPick } from '../workbench/palette.ts';
 import { basename } from '../workspace/workspace.ts';
-import { build, cancelBuild, currentProfile, refreshInfo, runBuild, runProgram, selectProfile } from './build.ts';
+import {
+  build,
+  cancelBuild,
+  clearLog,
+  currentProfile,
+  refreshInfo,
+  runBuild,
+  runProgram,
+  selectProfile,
+} from './build.ts';
 
 function needFile(what: string): string | undefined {
   const f = activeDoc()?.path;
-  if (!f) notify({ message: `${what}: open a C or C++ file first.`, severity: 'info' });
+  if (!f) notify({ message: tr('{0}: open a C or C++ file first.', what), severity: 'info' });
   return f;
 }
 
@@ -19,14 +30,14 @@ async function pickProfile(args?: unknown): Promise<void> {
   const profiles = info?.runProfiles ?? [];
   if (!profiles.length) {
     notify({
-      message: 'No run profiles',
-      detail: 'Build the project first, or add a run profile to opcode.project.json.',
+      message: tr('No run profiles'),
+      detail: tr('Build the project first, or add a run profile to opcode.project.json.'),
       severity: 'info',
     });
     return;
   }
   if (typeof given === 'string') {
-    if (!profiles.some((p) => p.name === given)) throw new Error(`no run profile '${given}'`);
+    if (!profiles.some((p) => p.name === given)) throw new Error(tr("no run profile '{0}'", given));
     selectProfile(given);
     return;
   }
@@ -37,7 +48,7 @@ async function pickProfile(args?: unknown): Promise<void> {
       label: p.name,
       description: [p.target ?? p.program, ...(p.args ?? [])].filter(Boolean).join(' '),
     })),
-    { placeholder: `Run profile (current: ${currentProfile() ?? 'none'})` },
+    { placeholder: tr('Run profile (current: {0})', currentProfile() ?? 'none') },
   );
   if (picked) selectProfile(picked.id);
 }
@@ -51,8 +62,8 @@ async function viewObjectInfo(): Promise<void> {
   const all = [...outputs, ...(quick ? [quick] : [])].sort((a, b) => rank(a) - rank(b));
   if (!all.length) {
     notify({
-      message: 'Nothing built yet',
-      detail: 'Build first; then the executables and libraries can be inspected.',
+      message: tr('Nothing built yet'),
+      detail: tr('Build first; then the executables and libraries can be inspected.'),
       severity: 'info',
     });
     return;
@@ -60,7 +71,7 @@ async function viewObjectInfo(): Promise<void> {
   if (all.length === 1) return showPeInfo(all[0] as string);
   const picked = await showQuickPick(
     all.map((o) => ({ id: o, value: o, label: basename(o), description: o })),
-    { placeholder: 'Executable or library to inspect' },
+    { placeholder: tr('Executable or library to inspect') },
   );
   if (picked) await showPeInfo(picked.id);
 }
@@ -79,6 +90,7 @@ export const buildCommands: UiCommand[] = [
   { id: 'build.clean', title: 'Clean', category: 'Build', handler: () => runBuild('clean') },
   { id: 'build.test', title: 'Build and Run Tests (CTest)', category: 'Build', handler: () => runBuild('test') },
   { id: 'build.buildFile', title: 'Build Current File Only', category: 'Build', handler: () => runBuild('buildFile') },
+  { id: 'build.clearLog', title: 'Clear Build Log', category: 'Build', handler: () => clearLog() },
   { id: 'build.cancel', title: 'Stop Build', category: 'Build', handler: () => cancelBuild() },
   {
     id: 'build.run',
@@ -101,7 +113,7 @@ export const buildCommands: UiCommand[] = [
     category: 'Build',
     description: "GCC -S -fverbose-asm with the file's real flags, source interleaved (Intel syntax; AT&T toggle).",
     handler: async () => {
-      const f = needFile('View Assembly Output');
+      const f = needFile(tr('View Assembly Output'));
       if (f) (await import('./CodeView.tsx')).showCodeView(f, 'asmIntel');
     },
   },
@@ -110,7 +122,7 @@ export const buildCommands: UiCommand[] = [
     title: 'View Assembly Output (AT&T)',
     category: 'Build',
     handler: async () => {
-      const f = needFile('View Assembly Output');
+      const f = needFile(tr('View Assembly Output'));
       if (f) (await import('./CodeView.tsx')).showCodeView(f, 'asmAtt');
     },
   },
@@ -119,7 +131,7 @@ export const buildCommands: UiCommand[] = [
     title: 'View Preprocessed Output',
     category: 'Build',
     handler: async () => {
-      const f = needFile('View Preprocessed Output');
+      const f = needFile(tr('View Preprocessed Output'));
       if (f) (await import('./CodeView.tsx')).showCodeView(f, 'preprocessed');
     },
   },

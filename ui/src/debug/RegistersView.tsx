@@ -1,8 +1,10 @@
 /** Registers (spec section 9): GPRs with symbols, RFLAGS decoded per flag,
  * segment and x87 registers, XMM/YMM/ZMM as lanes (i8…f64, hex), changed
  * values highlighted after each step, editable; plus the step history. */
+
 import { createMemo, createSignal, For, type JSX, Show } from 'solid-js';
 import { notify } from '../core/notifications.ts';
+import { mark, tr } from '../i18n/i18n.ts';
 import { debugApi, type Register, type RegisterGroups } from './api.ts';
 import { currentStop, debug, isStopped } from './session.ts';
 import { createStopData } from './stopData.ts';
@@ -20,10 +22,10 @@ const LANES = [
 type Lane = (typeof LANES)[number][0];
 
 const GROUP_TITLES: Record<string, string> = {
-  general: 'General purpose',
-  float: 'x87 / FPU',
-  vector: 'SIMD (SSE/AVX)',
-  system: 'System',
+  general: mark('General purpose'),
+  float: mark('x87 / FPU'),
+  vector: mark('SIMD (SSE/AVX)'),
+  system: mark('System'),
 };
 
 function hexLanes(r: Register): string[] {
@@ -50,7 +52,9 @@ function laneValues(r: Register, lane: Lane): string[] {
 async function editRegister(name: string, current: string, lane?: { lane: string; index: number }): Promise<void> {
   const { showInputBox } = await import('../workbench/palette.ts');
   const v = await showInputBox({
-    prompt: lane ? `New value for ${name}.${lane.lane}[${lane.index}]` : `New value for ${name} (number or expression)`,
+    prompt: lane
+      ? tr('New value for {0}.{1}[{2}]', name, lane.lane, lane.index)
+      : tr('New value for {0} (number or expression)', name),
     value: current,
   });
   if (v === undefined || !v.trim()) return;
@@ -58,7 +62,7 @@ async function editRegister(name: string, current: string, lane?: { lane: string
     await debugApi.request('opcode/setRegister', { name, value: v.trim(), lane: lane?.lane, index: lane?.index });
     bump();
   } catch (e) {
-    notify({ message: `Could not set ${name}`, detail: String(e), severity: 'error' });
+    notify({ message: tr('Could not set {0}', name), detail: String(e), severity: 'error' });
   }
 }
 
@@ -72,7 +76,7 @@ function Flags(props: { r: Register; changed: boolean }): JSX.Element {
       <button
         type="button"
         class="reg-value reg-edit mono"
-        title="Double-click or Enter to edit"
+        title={tr('Double-click or Enter to edit')}
         onDblClick={() => void editRegister(props.r.name, props.r.value)}
         onKeyDown={(e) => e.key === 'Enter' && void editRegister(props.r.name, props.r.value)}
       >
@@ -140,24 +144,24 @@ export function RegistersView(): JSX.Element {
     <div class="regs-view panel-scroll" data-registers>
       <div class="cv-toolbar">
         <span class="cv-title">
-          Registers<Show when={debug.frameIndex > 0}> (frame {debug.frameIndex})</Show>
+          {debug.frameIndex > 0 ? tr('Registers (frame {0})', debug.frameIndex) : tr('Registers')}
         </span>
         <span class="bl-spacer" />
         <label class="field inline small">
-          <span>SIMD lanes</span>
+          <span>{tr('SIMD lanes')}</span>
           <select class="select" value={lane()} onChange={(e) => setLane(e.currentTarget.value as Lane)}>
             <For each={LANES}>{([k, l]) => <option value={k}>{l}</option>}</For>
           </select>
         </label>
-        <label class="check small" title="Register snapshots from recent steps. This is not reverse debugging.">
+        <label class="check small" title={tr('Register snapshots from recent steps. This is not reverse debugging.')}>
           <input type="checkbox" checked={showHistory()} onChange={(e) => setShowHistory(e.currentTarget.checked)} />
-          Step history
+          {tr('Step history')}
         </label>
       </div>
-      <Show when={isStopped()} fallback={<p class="dbg-empty">Registers appear when the program stops.</p>}>
+      <Show when={isStopped()} fallback={<p class="dbg-empty">{tr('Registers appear when the program stops.')}</p>}>
         <Show when={showHistory()}>
           <div class="reg-history" data-history>
-            <p class="muted small">Step history (not reverse debugging): what changed at each stop.</p>
+            <p class="muted small">{tr('Step history (not reverse debugging): what changed at each stop.')}</p>
             <For each={[...(history()?.entries ?? [])].reverse()}>
               {(h) => (
                 <div class="reg-history-row">
@@ -177,7 +181,7 @@ export function RegistersView(): JSX.Element {
         <For each={regs()?.groups ?? []}>
           {(g) => (
             <section class="reg-group" data-group={g.group}>
-              <h3>{GROUP_TITLES[g.group] ?? g.group}</h3>
+              <h3>{tr(GROUP_TITLES[g.group] ?? g.group)}</h3>
               <For each={g.registers}>
                 {(r) => (
                   <Show
@@ -191,7 +195,7 @@ export function RegistersView(): JSX.Element {
                             <button
                               type="button"
                               class="reg-value reg-edit mono"
-                              title="Double-click or Enter to edit"
+                              title={tr('Double-click or Enter to edit')}
                               onDblClick={() => void editRegister(r.name, r.value)}
                               onKeyDown={(e) => e.key === 'Enter' && void editRegister(r.name, r.value)}
                             >

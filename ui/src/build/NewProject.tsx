@@ -1,8 +1,10 @@
 /** New Project: template gallery, parameters, location, missing packages. */
+
 import { createMemo, createResource, createSignal, For, type JSX, Show } from 'solid-js';
 import { createStore, reconcile } from 'solid-js/store';
 import { notify } from '../core/notifications.ts';
 import { settings } from '../core/settings.ts';
+import { tr, trx } from '../i18n/i18n.ts';
 import { type CatalogEntry, packagesApi } from '../packages/api.ts';
 import { addPackages } from '../packages/packages.ts';
 import { toolchainApi } from '../toolchains/api.ts';
@@ -71,9 +73,9 @@ export function NewProject(): JSX.Element {
 
   const nameError = () => {
     const n = name();
-    if (!n) return 'Enter a project name.';
-    if (!/^[A-Za-z]/.test(n)) return 'The name must start with a letter.';
-    if (!/^[A-Za-z0-9_-]+$/.test(n)) return "Use letters, digits, '-' and '_' only.";
+    if (!n) return tr('Enter a project name.');
+    if (!/^[A-Za-z]/.test(n)) return tr('The name must start with a letter.');
+    if (!/^[A-Za-z0-9_-]+$/.test(n)) return tr("Use letters, digits, '-' and '_' only.");
     return null;
   };
 
@@ -84,7 +86,7 @@ export function NewProject(): JSX.Element {
   };
 
   const install = async (t: TemplateDef, pkgs: string[]) => {
-    setBusy(`Installing ${pkgs.join(', ')}…`);
+    setBusy(tr('Installing {0}…', pkgs.join(', ')));
     const r = await toolchainApi.install({
       components: [],
       packages: pkgs,
@@ -93,11 +95,13 @@ export function NewProject(): JSX.Element {
     });
     if (!r.ok) {
       const logFile = (r.done as { log?: string } | null)?.log;
-      throw new Error(`Package installation failed${logFile ? `; see ${logFile}` : ''}.`);
+      throw new Error(
+        logFile ? tr('Package installation failed; see {0}.', logFile) : tr('Package installation failed.'),
+      );
     }
     const again = await buildApi.missingPackages(t.id, { ...values });
     setMissing(again.missing);
-    if (again.missing.length) throw new Error(`Still missing: ${again.missing.join(', ')}`);
+    if (again.missing.length) throw new Error(tr('Still missing: {0}', again.missing.join(', ')));
   };
 
   const create = async (installFirst = false) => {
@@ -105,9 +109,9 @@ export function NewProject(): JSX.Element {
     if (!t) return;
     setError(null);
     if (nameError()) return setError(nameError());
-    if (!location()) return setError('Choose a location.');
+    if (!location()) return setError(tr('Choose a location.'));
     try {
-      setBusy('Checking packages…');
+      setBusy(tr('Checking packages…'));
       const pk = await buildApi.missingPackages(t.id, { ...values });
       if (pk.missing.length) {
         if (!installFirst) {
@@ -117,7 +121,7 @@ export function NewProject(): JSX.Element {
         }
         await install(t, pk.missing);
       }
-      setBusy('Creating…');
+      setBusy(tr('Creating…'));
       const created = await buildApi.createProject(t.id, location(), name(), { ...values });
       try {
         localStorage.setItem(LOCATION_KEY, location());
@@ -128,7 +132,11 @@ export function NewProject(): JSX.Element {
       await refreshInfo();
       for (const f of created.open) await openFile(f);
       layoutActions.close?.('new-project');
-      notify({ message: `Created ${name()}`, detail: 'Build with Ctrl+Shift+B, run with Ctrl+F5.', severity: 'info' });
+      notify({
+        message: tr('Created {0}', name()),
+        detail: tr('Build with Ctrl+Shift+B, run with Ctrl+F5.'),
+        severity: 'info',
+      });
       const libs = t.category === 'C/C++' ? essentials() : [];
       if (libs.length) {
         const titles = libs.map((id) => catalog()?.entries.find((c) => c.id === id)?.title ?? id);
@@ -151,10 +159,11 @@ export function NewProject(): JSX.Element {
       <div class="setup-inner">
         <header class="setup-header">
           <div>
-            <h1>New Project</h1>
+            <h1>{tr('New Project')}</h1>
             <p class="muted">
-              Every template is a CMake project with presets for x64/x86, run profiles and a README. It builds in any
-              CMake tool too.
+              {tr(
+                'Every template is a CMake project with presets for x64/x86, run profiles and a README. It builds in any CMake tool too.',
+              )}
             </p>
           </div>
         </header>
@@ -168,7 +177,7 @@ export function NewProject(): JSX.Element {
                 classList={{ active: category() === c }}
                 onClick={() => setCategory(c)}
               >
-                {c}
+                {tr(c)}
               </button>
             )}
           </For>
@@ -183,8 +192,8 @@ export function NewProject(): JSX.Element {
                 data-template={t.id}
                 onClick={() => select(t)}
               >
-                <span class="np-name">{t.name}</span>
-                <span class="np-desc">{t.description}</span>
+                <span class="np-name">{tr(t.name)}</span>
+                <span class="np-desc">{tr(t.description)}</span>
                 <span class="np-archs">
                   <For each={t.architectures}>{(a) => <span class="pill">{a}</span>}</For>
                 </span>
@@ -197,7 +206,7 @@ export function NewProject(): JSX.Element {
             <section class="setup-card np-form">
               <h2>{t().name}</h2>
               <label class="field">
-                <span>Project name</span>
+                <span>{tr('Project name')}</span>
                 <input
                   class="input"
                   value={name()}
@@ -207,7 +216,7 @@ export function NewProject(): JSX.Element {
                 />
               </label>
               <label class="field">
-                <span>Location (the project goes into a new folder here)</span>
+                <span>{tr('Location (the project goes into a new folder here)')}</span>
                 <div class="row-gap">
                   <input
                     class="input"
@@ -217,7 +226,7 @@ export function NewProject(): JSX.Element {
                     data-field="location"
                   />
                   <button type="button" class="btn-ghost" onClick={() => void browse()}>
-                    <Icon name="folder" size={13} /> Browse…
+                    <Icon name="folder" size={13} /> {tr('Browse…')}
                   </button>
                 </div>
               </label>
@@ -227,7 +236,7 @@ export function NewProject(): JSX.Element {
                     when={p.type === 'boolean'}
                     fallback={
                       <label class="field">
-                        <span>{p.label}</span>
+                        <span>{tr(p.label)}</span>
                         <Show
                           when={p.type === 'enum'}
                           fallback={
@@ -256,7 +265,7 @@ export function NewProject(): JSX.Element {
                         checked={!!values[p.id]}
                         onChange={(e) => setValues(p.id, e.currentTarget.checked)}
                       />
-                      {p.label}
+                      {tr(p.label)}
                     </label>
                   </Show>
                 )}
@@ -264,10 +273,10 @@ export function NewProject(): JSX.Element {
               <Show when={t().category === 'C/C++' && essentialList().length}>
                 <div class="field" data-essentials>
                   <span>
-                    Libraries (optional) —{' '}
-                    {showAllEssentials() ? 'all essentials' : 'suggested for this kind of project'}{' '}
+                    {tr('Libraries (optional)')} —{' '}
+                    {showAllEssentials() ? tr('all essentials') : tr('suggested for this kind of project')}{' '}
                     <button type="button" class="link-btn muted" onClick={() => setShowAllEssentials((v) => !v)}>
-                      {showAllEssentials() ? 'show suggestions' : 'show all'}
+                      {showAllEssentials() ? tr('show suggestions') : tr('show all')}
                     </button>
                   </span>
                   <div class="np-essentials">
@@ -281,7 +290,7 @@ export function NewProject(): JSX.Element {
                           />
                           <span>
                             {c.title}
-                            {c.heavy ? ' (large)' : ''}
+                            {c.heavy ? ` ${tr('(large)')}` : ''}
                             <small>
                               {c.source === 'msys2' ? 'MSYS2' : 'vcpkg'} · {c.license}
                             </small>
@@ -294,15 +303,20 @@ export function NewProject(): JSX.Element {
               </Show>
               <Show when={!t().architectures.includes(arch())}>
                 <p class="muted small">
-                  This template builds for {t().architectures.join(' and ')}; the architecture switches when it is
-                  created.
+                  {tr(
+                    'This template builds for {0}; the architecture switches when it is created.',
+                    t().architectures.join(', '),
+                  )}
                 </p>
               </Show>
               <Show when={missing().length}>
                 <div class="setup-result broken" data-missing={missing().join(' ')}>
                   <Icon name="warning" size={16} />
                   <span>
-                    This template needs MSYS2 packages that are not installed: <code>{missing().join(', ')}</code>
+                    {trx(
+                      'This template needs MSYS2 packages that are not installed: {0}',
+                      <code>{missing().join(', ')}</code>,
+                    )}
                   </span>
                 </div>
               </Show>
@@ -328,7 +342,7 @@ export function NewProject(): JSX.Element {
                       onClick={() => void create()}
                       data-action="create"
                     >
-                      Create
+                      {tr('Create')}
                     </button>
                   }
                 >
@@ -339,7 +353,7 @@ export function NewProject(): JSX.Element {
                     onClick={() => void create(true)}
                     data-action="install-create"
                   >
-                    Install packages and create
+                    {tr('Install packages and create')}
                   </button>
                 </Show>
               </div>

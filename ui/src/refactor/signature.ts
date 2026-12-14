@@ -1,6 +1,8 @@
 /** Change Signature (ADR-023): the dialog's rows, their checks, the
  * signature they make, and the dialog session. */
+
 import { createSignal } from 'solid-js';
+import { tr } from '../i18n/i18n.ts';
 import type { ParameterObjectSpec, SignatureDescription, SignatureSpec } from './api.ts';
 
 export interface Row {
@@ -62,27 +64,28 @@ export function changed(d: SignatureDescription, draft: Draft): boolean {
 
 /** What is wrong with the draft, or null. */
 export function validate(d: SignatureDescription, draft: Draft): string | null {
-  if (!draft.returnType.trim()) return 'Give the return type.';
+  if (!draft.returnType.trim()) return tr('Give the return type.');
   const names = new Set<string>();
   let defaulted: Row | null = null;
   for (const r of draft.rows) {
     const name = r.name.trim();
     const unnamed = r.from !== undefined && d.parameters[r.from]?.name === '' && name === '';
-    if (!unnamed && !IDENT.test(name)) return `'${name}' is not a parameter name.`;
-    if (name && names.has(name)) return `Two parameters are named '${name}'.`;
+    if (!unnamed && !IDENT.test(name)) return tr("'{0}' is not a parameter name.", name);
+    if (name && names.has(name)) return tr("Two parameters are named '{0}'.", name);
     names.add(name);
-    if (!r.type.trim()) return `Give the type of '${name}'.`;
+    if (!r.type.trim()) return tr("Give the type of '{0}'.", name);
     const hasDefault = r.def.trim() !== '';
-    if (hasDefault && d.language === 'c') return `C has no default arguments ('${name}').`;
+    if (hasDefault && d.language === 'c') return tr("C has no default arguments ('{0}').", name);
     if (defaulted && !hasDefault)
-      return `'${name}' needs a default: it follows '${defaulted.name.trim()}', which has one.`;
+      return tr("'{0}' needs a default: it follows '{1}', which has one.", name, defaulted.name.trim());
     if (hasDefault) defaulted = r;
     if (r.from === undefined) {
-      if (r.value === 'default' && !hasDefault) return `'${name}' is new: give it a default, or a value for the calls.`;
-      if (r.value === 'literal' && !r.literal.trim()) return `Give the value of '${name}' at the calls.`;
+      if (r.value === 'default' && !hasDefault)
+        return tr("'{0}' is new: give it a default, or a value for the calls.", name);
+      if (r.value === 'literal' && !r.literal.trim()) return tr("Give the value of '{0}' at the calls.", name);
     }
   }
-  if (!changed(d, draft)) return 'Change the signature first.';
+  if (!changed(d, draft)) return tr('Change the signature first.');
   return null;
 }
 
@@ -171,14 +174,14 @@ export function objectDraftOf(d: SignatureDescription): ObjectDraft {
 /** What is wrong with the draft, or null. */
 export function validateObject(d: SignatureDescription, draft: ObjectDraft): string | null {
   const chosen = d.parameters.filter((_, i) => draft.members[i]);
-  if (!chosen.length) return 'Choose the parameters that go into the struct.';
+  if (!chosen.length) return tr('Choose the parameters that go into the struct.');
   const unnamed = chosen.find((p) => !p.name);
-  if (unnamed) return 'A parameter without a name cannot go into the struct; name it first.';
-  if (!IDENT.test(draft.type.trim())) return `'${draft.type.trim()}' is not a name for the struct.`;
+  if (unnamed) return tr('A parameter without a name cannot go into the struct; name it first.');
+  if (!IDENT.test(draft.type.trim())) return tr("'{0}' is not a name for the struct.", draft.type.trim());
   const name = draft.name.trim();
-  if (!IDENT.test(name)) return `'${name}' is not a parameter name.`;
+  if (!IDENT.test(name)) return tr("'{0}' is not a parameter name.", name);
   if (d.parameters.some((p, i) => !draft.members[i] && p.name === name))
-    return `'${d.name}' already has a parameter named '${name}'.`;
+    return tr("'{0}' already has a parameter named '{1}'.", d.name, name);
   return null;
 }
 

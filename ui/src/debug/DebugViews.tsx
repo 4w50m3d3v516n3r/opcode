@@ -1,5 +1,6 @@
 import { createEffect, createSignal, For, Index, type JSX, on, Show } from 'solid-js';
 import { createStore } from 'solid-js/store';
+import { mark, tr } from '../i18n/i18n.ts';
 import { Icon } from '../ui/Icon.tsx';
 import { showInputBox } from '../workbench/palette.ts';
 import { basename, openFile, relativePath } from '../workspace/workspace.ts';
@@ -31,7 +32,7 @@ import { createStopData } from './stopData.ts';
  *  way from stop to stop. */
 const [expanded, setExpanded] = createStore<Record<string, boolean>>({});
 /** Open from the start. Registers have a window of their own. */
-const OPEN_SCOPES = new Set(['Arguments', 'Locals']);
+const OPEN_SCOPES = new Set([mark('Arguments'), mark('Locals')]);
 
 function VariableRow(props: { v: Variable; path: string; depth: number }): JSX.Element {
   const open = () => expanded[props.path] ?? (props.depth === 0 && OPEN_SCOPES.has(props.path));
@@ -59,7 +60,7 @@ function VariableRow(props: { v: Variable; path: string; depth: number }): JSX.E
             </span>
           </Show>
         </button>
-        <span class="dbg-var-name">{props.v.name}</span>
+        <span class="dbg-var-name">{props.depth ? props.v.name : tr(props.v.name)}</span>
         <span class="dbg-var-value" title={props.v.type ?? ''}>
           {props.v.value}
         </span>
@@ -82,7 +83,10 @@ function Variables(): JSX.Element {
   return (
     // While the program runs, the values of the last stop stay, dimmed: a step
     // must not empty the window and scroll it back to the top.
-    <Show when={debug.frames.length} fallback={<p class="dbg-empty">Variables appear when the program stops.</p>}>
+    <Show
+      when={debug.frames.length}
+      fallback={<p class="dbg-empty">{tr('Variables appear when the program stops.')}</p>}
+    >
       <div class="dbg-vars" classList={{ running: !isStopped() }}>
         <Index each={scopes() ?? []}>
           {(s) => (
@@ -129,7 +133,7 @@ function Watch(): JSX.Element {
     }),
   );
   const add = async () => {
-    const e = await showInputBox({ prompt: 'Expression to watch (e.g. values[0], $rax, *(int*)$rsp)' });
+    const e = await showInputBox({ prompt: tr('Expression to watch (e.g. values[0], $rax, *(int*)$rsp)') });
     if (e?.trim()) persist([...list(), e.trim()]);
   };
   return (
@@ -142,8 +146,8 @@ function Watch(): JSX.Element {
             <button
               type="button"
               class="icon-btn"
-              title="Remove"
-              aria-label={`Remove ${e}`}
+              title={tr('Remove')}
+              aria-label={tr('Remove {0}', e)}
               onClick={() => persist(list().filter((x) => x !== e))}
             >
               <Icon name="close" size={11} />
@@ -152,7 +156,7 @@ function Watch(): JSX.Element {
         )}
       </For>
       <button type="button" class="btn-link dbg-add" onClick={() => void add()}>
-        + Add expression
+        {tr('+ Add expression')}
       </button>
     </>
   );
@@ -163,7 +167,7 @@ async function lockThreads(on: boolean): Promise<void> {
     await debugApi.request('opcode/schedulerLocking', { on });
   } catch (e) {
     const { notify } = await import('../core/notifications.ts');
-    notify({ message: 'Could not change thread scheduling', detail: String(e), severity: 'error' });
+    notify({ message: tr('Could not change thread scheduling'), detail: String(e), severity: 'error' });
   }
 }
 
@@ -174,20 +178,23 @@ function CallStack(): JSX.Element {
   );
   const unwind = (i: number) => info()?.[i]?.unwindInfo;
   return (
-    <Show when={debug.frames.length} fallback={<p class="dbg-empty">{isActive() ? 'Running…' : 'Not debugging.'}</p>}>
+    <Show
+      when={debug.frames.length}
+      fallback={<p class="dbg-empty">{isActive() ? tr('Running…') : tr('Not debugging.')}</p>}
+    >
       <Show when={debug.threads.length > 1}>
         <div class="dbg-threads">
           <select
             class="select"
             value={String(debug.threadId ?? '')}
             onChange={(e) => void selectThread(Number(e.currentTarget.value))}
-            aria-label="Thread"
+            aria-label={tr('Thread')}
           >
             <For each={debug.threads}>{(t) => <option value={t.id}>{`#${t.id} ${t.name}`}</option>}</For>
           </select>
-          <label class="check small" title="Other threads stay frozen while you step (GDB scheduler-locking)">
+          <label class="check small" title={tr('Other threads stay frozen while you step (GDB scheduler-locking)')}>
             <input type="checkbox" onChange={(e) => void lockThreads(e.currentTarget.checked)} />
-            Freeze other threads
+            {tr('Freeze other threads')}
           </label>
         </div>
       </Show>
@@ -204,7 +211,9 @@ function CallStack(): JSX.Element {
             <Show when={unwind(i()) === false}>
               <span
                 class="dbg-unwind-warn"
-                title="No SEH unwind data (.pdata) for this function: frames above it may be wrong unless it is a leaf function."
+                title={tr(
+                  'No SEH unwind data (.pdata) for this function: frames above it may be wrong unless it is a leaf function.',
+                )}
                 data-unwind-warning
               >
                 <Icon name="warning" size={12} />
@@ -231,32 +240,32 @@ function Breakpoints(): JSX.Element {
         {
           id: 'condition',
           value: 'condition',
-          label: 'Condition',
-          description: b?.condition ?? 'Stop only when an expression is true (e.g. i == 7)',
+          label: tr('Condition'),
+          description: b?.condition ?? tr('Stop only when an expression is true (e.g. i == 7)'),
         },
         {
           id: 'hitCondition',
           value: 'hitCondition',
-          label: 'Hit count',
-          description: b?.hitCondition ?? 'Stop on the n-th hit (e.g. 5)',
+          label: tr('Hit count'),
+          description: b?.hitCondition ?? tr('Stop on the n-th hit (e.g. 5)'),
         },
         {
           id: 'logMessage',
           value: 'logMessage',
-          label: 'Log message (logpoint)',
-          description: b?.logMessage ?? 'Print instead of stopping; {expr} is evaluated',
+          label: tr('Log message (logpoint)'),
+          description: b?.logMessage ?? tr('Print instead of stopping; {expr} is evaluated'),
         },
       ],
-      { placeholder: `Breakpoint options for line ${line}` },
+      { placeholder: tr('Breakpoint options for line {0}', line) },
     );
     if (!kind) return;
     const key = kind.value as 'condition' | 'hitCondition' | 'logMessage';
-    const v = await showInputBox({ prompt: `${kind.label} (empty to remove)`, value: b?.[key] ?? '' });
+    const v = await showInputBox({ prompt: tr('{0} (empty to remove)', kind.label), value: b?.[key] ?? '' });
     if (v !== undefined) updateBreakpoint(path, line, { [key]: v });
   };
   const addWatchpoint = async () => {
     const e = await showInputBox({
-      prompt: 'Data breakpoint: stop when this changes (e.g. counter, *(long*)0x5ffd60)',
+      prompt: tr('Data breakpoint: stop when this changes (e.g. counter, *(long*)0x5ffd60)'),
     });
     if (!e?.trim()) return;
     try {
@@ -264,7 +273,7 @@ function Breakpoints(): JSX.Element {
       setWatchpoints([...breakpoints.watchpoints, { expression: e.trim(), access: 'write', id: r.id }]);
     } catch (err) {
       const { notify } = await import('../core/notifications.ts');
-      notify({ message: 'Data breakpoint failed', detail: String(err), severity: 'error' });
+      notify({ message: tr('Data breakpoint failed'), detail: String(err), severity: 'error' });
     }
   };
   return (
@@ -275,7 +284,7 @@ function Breakpoints(): JSX.Element {
           checked={breakpoints.exceptions.throw}
           onChange={(e) => setExceptionFilter('throw', e.currentTarget.checked)}
         />
-        C++ exceptions: when thrown
+        {tr('C++ exceptions: when thrown')}
       </label>
       <label class="check dbg-check">
         <input
@@ -283,7 +292,7 @@ function Breakpoints(): JSX.Element {
           checked={breakpoints.exceptions.catch}
           onChange={(e) => setExceptionFilter('catch', e.currentTarget.checked)}
         />
-        C++ exceptions: when caught
+        {tr('C++ exceptions: when caught')}
       </label>
       <For each={Object.values(breakpoints.files)}>
         {(f) => (
@@ -298,7 +307,7 @@ function Breakpoints(): JSX.Element {
                   type="checkbox"
                   checked={b.enabled}
                   onChange={(e) => updateBreakpoint(f.path, b.line, { enabled: e.currentTarget.checked })}
-                  aria-label="Enabled"
+                  aria-label={tr('Enabled')}
                 />
                 <span
                   class={`dbg-glyph-inline ${b.verified === false ? 'dbg-bp-unverified' : b.condition ? 'dbg-bp-conditional' : 'dbg-bp'}`}
@@ -315,8 +324,8 @@ function Breakpoints(): JSX.Element {
                 <button
                   type="button"
                   class="icon-btn"
-                  title="Condition"
-                  aria-label="Edit condition"
+                  title={tr('Condition')}
+                  aria-label={tr('Edit condition')}
                   onClick={() => void editCondition(f.path, b.line)}
                 >
                   <Icon name="settings" size={11} />
@@ -324,8 +333,8 @@ function Breakpoints(): JSX.Element {
                 <button
                   type="button"
                   class="icon-btn"
-                  title="Remove"
-                  aria-label="Remove breakpoint"
+                  title={tr('Remove')}
+                  aria-label={tr('Remove breakpoint')}
                   onClick={() => toggleBreakpoint(f.path, b.line)}
                 >
                   <Icon name="close" size={11} />
@@ -344,7 +353,7 @@ function Breakpoints(): JSX.Element {
             <button
               type="button"
               class="icon-btn"
-              aria-label="Remove function breakpoint"
+              aria-label={tr('Remove function breakpoint')}
               onClick={() => removeFunctionBreakpoint(fb.name)}
             >
               <Icon name="close" size={11} />
@@ -365,20 +374,20 @@ function Breakpoints(): JSX.Element {
           type="button"
           class="btn-link"
           onClick={async () => {
-            const n = await showInputBox({ prompt: 'Function or label (e.g. map_sum_nasm)' });
+            const n = await showInputBox({ prompt: tr('Function or label (e.g. map_sum_nasm)') });
             if (n?.trim()) addFunctionBreakpoint(n.trim());
           }}
         >
-          + Function
+          {tr('+ Function')}
         </button>
         <Show when={isStopped()}>
           <button type="button" class="btn-link" onClick={() => void addWatchpoint()}>
-            + Data breakpoint
+            {tr('+ Data breakpoint')}
           </button>
         </Show>
         <span class="bl-spacer" />
         <button type="button" class="btn-link" onClick={removeAllBreakpoints}>
-          Remove all
+          {tr('Remove all')}
         </button>
       </div>
     </>
@@ -386,9 +395,9 @@ function Breakpoints(): JSX.Element {
 }
 
 const SYMBOLS: Record<string, [string, string]> = {
-  debug: ['debug info', 'Full debug information: source lines, variables'],
-  exports: ['exports', 'Only exported symbols: no source lines or variables'],
-  none: ['no symbols', 'No symbols were read'],
+  debug: [mark('debug info'), mark('Full debug information: source lines, variables')],
+  exports: [mark('exports'), mark('Only exported symbols: no source lines or variables')],
+  none: [mark('no symbols'), mark('No symbols were read')],
 };
 
 function Modules(): JSX.Element {
@@ -398,7 +407,10 @@ function Modules(): JSX.Element {
   });
   const symbols = (path: string) => status()?.get(path.toLowerCase());
   return (
-    <Show when={debug.modules.length} fallback={<p class="dbg-empty">Loaded modules appear while debugging.</p>}>
+    <Show
+      when={debug.modules.length}
+      fallback={<p class="dbg-empty">{tr('Loaded modules appear while debugging.')}</p>}
+    >
       <For each={debug.modules}>
         {(m) => (
           <div class="dbg-module" title={m.path ?? m.name}>
@@ -406,8 +418,8 @@ function Modules(): JSX.Element {
             <span class="bl-spacer" />
             <Show when={symbols(m.path ?? m.name)}>
               {(s) => (
-                <span class={`pill dbg-syms dbg-syms-${s()}`} title={SYMBOLS[s()]?.[1]} data-symbols={s()}>
-                  {SYMBOLS[s()]?.[0] ?? s()}
+                <span class={`pill dbg-syms dbg-syms-${s()}`} title={tr(SYMBOLS[s()]?.[1] ?? '')} data-symbols={s()}>
+                  {tr(SYMBOLS[s()]?.[0] ?? s())}
                 </span>
               )}
             </Show>
@@ -416,7 +428,7 @@ function Modules(): JSX.Element {
               class="btn-link small"
               onClick={async () => (await import('../build/PeInfoView.tsx')).showPeInfo(m.path ?? m.name)}
             >
-              Sections
+              {tr('Sections')}
             </button>
           </div>
         )}
@@ -437,7 +449,7 @@ export function CallStackPanel(): JSX.Element {
   return (
     <View id="callstack">
       <Show when={debug.stopReason === 'exception' || debug.stopDescription}>
-        <p class="probe-hint dbg-stop-note">{debug.stopDescription ?? 'Stopped on an exception.'}</p>
+        <p class="probe-hint dbg-stop-note">{debug.stopDescription ?? tr('Stopped on an exception.')}</p>
       </Show>
       <CallStack />
     </View>

@@ -1,5 +1,6 @@
 /** Plugin Manager actions (spec section 11): install, enable/disable,
  *  uninstall, approve permissions, self-tests, and bisect. */
+
 import type { TestResult } from '@opcode/api';
 import type { UiCommand } from '../core/commands.ts';
 import { ipc } from '../core/ipc.ts';
@@ -7,6 +8,7 @@ import { ZONES } from '../core/layout.ts';
 import { append } from '../core/log.ts';
 import { notify } from '../core/notifications.ts';
 import { settings } from '../core/settings.ts';
+import { tr } from '../i18n/i18n.ts';
 import { layout, layoutActions } from '../workbench/layoutStore.ts';
 import { showInputBox, showQuickPick } from '../workbench/palette.ts';
 import { disabledPlugins, pluginHost, pluginViews } from './host.ts';
@@ -24,7 +26,7 @@ async function confirm(question: string, yes: string): Promise<boolean> {
   const p = await showQuickPick(
     [
       { id: 'yes', label: yes, value: true },
-      { id: 'no', label: 'Cancel', value: false },
+      { id: 'no', label: tr('Cancel'), value: false },
     ],
     { placeholder: question },
   );
@@ -37,8 +39,8 @@ export async function install(source: { path?: string; url?: string; git?: strin
     if (r.needsConfirmation === 'unsigned') {
       if (
         !(await confirm(
-          'This plugin is not signed: nobody vouches for who made it. Install anyway?',
-          'Install unsigned',
+          tr('This plugin is not signed: nobody vouches for who made it. Install anyway?'),
+          tr('Install unsigned'),
         ))
       )
         return null;
@@ -46,27 +48,27 @@ export async function install(source: { path?: string; url?: string; git?: strin
     }
     const sig =
       r.signature.status === 'trusted'
-        ? `signed by ${r.signature.publisher} (trusted)`
+        ? tr('signed by {0} (trusted)', r.signature.publisher)
         : r.signature.status === 'untrusted'
-          ? `signed by "${r.signature.publisher}" (key not in your trusted publishers)`
-          : 'unsigned';
+          ? tr('signed by "{0}" (key not in your trusted publishers)', r.signature.publisher)
+          : tr('unsigned');
     notify({
-      message: `Installed ${r.name} ${r.version}`,
-      detail: [sig, r.permissions.length ? `Requests ${r.permissions.join(', ')}: approve it in Plugins.` : '']
+      message: tr('Installed {0} {1}', r.name, r.version),
+      detail: [sig, r.permissions.length ? tr('Requests {0}: approve it in Plugins.', r.permissions.join(', ')) : '']
         .filter(Boolean)
         .join('\n'),
       severity: 'success',
     });
     return r.id;
   } catch (e) {
-    notify({ message: 'Plugin installation failed', detail: msg(e), severity: 'error' });
+    notify({ message: tr('Plugin installation failed'), detail: msg(e), severity: 'error' });
     return null;
   }
 }
 
 export async function installFromFile(): Promise<void> {
   const { open } = await import('@tauri-apps/plugin-dialog');
-  const picked = await open({ multiple: false, filters: [{ name: 'Opcode plugin', extensions: ['opx'] }] });
+  const picked = await open({ multiple: false, filters: [{ name: tr('Opcode plugin'), extensions: ['opx'] }] });
   if (typeof picked === 'string') await install({ path: picked });
 }
 
@@ -85,12 +87,17 @@ export async function setDisabled(id: string, disabled: boolean): Promise<void> 
 export async function uninstall(id: string): Promise<void> {
   const p = pluginHost.list().find((x) => x.manifest.id === id);
   const name = p?.manifest.name ?? id;
-  if (!(await confirm(`Delete '${name}' (${id})? Its folder and stored data go to the Recycle Bin.`, `Delete ${name}`)))
+  if (
+    !(await confirm(
+      tr("Delete '{0}' ({1})? Its folder and stored data go to the Recycle Bin.", name, id),
+      tr('Delete {0}', name),
+    ))
+  )
     return;
   try {
     await ipc.pluginsUninstall(id);
   } catch (e) {
-    notify({ message: `Could not delete ${name}`, detail: msg(e), severity: 'error' });
+    notify({ message: tr('Could not delete {0}', name), detail: msg(e), severity: 'error' });
     return;
   }
   const open = ZONES.flatMap((z) => layout[z].groups.flatMap((g) => g.panels));
@@ -100,7 +107,7 @@ export async function uninstall(id: string): Promise<void> {
       'plugins.disabled',
       disabledPlugins().filter((x) => x !== id),
     );
-  notify({ message: `Deleted ${name}`, severity: 'info' });
+  notify({ message: tr('Deleted {0}', name), severity: 'info' });
 }
 
 export async function runTests(id: string): Promise<TestResult[]> {
@@ -115,8 +122,8 @@ export async function runTests(id: string): Promise<TestResult[]> {
   const failed = results.filter((r) => !r.ok).length;
   notify({
     message: results.length
-      ? `${id}: ${results.length - failed}/${results.length} tests passed`
-      : `${id} has no tests (export const tests = { … })`,
+      ? tr('{0}: {1}/{2} tests passed', id, results.length - failed, results.length)
+      : tr('{0} has no tests (export const tests = { … })', id),
     severity: failed ? 'error' : 'success',
   });
   return results;
@@ -136,7 +143,11 @@ export async function bisect(): Promise<string | null> {
     .filter((p) => !p.bundled && p.manifest.main && !original.includes(p.manifest.id))
     .map((p) => p.manifest.id);
   if (candidates.length === 0) {
-    notify({ message: 'Nothing to bisect', detail: 'No enabled third-party plugins with code.', severity: 'info' });
+    notify({
+      message: tr('Nothing to bisect'),
+      detail: tr('No enabled third-party plugins with code.'),
+      severity: 'info',
+    });
     return null;
   }
   let culprit: string | null = null;
@@ -147,11 +158,11 @@ export async function bisect(): Promise<string | null> {
       await rescan();
       const a = await showQuickPick(
         [
-          { id: 'gone', label: 'The problem is gone', value: 'gone' },
-          { id: 'still', label: 'The problem is still there', value: 'still' },
-          { id: 'stop', label: 'Stop bisecting', value: 'stop' },
+          { id: 'gone', label: tr('The problem is gone'), value: 'gone' },
+          { id: 'still', label: tr('The problem is still there'), value: 'still' },
+          { id: 'stop', label: tr('Stop bisecting'), value: 'stop' },
         ],
-        { placeholder: `Bisect: ${half.length} of ${candidates.length} plugins disabled. Check, then answer.` },
+        { placeholder: tr('Bisect: {0} of {1} plugins disabled. Check, then answer.', half.length, candidates.length) },
       );
       if (!a || a.value === 'stop') return null;
       candidates = a.value === 'gone' ? half : candidates.slice(half.length);
@@ -162,9 +173,9 @@ export async function bisect(): Promise<string | null> {
     await rescan();
   }
   if (culprit) {
-    const off = await confirm(`Bisect found '${culprit}'. Disable it?`, `Disable ${culprit}`);
+    const off = await confirm(tr("Bisect found '{0}'. Disable it?", culprit), tr('Disable {0}', culprit));
     if (off) await setDisabled(culprit, true);
-    else notify({ message: `Bisect found '${culprit}'`, severity: 'info' });
+    else notify({ message: tr("Bisect found '{0}'", culprit), severity: 'info' });
   }
   return culprit;
 }
@@ -199,7 +210,7 @@ export const pluginManagerCommands: UiCommand[] = [
     title: 'Install Plugin from URL…',
     category: 'Plugins',
     handler: async () => {
-      const url = await showInputBox({ prompt: 'https URL of an .opx package' });
+      const url = await showInputBox({ prompt: tr('https URL of an .opx package') });
       if (url) await install({ url: url.trim() });
     },
   },
@@ -208,7 +219,7 @@ export const pluginManagerCommands: UiCommand[] = [
     title: 'Install Plugin from Git Repository…',
     category: 'Plugins',
     handler: async () => {
-      const git = await showInputBox({ prompt: 'Git repository (https) with plugin.json at its root' });
+      const git = await showInputBox({ prompt: tr('Git repository (https) with plugin.json at its root') });
       if (git) await install({ git: git.trim() });
     },
   },
@@ -217,7 +228,8 @@ export const pluginManagerCommands: UiCommand[] = [
     title: 'Approve Plugin Permissions',
     category: 'Plugins',
     handler: async (args) => {
-      const id = argId(args) ?? (await pick('Plugin to approve', (i) => pluginViews[i]?.status === 'needs-approval'));
+      const id =
+        argId(args) ?? (await pick(tr('Plugin to approve'), (i) => pluginViews[i]?.status === 'needs-approval'));
       if (!id) return;
       await pluginHost.approve(id);
       await pluginHost.activate(id).catch(() => {});
@@ -228,7 +240,7 @@ export const pluginManagerCommands: UiCommand[] = [
     title: 'Disable Plugin',
     category: 'Plugins',
     handler: async (args) => {
-      const id = argId(args) ?? (await pick('Plugin to disable', (i) => !disabledPlugins().includes(i)));
+      const id = argId(args) ?? (await pick(tr('Plugin to disable'), (i) => !disabledPlugins().includes(i)));
       if (id) await setDisabled(id, true);
     },
   },
@@ -237,7 +249,7 @@ export const pluginManagerCommands: UiCommand[] = [
     title: 'Enable Plugin',
     category: 'Plugins',
     handler: async (args) => {
-      const id = argId(args) ?? (await pick('Plugin to enable', (i) => disabledPlugins().includes(i)));
+      const id = argId(args) ?? (await pick(tr('Plugin to enable'), (i) => disabledPlugins().includes(i)));
       if (id) await setDisabled(id, false);
     },
   },
@@ -248,7 +260,7 @@ export const pluginManagerCommands: UiCommand[] = [
     handler: async (args) => {
       const id =
         argId(args) ??
-        (await pick('Plugin to delete', (i) => !pluginHost.list().find((p) => p.manifest.id === i)?.bundled));
+        (await pick(tr('Plugin to delete'), (i) => !pluginHost.list().find((p) => p.manifest.id === i)?.bundled));
       if (id) await uninstall(id);
     },
   },
@@ -258,7 +270,7 @@ export const pluginManagerCommands: UiCommand[] = [
     category: 'Plugins',
     description: 'Run a plugin\'s `tests` export inside the IDE. Args: { "plugin": "<id>" }',
     handler: async (args) => {
-      const id = argId(args) ?? (await pick('Plugin to test'));
+      const id = argId(args) ?? (await pick(tr('Plugin to test')));
       if (id) return runTests(id);
     },
   },

@@ -1,5 +1,6 @@
 /** Debug session controller: lifecycle, stops, threads and frames, stepping
  * (line or instruction), run to cursor, set next statement, console. */
+
 import { batch, createSignal } from 'solid-js';
 import { createStore, produce } from 'solid-js/store';
 import { buildApi } from '../build/api.ts';
@@ -10,6 +11,7 @@ import { notify } from '../core/notifications.ts';
 import { settings } from '../core/settings.ts';
 import { keyOf } from '../editor/documents.ts';
 import { activeDoc } from '../editor/editorHost.ts';
+import { mark, tr } from '../i18n/i18n.ts';
 import { layoutActions } from '../workbench/layoutStore.ts';
 import { basename, openFile } from '../workspace/workspace.ts';
 import { type DapBreakpoint, type DebugEvent, debugApi, type SourceBreakpoint, type StackFrame } from './api.ts';
@@ -105,7 +107,7 @@ function appendOutput(text: string): void {
   outputTimer ??= setTimeout(flushOutput, 16);
 }
 
-function clearConsole(): void {
+export function clearConsole(): void {
   flushOutput();
   consoleText.reset();
   setState('console', []);
@@ -171,8 +173,11 @@ export function revealFrame(): void {
     if (missingSources.has(key)) return;
     missingSources.add(key);
     appendConsole(
-      `Source not available: ${path} (${f.name}). It is not on this machine, so the Disassembly shows where the program is.
-`,
+      tr(
+        'Source not available: {0} ({1}). It is not on this machine, so the Disassembly shows where the program is.\n',
+        path,
+        f.name,
+      ),
       'info',
     );
   });
@@ -192,6 +197,18 @@ export function selectFrame(index: number): void {
   });
   revealFrame();
 }
+
+/** Why GDB says it stopped, as the title bar shows it. */
+export const STOP_REASONS = [
+  mark('breakpoint'),
+  mark('data breakpoint'),
+  mark('function breakpoint'),
+  mark('step'),
+  mark('pause'),
+  mark('exception'),
+  mark('entry'),
+  mark('signal'),
+];
 
 function onEvent(e: DebugEvent): void {
   if (state.session !== null && e.session !== state.session) return;
@@ -256,12 +273,12 @@ function onEvent(e: DebugEvent): void {
       break;
     }
     case 'exited':
-      appendConsole(`\nProgram exited with code ${b.exitCode ?? '?'}.\n`, 'info');
+      appendConsole(tr('\nProgram exited with code {0}.\n', String(b.exitCode ?? '?')), 'info');
       reportUnbound();
       break;
     case 'terminated':
       // The program ended by itself: keep its output and exit code in view.
-      finish(b.gdbExited ? 'The debugger exited.' : null, true);
+      finish(b.gdbExited ? tr('The debugger exited.') : null, true);
       break;
   }
 }
@@ -375,7 +392,7 @@ function reportUnbound(): void {
     for (const b of f.items)
       if (b.enabled && b.verified === false)
         appendConsole(
-          `Breakpoint ${basename(f.path)}:${b.line} was never bound, so execution did not stop there${b.message ? ` (${b.message})` : ''}.\n`,
+          `${tr('Breakpoint {0} was never bound, so execution did not stop there.', `${basename(f.path)}:${b.line}`)}${b.message ? ` (${b.message})` : ''}\n`,
           'info',
         );
 }
@@ -420,7 +437,10 @@ export async function startDebugging(
   });
   missingSources.clear();
   const args = opts.pid === undefined ? programArgsOverride() : undefined;
-  appendConsole(`Starting ${opts.pid ? `attach to process ${opts.pid}` : (currentProfile() ?? 'program')}…\n`, 'info');
+  appendConsole(
+    `${opts.pid ? tr('Attaching to process {0}…', opts.pid) : tr('Starting {0}…', currentProfile() ?? tr('program'))}\n`,
+    'info',
+  );
   // Visual Studio style: debugging has its own window layout (Locals, Call
   // Stack, Registers, Debug Console) next to the Output, which stays visible.
   layoutActions.setMode('debug');
@@ -432,10 +452,8 @@ export async function startDebugging(
       if (started && spec?.before)
         appendConsole(
           started === 'started'
-            ? `Started ${spec.before.title} first (in the Terminal).
-`
-            : `${spec.before.title} is already running (in the Terminal).
-`,
+            ? tr('Started {0} first (in the Terminal).\n', spec.before.title)
+            : tr('{0} is already running (in the Terminal).\n', spec.before.title),
           'info',
         );
     }
@@ -476,14 +494,14 @@ export async function startDebugging(
     layoutActions.setMode('design');
     layoutActions.reveal('debug-console');
     appendConsole(`${e}\n`, 'error');
-    notify({ message: 'Debugging could not start', detail: String(e), severity: 'error' });
+    notify({ message: tr('Debugging could not start'), detail: String(e), severity: 'error' });
   }
 }
 
 export async function stopDebugging(): Promise<void> {
   if (!isActive()) return;
   await debugApi.stop().catch(() => {});
-  finish('Debugging stopped.');
+  finish(tr('Debugging stopped.'));
 }
 
 export async function restartDebugging(): Promise<void> {
@@ -507,7 +525,7 @@ async function run(command: string, extra: Record<string, unknown> = {}): Promis
   } catch (e) {
     if (seq !== stopSeq || isNotStopped(e)) return;
     setState('status', 'stopped');
-    notify({ message: `${command} failed`, detail: String(e), severity: 'error' });
+    notify({ message: tr('{0} failed', command), detail: String(e), severity: 'error' });
   }
 }
 
@@ -519,7 +537,7 @@ export async function pause(): Promise<void> {
   if (state.status !== 'running') return;
   await debugApi
     .request('pause', { threadId: state.threadId ?? 1 })
-    .catch((e) => notify({ message: 'Pause failed', detail: String(e), severity: 'error' }));
+    .catch((e) => notify({ message: tr('Pause failed'), detail: String(e), severity: 'error' }));
 }
 
 const granularity = () => (state.instructionStepping ? 'instruction' : 'line');
@@ -542,7 +560,7 @@ export async function runToCursor(path: string, line: number): Promise<void> {
   } catch (e) {
     if (seq !== stopSeq || isNotStopped(e)) return;
     setState('status', 'stopped');
-    notify({ message: 'Run to cursor failed', detail: String(e), severity: 'error' });
+    notify({ message: tr('Run to cursor failed'), detail: String(e), severity: 'error' });
   }
 }
 
@@ -553,7 +571,7 @@ export async function setNextStatement(target: { path: string; line: number } | 
     await debugApi.request('opcode/setPc', target);
     await refreshStop(state.threadId);
   } catch (e) {
-    notify({ message: 'Set next statement failed', detail: String(e), severity: 'error' });
+    notify({ message: tr('Set next statement failed'), detail: String(e), severity: 'error' });
   }
 }
 
@@ -579,5 +597,5 @@ export async function consoleInput(text: string): Promise<void> {
 }
 
 export function profileLabel(): string {
-  return currentProfile() ?? (build.info?.project ? 'program' : 'current file');
+  return currentProfile() ?? (build.info?.project ? 'program' : tr('current file'));
 }

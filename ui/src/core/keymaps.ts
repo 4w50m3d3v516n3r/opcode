@@ -2,6 +2,7 @@
  * Keymap presets (spec section 13) and composing the effective bindings:
  * defaults → plugins → preset → user. Later layers win for the same key.
  */
+import { mark } from '../i18n/i18n.ts';
 import { type Keybinding, normalizeKey } from './keybindings.ts';
 
 export type KeymapId = 'default' | 'visual-studio' | 'vscode';
@@ -15,7 +16,7 @@ export interface KeymapPreset {
 
 /** Differences from Opcode's defaults (which mix VS Code navigation with Visual Studio build keys). */
 export const KEYMAPS: Record<KeymapId, KeymapPreset> = {
-  default: { label: 'Opcode (default)', unbind: [], bind: [] },
+  default: { label: mark('Opcode (default)'), unbind: [], bind: [] },
   'visual-studio': {
     label: 'Visual Studio',
     unbind: ['ctrl+w', 'ctrl+p'],

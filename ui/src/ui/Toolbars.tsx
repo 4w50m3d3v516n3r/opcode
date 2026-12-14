@@ -4,6 +4,7 @@
  * Start), the Build toolbar and the Debug toolbar. View > Toolbars shows or
  * hides each one. Every button runs a Command Bus command.
  */
+
 import { For, type JSX, Show } from 'solid-js';
 import { build, currentProfile } from '../build/build.ts';
 import { run } from '../core/commands.ts';
@@ -12,6 +13,7 @@ import { settings } from '../core/settings.ts';
 import { profileArgs, programArgsText, setProgramArgsText } from '../debug/programArgs.ts';
 import { debug, isActive, profileLabel, setInstructionStepping } from '../debug/session.ts';
 import { activeDoc } from '../editor/editorHost.ts';
+import { tr } from '../i18n/i18n.ts';
 import { keyFor } from '../workbench/keys.ts';
 import { debugWindowItems, type MenuItem } from '../workbench/menus.ts';
 import { toolbarVisible } from '../workbench/toolbars.ts';
@@ -93,8 +95,8 @@ function ProfileCombo(): JSX.Element {
   return (
     <select
       class="tbar-combo tbar-profile"
-      title="Run profile: what Start and Run launch"
-      aria-label="Run profile"
+      title={tr('Run profile: what Start and Run launch')}
+      aria-label={tr('Run profile')}
       data-action="run-profile"
       disabled={profiles().length === 0}
       value={currentProfile() ?? ''}
@@ -116,7 +118,7 @@ function ProfileCombo(): JSX.Element {
 function ArgsField(): JSX.Element {
   const hint = () => {
     const a = profileArgs();
-    return a.length ? a.join(' ') : 'Arguments';
+    return a.length ? a.join(' ') : tr('Arguments');
   };
   return (
     <input
@@ -126,11 +128,11 @@ function ArgsField(): JSX.Element {
       value={programArgsText()}
       placeholder={hint()}
       title={
-        'Command-line arguments for the program (Start, Restart and Run).\n' +
-        'Quote arguments with spaces: "my file.txt". Empty uses the run profile’s arguments.\n' +
-        'Changes apply the next time the program starts.'
+        tr('Command-line arguments for the program (Start, Restart and Run).\n') +
+        tr('Quote arguments with spaces: "my file.txt". Empty uses the run profile’s arguments.\n') +
+        tr('Changes apply the next time the program starts.')
       }
-      aria-label="Program arguments"
+      aria-label={tr('Program arguments')}
       onChange={(e) => setProgramArgsText(e.currentTarget.value)}
       onKeyDown={(e) => {
         if (e.key === 'Enter') {
@@ -144,30 +146,30 @@ function ArgsField(): JSX.Element {
 }
 
 const START_ITEMS = (): MenuItem[] => [
-  { label: '&Start Debugging', command: 'debug.start', enabled: () => !isActive() },
-  { label: 'Start and Stop at &main', command: 'debug.startAtMain', enabled: () => !isActive() },
-  { label: 'Start &Without Debugging', command: 'build.run', enabled: () => !isActive() },
-  { label: 'Run Without &Building', command: 'build.runWithoutBuilding', enabled: () => !isActive() },
+  { label: tr('&Start Debugging'), command: 'debug.start', enabled: () => !isActive() },
+  { label: tr('Start and Stop at &main'), command: 'debug.startAtMain', enabled: () => !isActive() },
+  { label: tr('Start &Without Debugging'), command: 'build.run', enabled: () => !isActive() },
+  { label: tr('Run Without &Building'), command: 'build.runWithoutBuilding', enabled: () => !isActive() },
   { kind: 'separator' },
-  { label: 'Attac&h to Process…', command: 'debug.attach', enabled: () => !isActive() },
+  { label: tr('Attac&h to Process…'), command: 'debug.attach', enabled: () => !isActive() },
 ];
 
 function StandardToolbar(): JSX.Element {
   const noDoc = () => !activeDoc();
   const stopped = () => debug.status === 'stopped';
   return (
-    <Toolbar label="Standard" id="standard">
-      <Btn cmd="project.new" label="New Project…" icon="newFile" id="new-project" />
-      <Btn cmd="file.openFolder" label="Open Folder…" icon="folderOpen" id="open-folder" />
-      <Btn cmd="file.openFile" label="Open File…" icon="files" id="open-file" />
+    <Toolbar label={tr('Standard')} id="standard">
+      <Btn cmd="project.new" label={tr('New Project…')} icon="newFile" id="new-project" />
+      <Btn cmd="file.openFolder" label={tr('Open Folder…')} icon="folderOpen" id="open-folder" />
+      <Btn cmd="file.openFile" label={tr('Open File…')} icon="files" id="open-file" />
       <Sep />
-      <Btn cmd="file.save" label="Save" icon="save" id="save" disabled={noDoc()} />
-      <Btn cmd="file.saveAll" label="Save All" icon="saveAll" id="save-all" />
+      <Btn cmd="file.save" label={tr('Save')} icon="save" id="save" disabled={noDoc()} />
+      <Btn cmd="file.saveAll" label={tr('Save All')} icon="saveAll" id="save-all" />
       <Sep />
       <Btn
         cmd="editor.action"
         args={{ id: 'undo' }}
-        label="Undo"
+        label={tr('Undo')}
         icon="undo"
         id="undo"
         disabled={noDoc()}
@@ -176,7 +178,7 @@ function StandardToolbar(): JSX.Element {
       <Btn
         cmd="editor.action"
         args={{ id: 'redo' }}
-        label="Redo"
+        label={tr('Redo')}
         icon="redo"
         id="redo"
         disabled={noDoc()}
@@ -186,14 +188,14 @@ function StandardToolbar(): JSX.Element {
       <SettingCombo
         key="build.configuration"
         cmd="workbench.selectConfiguration"
-        label="Solution configuration"
+        label={tr('Solution configuration')}
         id="configuration"
         width="104px"
       />
       <SettingCombo
         key="build.architecture"
         cmd="workbench.selectArchitecture"
-        label="Target platform"
+        label={tr('Target platform')}
         id="architecture"
         width="64px"
       />
@@ -202,14 +204,21 @@ function StandardToolbar(): JSX.Element {
       <ArgsField />
       <Show
         when={isActive()}
-        fallback={<Btn cmd="debug.start" label="Start Debugging" icon="play" id="start" text="Start" />}
+        fallback={<Btn cmd="debug.start" label={tr('Start Debugging')} icon="play" id="start" text={tr('Start')} />}
       >
-        <Btn cmd="debug.continue" label="Continue" icon="play" disabled={!stopped()} id="continue" text="Continue" />
+        <Btn
+          cmd="debug.continue"
+          label={tr('Continue')}
+          icon="play"
+          disabled={!stopped()}
+          id="continue"
+          text={tr('Continue')}
+        />
       </Show>
-      <DropdownButton label="More ways to start" items={START_ITEMS} class="tbar-btn tbar-drop" id="start-menu">
+      <DropdownButton label={tr('More ways to start')} items={START_ITEMS} class="tbar-btn tbar-drop" id="start-menu">
         <Icon name="chevronDown" size={12} />
       </DropdownButton>
-      <Btn cmd="build.run" label="Start Without Debugging" icon="runNoDebug" disabled={isActive()} id="run" />
+      <Btn cmd="build.run" label={tr('Start Without Debugging')} icon="runNoDebug" disabled={isActive()} id="run" />
     </Toolbar>
   );
 }
@@ -217,11 +226,11 @@ function StandardToolbar(): JSX.Element {
 function BuildToolbar(): JSX.Element {
   const busy = () => !!build.running;
   return (
-    <Toolbar label="Build" id="build">
-      <Btn cmd="build.build" label="Build" icon="build" id="build" disabled={busy()} />
-      <Btn cmd="build.rebuild" label="Rebuild" icon="rebuild" id="rebuild" disabled={busy()} />
-      <Btn cmd="build.clean" label="Clean" icon="clean" id="clean" disabled={busy()} />
-      <Btn cmd="build.cancel" label="Cancel Build" icon="cancel" id="cancel-build" disabled={!busy()} />
+    <Toolbar label={tr('Build')} id="build">
+      <Btn cmd="build.build" label={tr('Build')} icon="build" id="build" disabled={busy()} />
+      <Btn cmd="build.rebuild" label={tr('Rebuild')} icon="rebuild" id="rebuild" disabled={busy()} />
+      <Btn cmd="build.clean" label={tr('Clean')} icon="clean" id="clean" disabled={busy()} />
+      <Btn cmd="build.cancel" label={tr('Cancel Build')} icon="cancel" id="cancel-build" disabled={!busy()} />
     </Toolbar>
   );
 }
@@ -230,21 +239,27 @@ function DebugToolbar(): JSX.Element {
   const stopped = () => debug.status === 'stopped';
   const running = () => debug.status === 'running';
   return (
-    <Toolbar label="Debug" id="debug">
-      <Btn cmd="debug.pause" label="Break All" icon="pause" disabled={!running()} id="pause" />
-      <Btn cmd="debug.stop" label="Stop Debugging" icon="stop" disabled={!isActive()} id="stop" />
-      <Btn cmd="debug.restart" label="Restart" icon="restart" disabled={!isActive()} id="restart" />
+    <Toolbar label={tr('Debug')} id="debug">
+      <Btn cmd="debug.pause" label={tr('Break All')} icon="pause" disabled={!running()} id="pause" />
+      <Btn cmd="debug.stop" label={tr('Stop Debugging')} icon="stop" disabled={!isActive()} id="stop" />
+      <Btn cmd="debug.restart" label={tr('Restart')} icon="restart" disabled={!isActive()} id="restart" />
       <Sep />
-      <Btn cmd="debug.stepInto" label="Step Into" icon="stepInto" disabled={!stopped()} id="step-into" />
-      <Btn cmd="debug.stepOver" label="Step Over" icon="stepOver" disabled={!stopped()} id="step-over" />
-      <Btn cmd="debug.stepOut" label="Step Out" icon="stepOut" disabled={!stopped()} id="step-out" />
-      <Btn cmd="debug.runToCursor" label="Run to Cursor" icon="runCursor" disabled={!stopped()} id="run-to-cursor" />
+      <Btn cmd="debug.stepInto" label={tr('Step Into')} icon="stepInto" disabled={!stopped()} id="step-into" />
+      <Btn cmd="debug.stepOver" label={tr('Step Over')} icon="stepOver" disabled={!stopped()} id="step-over" />
+      <Btn cmd="debug.stepOut" label={tr('Step Out')} icon="stepOut" disabled={!stopped()} id="step-out" />
+      <Btn
+        cmd="debug.runToCursor"
+        label={tr('Run to Cursor')}
+        icon="runCursor"
+        disabled={!stopped()}
+        id="run-to-cursor"
+      />
       <button
         type="button"
         class="tbar-btn tbar-toggle"
         classList={{ on: debug.instructionStepping }}
-        title={tip('Step by instruction instead of by source line', 'debug.toggleInstructionStepping')}
-        aria-label="asm: step by instruction"
+        title={tip(tr('Step by instruction instead of by source line'), 'debug.toggleInstructionStepping')}
+        aria-label={tr('asm: step by instruction')}
         aria-pressed={debug.instructionStepping}
         onMouseDown={(e) => e.preventDefault()}
         onClick={() => setInstructionStepping(!debug.instructionStepping)}
@@ -253,9 +268,9 @@ function DebugToolbar(): JSX.Element {
         <span class="tbar-mono">asm</span>
       </button>
       <Sep />
-      <DropdownButton label="Debug windows" items={debugWindowItems} class="tbar-btn with-text" id="windows">
+      <DropdownButton label={tr('Debug windows')} items={debugWindowItems} class="tbar-btn with-text" id="windows">
         <Icon name="windows" size={16} />
-        <span>Windows</span>
+        <span>{tr('Windows')}</span>
         <Icon name="chevronDown" size={11} />
       </DropdownButton>
     </Toolbar>

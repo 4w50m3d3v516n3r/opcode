@@ -1,6 +1,8 @@
 /** Replace Literal with Constant (ADR-025): the forms by language, the
  * checks of the name, and the dialog session. */
+
 import { createSignal } from 'solid-js';
+import { tr } from '../i18n/i18n.ts';
 
 export type ConstantForm = 'constexpr' | 'static const' | 'define' | 'enum';
 export type ConstantScope = 'this' | 'function' | 'file';
@@ -38,7 +40,7 @@ const IDENT = /^[A-Za-z_]\w*$/;
 /** What is wrong with the spec, or null. */
 export function validateConstant(s: ConstantSpec): string | null {
   const name = s.name.trim();
-  if (!IDENT.test(name)) return `'${name}' is not a name for a constant.`;
+  if (!IDENT.test(name)) return tr("'{0}' is not a name for a constant.", name);
   return null;
 }
 

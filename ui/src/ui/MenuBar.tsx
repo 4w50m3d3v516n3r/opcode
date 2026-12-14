@@ -3,7 +3,9 @@
  * Keyboard, as in Windows: Alt+letter opens a menu, Alt alone focuses the
  * bar (←/→ move, ↓ or Enter open, Esc leaves), arrows walk the menus.
  */
+
 import { createSignal, For, type JSX, onCleanup, onMount, Show } from 'solid-js';
+import { tr } from '../i18n/i18n.ts';
 import { setMenuKeyHandler } from '../workbench/keys.ts';
 import { MENUS, mnemonicOf } from '../workbench/menus.ts';
 import { Label, PopupMenu, popupKeys } from './Menu.tsx';
@@ -53,7 +55,7 @@ export function MenuBar(): JSX.Element {
           return true;
       }
       if (!e.ctrlKey && !e.metaKey && e.key.length === 1) {
-        const i = MENUS.findIndex((m) => mnemonicOf(m.label) === e.key.toLowerCase());
+        const i = MENUS.findIndex((m) => mnemonicOf(tr(m.label)) === e.key.toLowerCase());
         if (i >= 0) openAt(i, true);
         return true;
       }
@@ -63,7 +65,7 @@ export function MenuBar(): JSX.Element {
     // Alt+F, Alt+E, …: open that menu. (AltGr arrives as Ctrl+Alt and types characters.)
     if (plainAlt && /^Key[A-Z]$/.test(e.code)) {
       const ch = e.code.slice(3).toLowerCase();
-      const i = MENUS.findIndex((m) => mnemonicOf(m.label) === ch);
+      const i = MENUS.findIndex((m) => mnemonicOf(tr(m.label)) === ch);
       if (i >= 0) {
         openAt(i, true);
         return true;
@@ -109,7 +111,7 @@ export function MenuBar(): JSX.Element {
   };
 
   return (
-    <div class="menubar" role="menubar" aria-label="Main menu" ref={bar}>
+    <div class="menubar" role="menubar" aria-label={tr('Main menu')} ref={bar}>
       <For each={MENUS}>
         {(m, i) => (
           <button
@@ -142,7 +144,7 @@ export function MenuBar(): JSX.Element {
               if (open() && open()?.index !== i()) openAt(i(), false);
             }}
           >
-            <Label text={m.label} underline={barFocus() || !!open()?.keyboard} />
+            <Label text={tr(m.label)} underline={barFocus() || !!open()?.keyboard} />
           </button>
         )}
       </For>

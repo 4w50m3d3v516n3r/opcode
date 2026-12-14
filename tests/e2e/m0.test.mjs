@@ -4,7 +4,20 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { after, before, describe, it } from 'node:test';
-import { Keys, launch, pressAlt, runFromMenu, toastTexts, waitUntil, writePlugin } from './harness.mjs';
+import {
+  centerOf,
+  chooseMenuItem,
+  drag,
+  Keys,
+  launch,
+  menuLabels,
+  pointer,
+  pressAlt,
+  runFromMenu,
+  toastTexts,
+  waitUntil,
+  writePlugin,
+} from './harness.mjs';
 
 const themeKind = (d) => d.execute(() => document.documentElement.dataset.themeKind);
 
@@ -99,6 +112,80 @@ describe('M0 shell', () => {
     await waitUntil(async () => d.execute(() => !document.querySelector('[data-toolbar="build"]')));
     await runFromMenu(d, 'View', 'Toolbars', 'Build');
     await d.waitFor('[data-toolbar="build"]');
+  });
+
+  it('moves windows between the docks with the mouse', async () => {
+    const places = () =>
+      d.execute(() =>
+        Object.fromEntries(
+          [...document.querySelectorAll('[data-tab]')].map((t) => [
+            t.dataset.panel,
+            `${t.closest('[data-zone]').dataset.zone} ${t.closest('[data-group]').dataset.group}`,
+          ]),
+        ),
+      );
+    const tab = (id) => centerOf(d, `[data-panel="${id}"] .dock-tab-label`);
+    const before = await places();
+    assert.match(before.output, /^bottom/);
+
+    // Escape leaves everything where it is.
+    await drag(d, await tab('output'), () => centerOf(d, '[data-guide="right"]'), { cancel: true });
+    assert.deepEqual(await places(), before);
+    assert.ok(await d.execute(() => !document.querySelector('.dock-guide')), 'the dock guide is still there');
+
+    // With the dock guide, to a dock that is not showing yet.
+    await drag(d, await tab('output'), () => centerOf(d, '[data-guide="right"]'));
+    assert.match((await places()).output, /^right/);
+
+    // Onto the tabs of another dock, in front of the first one.
+    await drag(d, await tab('output'), () =>
+      d.execute(() => {
+        const r = document.querySelector('[data-zone="left"] [data-tab]').getBoundingClientRect();
+        return { x: Math.round(r.left + 4), y: Math.round(r.top + r.height / 2) };
+      }),
+    );
+    const first = await d.execute(() => document.querySelector('[data-zone="left"] [data-tab]').dataset.panel);
+    assert.equal(first, 'output');
+
+    // Onto a window of another dock: next to it.
+    await drag(d, await tab('output'), () => centerOf(d, '[data-zone="bottom"] .dock-body'));
+    assert.match((await places()).output, /^bottom/);
+
+    // A click on a tab is still a click.
+    const p = await tab('explorer');
+    await pointer(d, p.x, p.y, 0);
+    await waitUntil(async () => d.execute(() => !!document.querySelector('.dock-tab.active[data-panel="explorer"]')));
+  });
+
+  it('clears the output panels with the button and the context menu', async () => {
+    const lines = () => d.execute(() => document.querySelectorAll('.output-lines .out-line').length);
+    await d.run('workbench.showOutput');
+    await waitUntil(async () => (await lines()) > 0, { message: 'the Output is empty' });
+    const p = await centerOf(d, '.output-lines');
+    await pointer(d, p.x, p.y, 2);
+    await waitUntil(async () => (await menuLabels(d)).length > 0, { message: 'no context menu' });
+    assert.deepEqual(await menuLabels(d), ['!Copy', 'Clear']);
+    await chooseMenuItem(d, 'Clear');
+    await waitUntil(async () => (await lines()) === 0, { message: 'the Output was not cleared' });
+
+    const shown = () => d.execute(() => document.querySelector('.dbg-console-body').textContent);
+    await d.run('debug.showConsole');
+    await d.fire('debug.attach', { pid: 0x7ffffffc }); // no such process: the console says so
+    // Attaching fails; what GDB says about it must be there before the Clear.
+    let last = '';
+    await waitUntil(
+      async () => {
+        const before = last;
+        last = await shown();
+        await new Promise((r) => setTimeout(r, 500));
+        return last !== '' && last === before;
+      },
+      { message: 'the Debug Console is empty', timeout: 20000 },
+    );
+    await d.run('notifications.clearAll'); // the error lies over the button
+    const clear = await centerOf(d, '[aria-label="Clear Debug Console"]');
+    await pointer(d, clear.x, clear.y, 0);
+    await waitUntil(async () => (await shown()) === '', { message: 'the Debug Console was not cleared' });
   });
 
   it('reports an invalid plugin manifest without breaking startup', async () => {

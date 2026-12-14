@@ -1,7 +1,9 @@
 /** Package commands (spec section 8), all on the Command Bus. */
+
 import { build } from '../build/build.ts';
 import type { UiCommand } from '../core/commands.ts';
 import { notify } from '../core/notifications.ts';
+import { tr } from '../i18n/i18n.ts';
 import { layoutActions } from '../workbench/layoutStore.ts';
 import { restore, setupVcpkg } from './packages.ts';
 
@@ -20,7 +22,7 @@ export const packageCommands: UiCommand[] = [
     handler: async () => {
       const p = build.info?.project;
       if (p?.kind !== 'cmake') {
-        notify({ message: 'Open a CMake project first.', severity: 'info' });
+        notify({ message: tr('Open a CMake project first.'), severity: 'info' });
         return;
       }
       await restore(p.root);

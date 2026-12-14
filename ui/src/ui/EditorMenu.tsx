@@ -3,11 +3,13 @@
  * Shift+F10. It is the same popup as the menu bar's, so it has submenus, the
  * keymap's shortcuts and access keys, and the editor keeps its selection.
  */
+
 import type * as Monaco from 'monaco-editor/editor/editor.api.js';
 import { createSignal, type JSX, onMount, Show } from 'solid-js';
 import { docForModel } from '../editor/documents.ts';
 import { onEditorCreated } from '../editor/editorHost.ts';
 import { loadMonaco } from '../editor/monaco.ts';
+import { tr } from '../i18n/i18n.ts';
 import { cursorContext } from '../refactor/context.ts';
 import { canRename } from '../refactor/refactor.ts';
 import { editorMenuItems } from '../workbench/editorMenu.ts';
@@ -87,7 +89,7 @@ export function EditorMenu(): JSX.Element {
           x={o.x}
           y={o.y}
           keyboard={o.keyboard}
-          label="Editor"
+          label={tr('Editor')}
           onClose={(reason) => {
             // Left and right walk the menu bar; here there is nowhere to go.
             if (reason !== 'left' && reason !== 'right') close();

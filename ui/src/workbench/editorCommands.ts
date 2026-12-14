@@ -1,10 +1,12 @@
 /** File, editor, terminal and language-server commands (M1). */
+
 import type { UiCommand } from '../core/commands.ts';
 import { ipc } from '../core/ipc.ts';
 import { notify } from '../core/notifications.ts';
 import { getDoc, isDirty, saveAll, saveDocument } from '../editor/documents.ts';
 import { activeDoc, editorIfCreated } from '../editor/editorHost.ts';
 import { loadMonaco } from '../editor/monaco.ts';
+import { tr } from '../i18n/i18n.ts';
 import { restartServers } from '../lsp/manager.ts';
 import { renameFileTo } from '../refactor/refactor.ts';
 import {
@@ -37,9 +39,9 @@ function argString(args: unknown, key: string): string | undefined {
 const INVALID_NAME = /[<>:"|?*\u0000-\u001f]/;
 
 function validateName(v: string): string | null {
-  if (!v.trim()) return 'Enter a name';
-  if (INVALID_NAME.test(v.replace(/^[A-Za-z]:/, ''))) return 'Names cannot contain < > : " | ? *';
-  if (v.split(/[\\/]/).some((p) => p === '..')) return 'Use a path inside the folder';
+  if (!v.trim()) return tr('Enter a name');
+  if (INVALID_NAME.test(v.replace(/^[A-Za-z]:/, ''))) return tr('Names cannot contain < > : " | ? *');
+  if (v.split(/[\\/]/).some((p) => p === '..')) return tr('Use a path inside the folder');
   return null;
 }
 
@@ -68,7 +70,7 @@ async function quickOpen(): Promise<void> {
       value: rel,
     };
   });
-  const picked = await showQuickPick(items, { placeholder: 'Go to file (fuzzy, e.g. "srcmain")' });
+  const picked = await showQuickPick(items, { placeholder: tr('Go to file (fuzzy, e.g. "srcmain")') });
   if (picked) await openFile(joinPath(root, picked.value.replace(/\//g, '\\')));
 }
 
@@ -105,9 +107,9 @@ export const editorCommands: UiCommand[] = [
     description: 'Args: { "dir": "<folder>" } (default: the folder of the active file)',
     handler: async (args) => {
       const dir = argString(args, 'dir') ?? targetDir();
-      if (!dir) return notify({ message: 'Open a folder first', severity: 'info' });
+      if (!dir) return notify({ message: tr('Open a folder first'), severity: 'info' });
       const name = await showInputBox({
-        prompt: `New file in ${relativePath(dir) || basename(dir)}`,
+        prompt: tr('New file in {0}', relativePath(dir) || basename(dir)),
         validate: validateName,
       });
       if (!name) return;
@@ -124,9 +126,9 @@ export const editorCommands: UiCommand[] = [
     description: 'Args: { "dir": "<folder>" } (default: the folder of the active file)',
     handler: async (args) => {
       const dir = argString(args, 'dir') ?? targetDir();
-      if (!dir) return notify({ message: 'Open a folder first', severity: 'info' });
+      if (!dir) return notify({ message: tr('Open a folder first'), severity: 'info' });
       const name = await showInputBox({
-        prompt: `New folder in ${relativePath(dir) || basename(dir)}`,
+        prompt: tr('New folder in {0}', relativePath(dir) || basename(dir)),
         validate: validateName,
       });
       if (!name) return;
@@ -174,9 +176,9 @@ export const editorCommands: UiCommand[] = [
       const path = argString(args, 'path') ?? activeDoc()?.path;
       if (!path) return;
       if (getDoc(path) && isDirty(path))
-        return notify({ message: 'Save the file before renaming it', severity: 'warning' });
+        return notify({ message: tr('Save the file before renaming it'), severity: 'warning' });
       const name = await showInputBox({
-        prompt: `Rename ${basename(path)}`,
+        prompt: tr('Rename {0}', basename(path)),
         value: basename(path),
         validate: validateName,
       });
@@ -190,7 +192,7 @@ export const editorCommands: UiCommand[] = [
           plain = true;
         } catch (e) {
           return notify({
-            message: `Could not rename ${basename(path)}`,
+            message: tr('Could not rename {0}', basename(path)),
             detail: e instanceof Error ? e.message : String(e),
             severity: 'warning',
           });
@@ -202,8 +204,8 @@ export const editorCommands: UiCommand[] = [
       if (wasOpen) await openFile(to);
       if (plain)
         notify({
-          message: `Renamed ${basename(path)}; includes of it were not updated`,
-          detail: 'The refactoring engine is not installed.',
+          message: tr('Renamed {0}; includes of it were not updated', basename(path)),
+          detail: tr('The refactoring engine is not installed.'),
           severity: 'info',
         });
     },
@@ -218,10 +220,10 @@ export const editorCommands: UiCommand[] = [
       if (!path) return;
       const ok = await showQuickPick(
         [
-          { id: 'yes', label: `Move ${basename(path)} to the Recycle Bin`, value: true },
-          { id: 'no', label: 'Cancel', value: false },
+          { id: 'yes', label: tr('Move {0} to the Recycle Bin', basename(path)), value: true },
+          { id: 'no', label: tr('Cancel'), value: false },
         ],
-        { placeholder: `Delete ${relativePath(path)}?` },
+        { placeholder: tr('Delete {0}?', relativePath(path)) },
       );
       if (!ok?.value) return;
       if (getDoc(path)) {
@@ -257,10 +259,16 @@ export const editorCommands: UiCommand[] = [
       const langs = m.languages.getLanguages();
       const picked = await showQuickPick(
         langs.map((l) => ({ id: l.id, label: l.aliases?.[0] ?? l.id, description: l.id, value: l.id })),
-        { placeholder: 'Select language mode', activeId: d.model.getLanguageId() },
+        { placeholder: tr('Select language mode'), activeId: d.model.getLanguageId() },
       );
       if (picked) m.editor.setModelLanguage(d.model, picked.value);
     },
+  },
+  {
+    id: 'terminal.clear',
+    title: 'Clear Terminal',
+    category: 'Terminal',
+    handler: async () => (await import('../terminal/terminals.ts')).clearTerminal(),
   },
   {
     id: 'terminal.new',

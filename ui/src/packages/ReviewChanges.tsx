@@ -1,5 +1,7 @@
 /** Review Changes: the diff of a package plan, written only on Apply. */
+
 import { For, type JSX, Show } from 'solid-js';
+import { tr, trx } from '../i18n/i18n.ts';
 import { Icon } from '../ui/Icon.tsx';
 import { decideReview, pkg } from './packages.ts';
 
@@ -26,15 +28,15 @@ export function ReviewChanges(): JSX.Element {
     <div class="setup panel-scroll pkg-review">
       <Show
         when={pkg.review}
-        fallback={<p class="muted pkg-empty">Nothing to review. Add a package from the Packages panel.</p>}
+        fallback={<p class="muted pkg-empty">{tr('Nothing to review. Add a package from the Packages panel.')}</p>}
       >
         {(plan) => (
           <div class="setup-inner">
             <header class="setup-header">
               <div>
-                <h1>Review changes</h1>
+                <h1>{tr('Review changes')}</h1>
                 <p class="muted">
-                  Target <code>{plan().target}</code>. Nothing is written until you apply.
+                  {trx('Target {0}. Nothing is written until you apply.', <code>{plan().target}</code>)}
                 </p>
               </div>
             </header>
@@ -54,7 +56,11 @@ export function ReviewChanges(): JSX.Element {
                 <For each={plan().alternatives}>
                   {([name, alts]) => (
                     <li>
-                      {name} also offers <code>{alts.join(', ')}</code>; edit target_link_libraries to use them.
+                      {trx(
+                        '{0} also offers {1}; edit target_link_libraries to use them.',
+                        name,
+                        <code>{alts.join(', ')}</code>,
+                      )}
                     </li>
                   )}
                 </For>
@@ -66,7 +72,7 @@ export function ReviewChanges(): JSX.Element {
                   <h2>
                     {f.path}
                     <Show when={f.oldText === null}>
-                      <span class="pill">new file</span>
+                      <span class="pill">{tr('new file')}</span>
                     </Show>
                   </h2>
                   <DiffLines diff={f.diff} />
@@ -76,10 +82,10 @@ export function ReviewChanges(): JSX.Element {
             <div class="row-gap np-actions">
               <span class="bl-spacer" />
               <button type="button" class="btn-ghost" onClick={() => decideReview(false)} data-action="cancel-plan">
-                Cancel
+                {tr('Cancel')}
               </button>
               <button type="button" class="btn-primary" onClick={() => decideReview(true)} data-action="apply-plan">
-                Apply
+                {tr('Apply')}
               </button>
             </div>
           </div>

@@ -52,9 +52,10 @@ retaken after every UI change.
 
 Each dock holds one or more **tab groups**: the bottom dock side by side,
 the left and right docks one above the other. Drag a window's tab onto
-another group's tabs to add it there, or onto the dock guide that appears
-while dragging (left, right, bottom, documents) to give it a group of its
-own. The line between two groups and the edge of a dock can be dragged to
+another group, also in another dock, to add it there (on a tab: before that
+tab), or onto the dock guide that appears while dragging (left, right,
+bottom, documents) to give it a group of its own. **Esc** cancels the drag;
+**Window > Move Window…** does it without the mouse. The line between two groups and the edge of a dock can be dragged to
 resize them. A tab's **×** (or Delete, or a middle click) closes a document
 and hides a tool window; the **View** menu brings tool windows back.
 **Window > Reset Window Layout** puts everything back.
@@ -448,6 +449,13 @@ shell in the validated toolchain environment (its tools first on PATH, other
 compilers' variables removed). The plain terminal keeps your own
 environment.
 
+### Clear and copy output
+
+**Output**, **Build**, **Debug Console** and **Terminal** have a button at the
+top right that clears them. The context menu of the text has it too, next to
+**Copy**. Each also has a command (**Clear Output**, for example) that you can
+give keys in [Keyboard shortcuts](#13-keyboard-shortcuts).
+
 ## 6. Build and run
 
 | Action                  | Default shortcut |
@@ -831,6 +839,15 @@ its contrast ratio. **Filter** finds tokens, **Kind** sets dark or light
 away, **Export as theme plugin** saves the result as a plugin you can share.
 **Import Theme** reads VS Code (`.json`) and TextMate (`.tmTheme`) themes;
 missing colours come from the base theme.
+
+### Language
+
+Opcode speaks English and German. It follows the language of Windows unless
+you set **Language** in **Settings** (`ui.language`). Menus and windows switch
+right away; the editor's own texts (find box, command palette) follow after
+**Help > Reload Window**. What other programs say stays English: the
+compiler, linker, GDB, CMake, the language servers, the refactoring engine
+and plugins, and Opcode's own log in **Output**.
 
 ### Other options
 

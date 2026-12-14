@@ -1,6 +1,8 @@
 /** Encapsulate Field (ADR-024): the names of the getter, the setter and the
  * field, their checks, and the dialog session. */
+
 import { createSignal } from 'solid-js';
+import { tr } from '../i18n/i18n.ts';
 
 export interface FieldNames {
   getter: string;
@@ -25,11 +27,11 @@ export function validateFieldNames(n: FieldNames): string | null {
   const getter = n.getter.trim();
   const setter = n.setter.trim();
   const field = n.field.trim();
-  if (!IDENT.test(getter)) return `'${getter}' is not a name for the getter.`;
-  if (setter && !IDENT.test(setter)) return `'${setter}' is not a name for the setter.`;
-  if (!IDENT.test(field)) return `'${field}' is not a name for the field.`;
+  if (!IDENT.test(getter)) return tr("'{0}' is not a name for the getter.", getter);
+  if (setter && !IDENT.test(setter)) return tr("'{0}' is not a name for the setter.", setter);
+  if (!IDENT.test(field)) return tr("'{0}' is not a name for the field.", field);
   if (getter === field || setter === field || getter === setter)
-    return 'The getter, the setter and the field need three different names.';
+    return tr('The getter, the setter and the field need three different names.');
   return null;
 }
 

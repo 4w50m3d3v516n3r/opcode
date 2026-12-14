@@ -30,6 +30,10 @@ export function append(channel: string, level: Level, message: string): void {
   if (level === 'error') console.error(`[${channel}] ${message}`);
 }
 
+export function clearChannel(channel: string): void {
+  setChannels(channel, []);
+}
+
 export const log = {
   info: (m: string) => append('Opcode', 'info', m),
   warn: (m: string) => append('Opcode', 'warn', m),

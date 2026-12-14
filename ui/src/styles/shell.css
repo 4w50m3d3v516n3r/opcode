@@ -365,6 +365,7 @@
 }
 /* A tab group: tool windows side by side (bottom) or stacked (left/right). */
 .dock-group {
+  position: relative;
   display: flex;
   flex-direction: column;
   flex: 1 1 0;
@@ -414,6 +415,7 @@
   transition: color var(--op-dur) var(--op-ease);
 }
 .dock-tab-label {
+  touch-action: none;
   display: flex;
   align-items: center;
   gap: 7px;
@@ -638,6 +640,35 @@
   border: 1px solid var(--op-accent-base);
   border-radius: var(--op-radius-m);
   transition: all var(--op-dur) var(--op-ease);
+}
+/* The dragged tab, at the mouse. Fixed: the mouse position is the window's. */
+.dock-ghost {
+  position: fixed;
+  left: 0;
+  top: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: var(--op-radius-m);
+  background: var(--op-surface-3);
+  border: 1px solid var(--op-accent-base);
+  box-shadow: 0 6px 20px var(--op-shadow-color);
+  font-size: 12px;
+}
+.dock-ghost.no-target {
+  border-color: var(--op-border-strong);
+  opacity: 0.7;
+}
+.dock-group.drop-here::after {
+  content: "";
+  position: absolute;
+  inset: 4px;
+  z-index: 30;
+  pointer-events: none;
+  background: var(--op-accent-muted);
+  border: 1px solid var(--op-accent-base);
+  border-radius: var(--op-radius-m);
 }
 .preview-left {
   left: 4px;

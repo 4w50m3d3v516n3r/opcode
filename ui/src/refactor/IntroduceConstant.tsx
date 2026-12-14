@@ -1,7 +1,9 @@
 /** The Replace Literal with Constant dialog (ADR-025): the name, the form
  * and which literals change. Enter previews, Escape cancels. */
+
 import { createMemo, For, type JSX, onMount, Show } from 'solid-js';
 import { createStore } from 'solid-js/store';
+import { mark, tr } from '../i18n/i18n.ts';
 import {
   type ConstantForm,
   type ConstantScope,
@@ -18,9 +20,9 @@ export function IntroduceConstant(): JSX.Element {
 }
 
 const SCOPES: [ConstantScope, string][] = [
-  ['this', 'This literal'],
-  ['function', 'Every equal literal in the function'],
-  ['file', 'Every equal literal in the file'],
+  ['this', mark('This literal')],
+  ['function', mark('Every equal literal in the function')],
+  ['file', mark('Every equal literal in the file')],
 ];
 
 function Dialog(props: { session: ConstantSession }): JSX.Element {
@@ -46,26 +48,28 @@ function Dialog(props: { session: ConstantSession }): JSX.Element {
   return (
     // biome-ignore lint/a11y/noStaticElementInteractions: the keys of the whole dialog
     <div class="sig-backdrop" onKeyDown={onKey}>
-      <div class="sig-dialog" role="dialog" aria-modal="true" aria-label="Replace Literal with Constant">
+      <div class="sig-dialog" role="dialog" aria-modal="true" aria-label={tr('Replace Literal with Constant')}>
         <div class="sig-head">
-          <span class="sig-title">Replace Literal with Constant: {props.session.literal}</span>
+          <span class="sig-title">
+            {tr('Replace Literal with Constant')}: {props.session.literal}
+          </span>
         </div>
         <label class="sig-field">
-          <span>Name</span>
+          <span>{tr('Name')}</span>
           <input
             ref={first}
             class="input"
-            aria-label="Name"
+            aria-label={tr('Name')}
             value={spec.name}
             onInput={(e) => setSpec('name', e.currentTarget.value)}
             spellcheck={false}
           />
         </label>
         <label class="sig-field">
-          <span>Form</span>
+          <span>{tr('Form')}</span>
           <select
             class="input"
-            aria-label="Form"
+            aria-label={tr('Form')}
             value={spec.form}
             onChange={(e) => setSpec('form', e.currentTarget.value as ConstantForm)}
           >
@@ -73,7 +77,7 @@ function Dialog(props: { session: ConstantSession }): JSX.Element {
           </select>
         </label>
         <fieldset class="sig-members">
-          <legend>Replace</legend>
+          <legend>{tr('Replace')}</legend>
           <For each={SCOPES}>
             {([value, label]) => (
               <label>
@@ -83,7 +87,7 @@ function Dialog(props: { session: ConstantSession }): JSX.Element {
                   checked={spec.scope === value}
                   onChange={() => setSpec('scope', value)}
                 />
-                {label}
+                {tr(label)}
               </label>
             )}
           </For>
@@ -93,10 +97,10 @@ function Dialog(props: { session: ConstantSession }): JSX.Element {
         </div>
         <div class="sig-actions">
           <button type="button" class="btn-primary" onClick={submit} disabled={!!error()}>
-            Preview
+            {tr('Preview')}
           </button>
           <button type="button" class="btn-ghost" onClick={() => props.session.resolve(undefined)}>
-            Cancel
+            {tr('Cancel')}
           </button>
         </div>
       </div>

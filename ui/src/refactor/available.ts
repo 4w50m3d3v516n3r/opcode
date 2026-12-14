@@ -1,3 +1,4 @@
+import { mark } from '../i18n/i18n.ts';
 /**
  * Which refactorings apply at the cursor: one table for the editor's context
  * menu, the Refactor list (Ctrl+Shift+R) and the light bulb (refactoring
@@ -98,19 +99,19 @@ const RULES: Rule[][] = [
   [
     {
       command: 'refactor.extractFunction',
-      label: 'Extract Func&tion…',
+      label: mark('Extract Func&tion…'),
       kind: 'refactor.extract',
       when: () => true,
     },
     {
       command: 'refactor.extractVariable',
-      label: 'Extract &Variable…',
+      label: mark('Extract &Variable…'),
       kind: 'refactor.extract',
       when: () => true,
     },
     {
       command: 'refactor.introduceConstant',
-      label: 'Replace &Literal with Constant…',
+      label: mark('Replace &Literal with Constant…'),
       kind: 'refactor.extract',
       when: (c) => c.literal,
     },
@@ -118,13 +119,13 @@ const RULES: Rule[][] = [
   [
     {
       command: 'refactor.inline',
-      label: '&Inline',
+      label: mark('&Inline'),
       kind: 'refactor.inline',
       when: (c) => is(c, 'function', 'type-alias') || (is(c, 'variable') && has(c, 'local')),
     },
     {
       command: 'refactor.inlineHere',
-      label: 'Inline Here Onl&y',
+      label: mark('Inline Here Onl&y'),
       kind: 'refactor.inline',
       when: (c) => c.role !== 'definition' && (is(c, 'function') || (is(c, 'variable') && has(c, 'local'))),
     },
@@ -132,67 +133,67 @@ const RULES: Rule[][] = [
   [
     {
       command: 'refactor.changeSignature',
-      label: 'Change Si&gnature…',
+      label: mark('Change Si&gnature…'),
       kind: 'refactor.rewrite',
       when: (c) => is(c, 'constructor', ...FUNCTIONS),
     },
     {
       command: 'refactor.introduceParameterObject',
-      label: 'Introduce Parameter O&bject…',
+      label: mark('Introduce Parameter O&bject…'),
       kind: 'refactor.rewrite',
       when: (c) => is(c, 'constructor', ...FUNCTIONS) && has(c, 'parameters'),
     },
     {
       command: 'refactor.constPointerParameters',
-      label: 'Add const to Pointer &Parameters',
+      label: mark('Add const to Pointer &Parameters'),
       kind: 'refactor.rewrite',
       when: (c) => is(c, 'constructor', ...FUNCTIONS) && has(c, 'pointers'),
     },
     {
       command: 'refactor.makeStatic',
-      label: 'M&ake Static',
+      label: mark('M&ake Static'),
       kind: 'refactor.rewrite',
       when: (c) => cxx(c) && is(c, 'instance-method'),
     },
     {
       command: 'refactor.makeConst',
-      label: 'Make C&onst',
+      label: mark('Make C&onst'),
       kind: 'refactor.rewrite',
       when: (c) => cxx(c) && is(c, 'instance-method'),
     },
     {
       command: 'refactor.toFreeFunction',
-      label: 'Convert to &Free Function',
+      label: mark('Convert to &Free Function'),
       kind: 'refactor.rewrite',
       when: (c) => cxx(c) && is(c, ...METHODS),
     },
     {
       command: 'refactor.toMemberFunction',
-      label: 'Convert to &Member Function',
+      label: mark('Convert to &Member Function'),
       kind: 'refactor.rewrite',
       when: (c) => cxx(c) && is(c, 'function') && has(c, 'parameters'),
     },
     {
       command: 'refactor.encapsulateField',
-      label: '&Encapsulate Field…',
+      label: mark('&Encapsulate Field…'),
       kind: 'refactor.rewrite',
       when: (c) => cxx(c) && is(c, 'field'),
     },
     {
       command: 'refactor.macroToConstant',
-      label: 'Macro to &Constant…',
+      label: mark('Macro to &Constant…'),
       kind: 'refactor.rewrite',
       when: (c) => is(c, 'macro') && !c.symbol?.functionLike,
     },
     {
       command: 'refactor.macroToFunction',
-      label: 'Macro to &Function',
+      label: mark('Macro to &Function'),
       kind: 'refactor.rewrite',
       when: (c) => is(c, 'macro') && (!c.symbol || c.symbol.functionLike),
     },
     {
       command: 'refactor.opaqueStruct',
-      label: 'Struct to Opa&que Handle…',
+      label: mark('Struct to Opa&que Handle…'),
       kind: 'refactor.rewrite',
       when: (c) => header(c) && declared(c) && (is(c, 'struct') || (is(c, 'type-alias') && has(c, 'struct'))),
     },
@@ -200,31 +201,31 @@ const RULES: Rule[][] = [
   [
     {
       command: 'refactor.extractInterface',
-      label: 'E&xtract Interface…',
+      label: mark('E&xtract Interface…'),
       kind: 'refactor.extract',
       when: (c) => cxx(c) && is(c, 'instance-method', ...CLASSES),
     },
     {
       command: 'refactor.extractSuperclass',
-      label: 'Extract S&uperclass…',
+      label: mark('Extract S&uperclass…'),
       kind: 'refactor.extract',
       when: (c) => cxx(c) && is(c, ...CLASSES, ...MEMBERS),
     },
     {
       command: 'refactor.extractClass',
-      label: 'Extract Cla&ss…',
+      label: mark('Extract Cla&ss…'),
       kind: 'refactor.extract',
       when: (c) => cxx(c) && is(c, ...CLASSES, ...MEMBERS),
     },
     {
       command: 'refactor.pullMembersUp',
-      label: 'Pull Members Up…',
+      label: mark('Pull Members Up…'),
       kind: 'refactor.move',
       when: (c) => cxx(c) && is(c, ...CLASSES, ...MEMBERS),
     },
     {
       command: 'refactor.pushMembersDown',
-      label: 'Push Members Do&wn…',
+      label: mark('Push Members Do&wn…'),
       kind: 'refactor.move',
       when: (c) => cxx(c) && is(c, ...CLASSES, ...MEMBERS),
     },
@@ -232,31 +233,31 @@ const RULES: Rule[][] = [
   [
     {
       command: 'refactor.moveToSource',
-      label: 'Move Definition to &Source',
+      label: mark('Move Definition to &Source'),
       kind: 'refactor.move',
       when: (c) => header(c) && defined(c) && is(c, 'constructor', 'destructor', ...FUNCTIONS),
     },
     {
       command: 'refactor.moveToHeader',
-      label: 'Move Definition to &Header',
+      label: mark('Move Definition to &Header'),
       kind: 'refactor.move',
       when: (c) => !header(c) && defined(c) && is(c, 'constructor', 'destructor', ...FUNCTIONS),
     },
     {
       command: 'refactor.moveToFile',
-      label: 'Move to &File…',
+      label: mark('Move to &File…'),
       kind: 'refactor.move',
       when: (c) => header(c) && declared(c) && is(c, 'function', ...CLASSES),
     },
     {
       command: 'refactor.moveToNamespace',
-      label: 'Move to &Namespace…',
+      label: mark('Move to &Namespace…'),
       kind: 'refactor.move',
       when: (c) => cxx(c) && declared(c) && is(c, 'function', ...CLASSES),
     },
     {
       command: 'refactor.safeDelete',
-      label: 'Safe &Delete',
+      label: mark('Safe &Delete'),
       kind: 'refactor.rewrite',
       when: (c) => is(c, 'variable', 'enum', 'union', 'type-alias', 'constructor', ...CLASSES, ...MEMBERS, 'function'),
     },
@@ -264,19 +265,19 @@ const RULES: Rule[][] = [
   [
     {
       command: 'refactor.createMatching',
-      label: '&Create Matching Header/Source',
+      label: mark('&Create Matching Header/Source'),
       kind: 'refactor.move',
       when: () => true,
     },
     {
       command: 'refactor.makeFileLocal',
-      label: 'Ma&ke Definitions File-Local',
+      label: mark('Ma&ke Definitions File-Local'),
       kind: 'refactor.rewrite',
       when: (c) => !header(c),
     },
     {
       command: 'refactor.renameFile',
-      label: '&Rename or Move File…',
+      label: mark('&Rename or Move File…'),
       kind: 'refactor.move',
       when: () => true,
     },

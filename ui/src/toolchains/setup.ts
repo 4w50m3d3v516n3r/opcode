@@ -3,10 +3,12 @@
  * repair loop (spec §5). The core decides what is "ready"; this only drives
  * the steps and keeps the UI state.
  */
+
 import { createStore, produce, reconcile } from 'solid-js/store';
 import { log } from '../core/log.ts';
 import { notify } from '../core/notifications.ts';
 import { startTask, type TaskHandle } from '../core/tasks.ts';
+import { tr } from '../i18n/i18n.ts';
 import {
   type EnvReport,
   type Fix,
@@ -105,7 +107,7 @@ function onInstallEvent(e: InstallEvent): void {
           else steps.push({ id: e.id, title: e.title, status: e.status, message: e.message });
         }),
       );
-      installTask?.update({ message: `${e.title}${e.status === 'start' ? '…' : ` ${e.status}`}` });
+      installTask?.update({ message: `${tr(e.title)}${e.status === 'start' ? '…' : ` ${e.status}`}` });
       break;
     case 'log':
       setState(
@@ -138,7 +140,7 @@ export async function detect(): Promise<void> {
     const root = reports.find((r) => r.environment.kind === 'msys2')?.environment.root;
     if (root) setState('installRoot', root);
   } catch (e) {
-    notify({ message: 'Toolchain detection failed', detail: String(e), severity: 'error' });
+    notify({ message: tr('Toolchain detection failed'), detail: String(e), severity: 'error' });
   } finally {
     setState('phase', 'idle');
   }
@@ -164,13 +166,13 @@ export async function validate(): Promise<boolean> {
     setState('validated', { ok, at: Date.now() });
     if (ok)
       notify({
-        message: 'Toolchain ready',
-        detail: `${r.config.environment.label}: all probes passed.`,
+        message: tr('Toolchain ready'),
+        detail: tr('{0}: all probes passed.', r.config.environment.label),
         severity: 'success',
       });
     return ok;
   } catch (e) {
-    notify({ message: 'Validation could not run', detail: String(e), severity: 'error' });
+    notify({ message: tr('Validation could not run'), detail: String(e), severity: 'error' });
     return false;
   } finally {
     setState('phase', 'idle');
@@ -187,7 +189,7 @@ export async function install(args: {
   if (state.phase !== 'idle') return;
   setState('phase', 'installing');
   setState('install', { steps: [], log: [] });
-  installTask = startTask({ title: 'Installing toolchain', onCancel: () => void toolchainApi.cancelInstall() });
+  installTask = startTask({ title: tr('Installing toolchain'), onCancel: () => void toolchainApi.cancelInstall() });
   let ok = false;
   try {
     const arch = state.preferences.architectures;
@@ -195,11 +197,11 @@ export async function install(args: {
     ok = r.ok;
     setState('install', 'ok', r.ok);
     if (!r.ok && !state.install?.error)
-      setState('install', 'error', r.stderr.slice(-3).join('\n') || `installer exited with ${r.exitCode}`);
+      setState('install', 'error', r.stderr.slice(-3).join('\n') || tr('installer exited with {0}', r.exitCode));
   } catch (e) {
     setState('install', 'error', String(e));
   } finally {
-    installTask?.finish(ok ? 'done' : 'failed', ok ? 'Installed' : state.install?.error);
+    installTask?.finish(ok ? 'done' : 'failed', ok ? tr('Installed') : state.install?.error);
     installTask = undefined;
     setState('phase', 'idle');
   }
@@ -245,7 +247,7 @@ export function setInstallRoot(root: string): void {
 
 export async function pointToFolder(): Promise<void> {
   const { open } = await import('@tauri-apps/plugin-dialog');
-  const picked = await open({ directory: true, title: 'MSYS2 root or MinGW-w64 folder' });
+  const picked = await open({ directory: true, title: tr('MSYS2 root or MinGW-w64 folder') });
   if (typeof picked !== 'string') return;
   setState('hints', 'standalone', (s) => [...new Set([...s, picked])]);
   await detect();
@@ -257,8 +259,8 @@ export async function pointToFolder(): Promise<void> {
   if (found) setState('selected', found.environment.id);
   else
     notify({
-      message: 'No toolchain in that folder',
-      detail: `${picked} is neither an MSYS2 root nor a MinGW-w64 folder (no gcc.exe found).`,
+      message: tr('No toolchain in that folder'),
+      detail: tr('{0} is neither an MSYS2 root nor a MinGW-w64 folder (no gcc.exe found).', picked),
       severity: 'warning',
     });
 }
@@ -266,8 +268,8 @@ export async function pointToFolder(): Promise<void> {
 export async function pointToTool(toolId: string): Promise<void> {
   const { open } = await import('@tauri-apps/plugin-dialog');
   const picked = await open({
-    title: `Select ${toolId}.exe or its folder`,
-    filters: [{ name: 'Programs', extensions: ['exe'] }],
+    title: tr('Select {0}.exe or its folder', toolId),
+    filters: [{ name: tr('Programs'), extensions: ['exe'] }],
   });
   if (typeof picked !== 'string') return;
   setState('hints', 'overrides', toolId, picked);

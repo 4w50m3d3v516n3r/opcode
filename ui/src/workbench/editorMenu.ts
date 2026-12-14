@@ -1,6 +1,8 @@
 /** The editor's context menu: what a right-click (or Shift+F10) offers here. */
+
 import { isStopped } from '../debug/session.ts';
 import { activeDoc } from '../editor/editorHost.ts';
+import { tr } from '../i18n/i18n.ts';
 import { serversFor } from '../lsp/manager.ts';
 import { type CursorContext, refactoringsFor } from '../refactor/available.ts';
 import { type CommandItem, type MenuItem, mnemonicOf, plainLabel } from './menus.ts';
@@ -20,11 +22,12 @@ export function refactorItems(context: CursorContext): MenuItem[] {
   return refactoringsFor(context).flatMap((group, i) => [
     ...(i ? [SEP] : []),
     ...group.map((r): CommandItem => {
-      const key = mnemonicOf(r.label);
+      const label = tr(r.label);
+      const key = mnemonicOf(label);
       const free = !!key && !used.has(key);
       if (key) used.add(key);
       return {
-        label: free ? r.label : plainLabel(r.label),
+        label: free ? label : plainLabel(label),
         command: r.command,
         key: EDITOR_KEYS[r.command],
         enabled: r.disabled ? () => false : undefined,
@@ -51,34 +54,34 @@ export function editorMenuItems(context: CursorContext, canRename: boolean): Men
   const language = activeDoc()?.model.getLanguageId() ?? '';
   const groups: MenuItem[][] = [
     [
-      ...served('definitionProvider', action('Go to &Definition', 'editor.action.revealDefinition', 'f12')),
-      ...served('declarationProvider', action('Go to Dec&laration', 'editor.action.revealDeclaration')),
-      ...served('referencesProvider', action('Find All Referen&ces', 'editor.action.goToReferences', 'shift+f12')),
+      ...served('definitionProvider', action(tr('Go to &Definition'), 'editor.action.revealDefinition', 'f12')),
+      ...served('declarationProvider', action(tr('Go to Dec&laration'), 'editor.action.revealDeclaration')),
+      ...served('referencesProvider', action(tr('Find All Referen&ces'), 'editor.action.goToReferences', 'shift+f12')),
       ...served('definitionProvider', action('Pee&k Definition', 'editor.action.peekDefinition', 'alt+f12')),
     ],
     [
       ...(refactorings.length
-        ? ([{ label: '&Quick Fixes and Refactorings…', command: 'refactor.quickActions' }] satisfies MenuItem[])
+        ? ([{ label: tr('&Quick Fixes and Refactorings…'), command: 'refactor.quickActions' }] satisfies MenuItem[])
         : []),
       ...(canRename
-        ? ([{ label: 'Re&name Symbol…', command: 'refactor.renameInline', key: 'f2' }] satisfies MenuItem[])
+        ? ([{ label: tr('Re&name Symbol…'), command: 'refactor.renameInline', key: 'f2' }] satisfies MenuItem[])
         : []),
       ...(refactorings.length
-        ? ([{ kind: 'submenu', label: '&Refactor', items: () => refactorings }] satisfies MenuItem[])
+        ? ([{ kind: 'submenu', label: tr('&Refactor'), items: () => refactorings }] satisfies MenuItem[])
         : []),
-      action('Change All &Occurrences', 'editor.action.changeAll', 'ctrl+f2'),
+      action(tr('Change All &Occurrences'), 'editor.action.changeAll', 'ctrl+f2'),
     ],
     [
-      ...(CODE.has(language) ? [{ label: 'Toggle &Breakpoint', command: 'debug.toggleBreakpoint' }] : []),
+      ...(CODE.has(language) ? [{ label: tr('Toggle &Breakpoint'), command: 'debug.toggleBreakpoint' }] : []),
       ...(CODE.has(language) && isStopped()
         ? [
-            { label: 'R&un to Cursor', command: 'debug.runToCursor' },
-            { label: '&Set Next Statement', command: 'debug.setNextStatement' },
+            { label: tr('R&un to Cursor'), command: 'debug.runToCursor' },
+            { label: tr('&Set Next Statement'), command: 'debug.setNextStatement' },
           ]
         : []),
       // A header has no assembly of its own.
       ...(/\.(c|cc|cpp|cxx|c\+\+)$/i.test(context.path)
-        ? [{ label: '&View Assembly Output', command: 'build.viewAssembly' }]
+        ? [{ label: tr('&View Assembly Output'), command: 'build.viewAssembly' }]
         : []),
     ],
     [
@@ -87,8 +90,8 @@ export function editorMenuItems(context: CursorContext, canRename: boolean): Men
       action('&Paste', 'editor.action.clipboardPasteAction', 'ctrl+v'),
     ],
     [
-      ...served('documentFormattingProvider', action('&Format Document', 'editor.action.formatDocument')),
-      action('Command P&alette', 'editor.action.quickCommand', 'f1'),
+      ...served('documentFormattingProvider', action(tr('&Format Document'), 'editor.action.formatDocument')),
+      action(tr('Command P&alette'), 'editor.action.quickCommand', 'f1'),
     ],
   ];
   return groups.filter((g) => g.length).flatMap((g, i) => (i ? [SEP, ...g] : g));

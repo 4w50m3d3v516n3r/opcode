@@ -3,11 +3,13 @@
  * dirty tracking via the model's alternative version id (undo back to the
  * saved state makes it clean again), and reload on external changes.
  */
+
 import type * as Monaco from 'monaco-editor/editor/editor.api.js';
 import { createStore } from 'solid-js/store';
 import { ipc } from '../core/ipc.ts';
 import { log } from '../core/log.ts';
 import { notify } from '../core/notifications.ts';
+import { tr } from '../i18n/i18n.ts';
 import { languageForPath, loadMonaco } from './monaco.ts';
 
 export type Encoding = 'utf8' | 'utf8-bom' | 'utf16le' | 'utf16be' | 'windows1252';
@@ -124,7 +126,7 @@ export async function saveDocument(path: string): Promise<boolean> {
   try {
     await ipc.fsWrite(doc.path, doc.model.getValue(), doc.encoding);
   } catch (e) {
-    notify({ message: `Could not save ${doc.path}`, detail: String(e), severity: 'error' });
+    notify({ message: tr('Could not save {0}', doc.path), detail: String(e), severity: 'error' });
     return false;
   }
   doc.savedVersion = doc.model.getAlternativeVersionId();

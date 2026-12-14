@@ -2,6 +2,7 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
 import { createSignal, type JSX, onCleanup, onMount, Show } from 'solid-js';
 import { run } from '../core/commands.ts';
 import { debug, isActive } from '../debug/session.ts';
+import { tr } from '../i18n/i18n.ts';
 import { workspace } from '../workspace/workspace.ts';
 import { Icon, Logo } from './Icon.tsx';
 import { MenuBar } from './MenuBar.tsx';
@@ -18,11 +19,13 @@ export function TitleBar(): JSX.Element {
   });
   const mode = () =>
     debug.status === 'stopped'
-      ? `Debugging · Paused${debug.stopReason ? ` (${debug.stopReason})` : ''}`
+      ? debug.stopReason
+        ? tr('Debugging · Paused ({0})', tr(debug.stopReason))
+        : tr('Debugging · Paused')
       : debug.status === 'starting'
-        ? 'Debugging · Starting…'
+        ? tr('Debugging · Starting…')
         : isActive()
-          ? 'Debugging · Running'
+          ? tr('Debugging · Running')
           : null;
 
   return (
@@ -49,18 +52,18 @@ export function TitleBar(): JSX.Element {
       </div>
       <div class="tb-spacer" data-tauri-drag-region />
       <div class="tb-window">
-        <button type="button" class="tb-btn" onClick={() => run('window.minimize')} aria-label="Minimize">
+        <button type="button" class="tb-btn" onClick={() => run('window.minimize')} aria-label={tr('Minimize')}>
           <Icon name="minimize" size={14} />
         </button>
         <button
           type="button"
           class="tb-btn"
           onClick={() => run('window.toggleMaximize')}
-          aria-label={maximized() ? 'Restore' : 'Maximize'}
+          aria-label={maximized() ? tr('Restore') : tr('Maximize')}
         >
           <Icon name={maximized() ? 'restore' : 'maximize'} size={13} />
         </button>
-        <button type="button" class="tb-btn tb-close" onClick={() => run('window.close')} aria-label="Close">
+        <button type="button" class="tb-btn tb-close" onClick={() => run('window.close')} aria-label={tr('Close')}>
           <Icon name="close" size={15} />
         </button>
       </div>

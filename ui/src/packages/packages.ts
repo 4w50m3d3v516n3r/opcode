@@ -1,10 +1,12 @@
 /** Adding packages to a project: plan → install MSYS2 packages → review the
  *  diff → write (spec section 8: "a diff shown before writing"). */
+
 import { createStore } from 'solid-js/store';
 import { refreshInfo } from '../build/build.ts';
 import { log } from '../core/log.ts';
 import { notify } from '../core/notifications.ts';
 import { settings } from '../core/settings.ts';
+import { tr, trn } from '../i18n/i18n.ts';
 import { toolchainApi } from '../toolchains/api.ts';
 import { setup } from '../toolchains/setup.ts';
 import { layoutActions } from '../workbench/layoutStore.ts';
@@ -54,7 +56,7 @@ export function setBusy(message: string | null): void {
 }
 
 export async function installMsys2(packages: string[]): Promise<void> {
-  setBusy(`Installing ${packages.join(', ')} (MSYS2)…`);
+  setBusy(tr('Installing {0} (MSYS2)…', packages.join(', ')));
   const r = await toolchainApi.install({
     components: [],
     packages,
@@ -63,7 +65,11 @@ export async function installMsys2(packages: string[]): Promise<void> {
   });
   if (!r.ok) {
     const logFile = (r.done as { log?: string } | null)?.log;
-    throw new Error(`Installing ${packages.join(', ')} failed${logFile ? `; see ${logFile}` : ''}.`);
+    throw new Error(
+      logFile
+        ? tr('Installing {0} failed; see {1}.', packages.join(', '), logFile)
+        : tr('Installing {0} failed.', packages.join(', ')),
+    );
   }
 }
 
@@ -78,29 +84,35 @@ export async function addPackages(
 ): Promise<boolean> {
   const title = opts.title ?? items.map((i) => i.package ?? i.catalogId).join(', ');
   try {
-    setBusy(`Planning ${title}…`);
+    setBusy(tr('Planning {0}…', title));
     let plan = await packagesApi.plan(root, items, opts.target);
     if (plan.install.length) {
       await installMsys2(plan.install);
-      setBusy(`Planning ${title}…`);
+      setBusy(tr('Planning {0}…', title));
       // Installed now: the package's CMake files tell its targets.
       plan = await packagesApi.plan(root, items, opts.target);
     }
     setBusy(null);
     if (!plan.files.length && !plan.dependencies.length && !plan.asmPackages.length) {
-      notify({ message: `${title}: nothing to change`, detail: plan.notes.join('\n') || undefined, severity: 'info' });
+      notify({
+        message: tr('{0}: nothing to change', title),
+        detail: plan.notes.join('\n') || undefined,
+        severity: 'info',
+      });
       return true;
     }
     if (plan.files.length && !(await reviewPlan(plan))) return false;
-    setBusy('Writing…');
+    setBusy(tr('Writing…'));
     await packagesApi.apply(plan);
     setState('generation', (g) => g + 1);
     await refreshInfo();
     notify({
-      message: `Added ${title}`,
+      message: tr('Added {0}', title),
       detail: [
-        plan.files.length ? `Changed ${plan.files.map((f) => f.path).join(', ')}.` : 'CMakeLists.txt already uses it.',
-        'Build to use it.',
+        plan.files.length
+          ? tr('Changed {0}.', plan.files.map((f) => f.path).join(', '))
+          : tr('CMakeLists.txt already uses it.'),
+        tr('Build to use it.'),
       ].join(' '),
       severity: 'info',
     });
@@ -108,7 +120,7 @@ export async function addPackages(
   } catch (e) {
     const message = e instanceof Error ? e.message : String(e);
     log.error(`packages: ${message}`);
-    notify({ message: `Could not add ${title}`, detail: message, severity: 'error' });
+    notify({ message: tr('Could not add {0}', title), detail: message, severity: 'error' });
     throw e;
   } finally {
     setBusy(null);
@@ -118,26 +130,28 @@ export async function addPackages(
 /** Restore a fresh clone: MSYS2 packages, assembly packages (vcpkg restores on configure). */
 export async function restore(root: string): Promise<void> {
   try {
-    setBusy('Checking the project’s packages…');
+    setBusy(tr('Checking the project’s packages…'));
     const r = await packagesApi.restore(root);
     if (r.msys2Missing.length) await installMsys2(r.msys2Missing);
     const done = [
-      r.msys2Missing.length ? `installed ${r.msys2Missing.join(', ')}` : '',
-      r.asmInstalled.length ? `installed ${r.asmInstalled.join(', ')}` : '',
-      r.vcpkg ? `${r.vcpkg} vcpkg port(s) build on the next configure` : '',
+      r.msys2Missing.length ? tr('installed {0}', r.msys2Missing.join(', ')) : '',
+      r.asmInstalled.length ? tr('installed {0}', r.asmInstalled.join(', ')) : '',
+      r.vcpkg
+        ? trn(r.vcpkg, '{0} vcpkg port builds on the next configure', '{0} vcpkg ports build on the next configure')
+        : '',
     ].filter(Boolean);
     if (r.errors.length) {
-      notify({ message: 'Restore incomplete', detail: r.errors.join('\n'), severity: 'error' });
+      notify({ message: tr('Restore incomplete'), detail: r.errors.join('\n'), severity: 'error' });
     } else {
       notify({
-        message: 'Packages restored',
-        detail: done.length ? `${done.join('; ')}.` : 'Everything was installed already.',
+        message: tr('Packages restored'),
+        detail: done.length ? `${done.join('; ')}.` : tr('Everything was installed already.'),
         severity: 'info',
       });
     }
     setState('generation', (g) => g + 1);
   } catch (e) {
-    notify({ message: 'Restore failed', detail: String(e), severity: 'error' });
+    notify({ message: tr('Restore failed'), detail: String(e), severity: 'error' });
   } finally {
     setBusy(null);
   }
@@ -146,13 +160,13 @@ export async function restore(root: string): Promise<void> {
 export async function setupVcpkg(): Promise<boolean> {
   const un = await packagesApi.onProgress((line) => setBusy(line));
   try {
-    setBusy('Installing vcpkg…');
+    setBusy(tr('Installing vcpkg…'));
     const r = await packagesApi.vcpkgSetup();
-    notify({ message: 'vcpkg is ready', detail: r.root, severity: 'info' });
+    notify({ message: tr('vcpkg is ready'), detail: r.root, severity: 'info' });
     setState('generation', (g) => g + 1);
     return true;
   } catch (e) {
-    notify({ message: 'vcpkg setup failed', detail: String(e), severity: 'error' });
+    notify({ message: tr('vcpkg setup failed'), detail: String(e), severity: 'error' });
     return false;
   } finally {
     un();
